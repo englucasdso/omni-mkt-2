@@ -15,6 +15,25 @@ function workspaceParam() {
   return `workspace=${encodeURIComponent(getActiveWorkspaceId())}`;
 }
 
+/**
+ * Pode atualizar do Confluence? Só na máquina onde o OMNI está instalado.
+ * Também traz quando o inventário do espaço ativo foi gravado.
+ * Se o servidor não responder, assume que não pode (o botão fica escondido).
+ */
+export async function fetchSyncPermission(): Promise<{ podeSincronizar: boolean; ultimaAtualizacao: string | null }> {
+  try {
+    const res = await safeFetch(`/api/sync-permission?${workspaceParam()}`);
+    if (!res.ok) return { podeSincronizar: false, ultimaAtualizacao: null };
+    const data = await res.json();
+    return {
+      podeSincronizar: data?.podeSincronizar === true,
+      ultimaAtualizacao: typeof data?.ultimaAtualizacao === 'string' ? data.ultimaAtualizacao : null,
+    };
+  } catch {
+    return { podeSincronizar: false, ultimaAtualizacao: null };
+  }
+}
+
 /** Espaços que o OMNI consegue ler. Se o servidor não responder, usa a lista conhecida. */
 export async function fetchWorkspaces(): Promise<Workspace[]> {
   try {

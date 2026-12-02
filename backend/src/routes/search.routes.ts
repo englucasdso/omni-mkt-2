@@ -9,6 +9,9 @@ import { getInventoryData, searchArtifacts } from "../services/inventory.service
 import { runCollection, abortCollection, getSyncStatus } from "../integrations/confluenceClient.js";
 import { searchSemantic } from "../services/semanticSearch.service.js";
 import { WORKSPACES, resolveWorkspace, publicWorkspace } from "../config/workspaces.js";
+import { localOnly, isLocalRequest } from "../middleware/localOnly.js";
+import fs from "fs";
+import path from "path";
 
 const router = Router();
 
@@ -30,7 +33,7 @@ router.get("/workspaces", (_req, res) => {
   res.json({ workspaces: WORKSPACES.map(publicWorkspace), padrao: WORKSPACES[0].id });
 });
 
-router.post("/cancel-inventory", async (req, res) => {
+router.post("/cancel-inventory", localOnly, async (req, res) => {
   console.log(`[API] POST /api/cancel-inventory - Solicitação de cancelamento recebida.`);
   try {
     await abortCollection();
@@ -65,11 +68,29 @@ router.get("/sync-status", (_req, res) => {
 });
 
 /**
+ * ROTA: GET /api/sync-permission?workspace=salla
+ * Diz se quem está pedindo pode atualizar (só na máquina do servidor)
+ * e quando o inventário do espaço foi gravado pela última vez.
+ */
+router.get("/sync-permission", (req, res) => {
+  const ws = workspaceFrom(req.query.workspace, res);
+  if (!ws) return;
+  let ultimaAtualizacao: string | null = null;
+  try {
+    const file = path.resolve(process.cwd(), "backend/data", ws.inventoryFile);
+    if (fs.existsSync(file)) ultimaAtualizacao = fs.statSync(file).mtime.toISOString();
+  } catch {
+    ultimaAtualizacao = null;
+  }
+  res.json({ podeSincronizar: isLocalRequest(req), ultimaAtualizacao });
+});
+
+/**
  * ROTA: POST /api/update-inventory
  * Uma rota "admin" usada para disparar a atualização do banco de dados 
  * lendo diretamente do sistema Confluence.
  */
-router.post("/update-inventory", async (req, res) => {
+router.post("/update-inventory", localOnly, async (req, res) => {
   const { workspace, rootId, maxRows, mode, forceRefresh } = req.body || {};
 
   // O nó raiz vem da configuração do espaço, não da tela.
