@@ -8,6 +8,7 @@ import {
   Sparkles, 
   Network, 
   RefreshCw,
+  Clock,
   X,
   Route,
   Search,
@@ -375,25 +376,42 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={() => {
-              if (onSyncClick) onSyncClick();
-              if (onCloseMobile) onCloseMobile();
-            }}
-            title={`Atualizar ${activeWorkspace ? activeWorkspace.name : ''} do Confluence (Última: ${formatUltimaSincronizacao(lastSync)})`}
-            className="w-full h-11 rounded-lg text-left text-white/75 hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer flex items-center pl-5 pr-3 gap-3"
-          >
-            <RefreshCw className="w-4 h-4 shrink-0 text-white/75" />
-            <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`}>
-              <span className="text-xs font-ui font-medium leading-tight truncate">
-                Atualizar do Confluence
-              </span>
-              <span className="text-[10px] text-white/50 font-ui leading-tight truncate mt-0.5">
-                {formatUltimaSincronizacao(lastSync)}
-              </span>
+          {onSyncClick ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (onSyncClick) onSyncClick();
+                if (onCloseMobile) onCloseMobile();
+              }}
+              title={`Atualizar ${activeWorkspace ? activeWorkspace.name : ''} do Confluence (Última: ${formatUltimaSincronizacao(lastSync)})`}
+              className="w-full h-11 rounded-lg text-left text-white/75 hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer flex items-center pl-5 pr-3 gap-3"
+            >
+              <RefreshCw className="w-4 h-4 shrink-0 text-white/75" />
+              <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`}>
+                <span className="text-xs font-ui font-medium leading-tight truncate">
+                  Atualizar do Confluence
+                </span>
+                <span className="text-[10px] text-white/50 font-ui leading-tight truncate mt-0.5">
+                  {formatUltimaSincronizacao(lastSync)}
+                </span>
+              </div>
+            </button>
+          ) : (
+            <div
+              title={`Dados de ${activeWorkspace ? activeWorkspace.name : 'este espaço'} atualizados em: ${formatUltimaSincronizacao(lastSync)}. A atualização do Confluence é feita pelo responsável pelo OMNI.`}
+              className="w-full h-11 rounded-lg text-left text-white/60 flex items-center pl-5 pr-3 gap-3"
+            >
+              <Clock className="w-4 h-4 shrink-0 text-white/60" aria-hidden="true" />
+              <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`}>
+                <span className="text-xs font-ui font-medium leading-tight truncate">
+                  Dados atualizados em
+                </span>
+                <span className="text-[10px] text-white/50 font-ui leading-tight truncate mt-0.5">
+                  {formatUltimaSincronizacao(lastSync)}
+                </span>
+              </div>
             </div>
-          </button>
+          )}
         </div>
       </aside>
     </>

@@ -21,7 +21,7 @@ import { ErrorBoundary } from "../resilience/ErrorBoundary";
 import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
-import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces } from "../services/api";
+import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
 import { Artifact, SearchResponse, User as UserType, UserRole, UserStatus, ActiveSearch, ParameterArtifactGroupSummary, ContentMatchSummary, QuestionMatchSummary } from "../types";
@@ -523,6 +523,15 @@ export default function App() {
     fetchWorkspaces().then(setWorkspaces);
   }, []);
   const [lastSync, setLastSync] = useState<string | null>(() => readLastSync(activeWorkspaceId));
+  // Atualizar do Confluence só na máquina do servidor; os demais só consultam
+  const [canSync, setCanSync] = useState(false);
+  const [serverLastSync, setServerLastSync] = useState<string | null>(null);
+  useEffect(() => {
+    fetchSyncPermission().then(({ podeSincronizar, ultimaAtualizacao }) => {
+      setCanSync(podeSincronizar);
+      setServerLastSync(ultimaAtualizacao);
+    });
+  }, [activeWorkspaceId]);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportSource, setExportSource] = useState<'cards' | 'inventario'>('cards');
 
@@ -842,6 +851,7 @@ export default function App() {
   };
 
   const startBackgroundSync = async () => {
+    if (!canSync) return;
     if (syncJob.active && syncJob.status === "running") {
       return;
     }
@@ -1568,8 +1578,8 @@ export default function App() {
       onNavigate={(item) => setAppState(item.id as any)}
       onHomeClick={resetSearchSession}
       onNewSearch={resetSearchSession}
-      lastSync={lastSync}
-      onSyncClick={() => startBackgroundSync()}
+      lastSync={canSync ? (lastSync || serverLastSync) : serverLastSync}
+      onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
         {appState === 'journeys' ? (
