@@ -8,7 +8,7 @@ import { classifyTree } from '../../services/classification/treeClassifier.js';
 import { InventoryRepository } from '../../repositories/inventoryRepository.js';
 
 const CONFLUENCE_BASE_URL = 'https://confluence.bradesco.com.br:8443';
-const CURRENT_CONTENT_SCAN_VERSION = 2;
+const CURRENT_CONTENT_SCAN_VERSION = 3;
 
 export class ConfluenceOrchestrator {
   constructor(options = {}) {
