@@ -4,7 +4,7 @@ import { Artifact } from '../types';
 import { StandardDoc } from '../domain/padroes/types';
 import { buildParameterCatalog, docStats, mapsByParameter } from '../domain/padroes/standardsCatalog';
 import { EXTRACTOR_BOOKMARKLET } from '../domain/padroes/extractorBookmarklet';
-import { fetchStandards, importStandards, deleteStandard, replaceStandard, describeError } from '../services/api';
+import { fetchStandards, importStandards, deleteStandard, replaceStandard, describeError, fetchSyncPermission } from '../services/api';
 import { shortDocTitle } from '../domain/padroes/sanitize';
 
 interface Props {
@@ -123,6 +123,12 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
   const replaceRef = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState<StandardDoc | null>(null);
 
+  // Importar, substituir e remover só na máquina do servidor; pela rede é só consulta
+  const [canEdit, setCanEdit] = useState(false);
+  useEffect(() => {
+    fetchSyncPermission().then(({ podeSincronizar }) => setCanEdit(podeSincronizar));
+  }, []);
+
   useEffect(() => {
     fetchStandards()
       .then((d) => setDocs(d))
@@ -227,7 +233,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
     <div
       className="space-y-6 pb-16 relative"
       onDragOver={(e) => {
-        if (e.dataTransfer.types.includes('Files')) {
+        if (canEdit && e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
           setDragging(true);
         }
@@ -236,7 +242,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
         if (e.currentTarget === e.target) setDragging(false);
       }}
       onDrop={(e) => {
-        if (!e.dataTransfer.files.length) return;
+        if (!canEdit || !e.dataTransfer.files.length) return;
         e.preventDefault();
         setDragging(false);
         handleFiles(e.dataTransfer.files);
@@ -271,6 +277,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
               {showHowTo ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           )}
+          {canEdit && (
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -280,6 +287,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
             <Upload className="w-3.5 h-3.5" />
             {busy ? 'Importando...' : 'Importar arquivos'}
           </button>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -369,7 +377,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
                           Confluence <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                       )}
-                      {confirmRemove === d.id ? (
+                      {!canEdit ? null : confirmRemove === d.id ? (
                         <span className="inline-flex items-center gap-1.5 text-xs">
                           <span className="text-omni-ink-secondary">Remover?</span>
                           <button

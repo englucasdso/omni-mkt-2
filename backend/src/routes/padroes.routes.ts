@@ -1,17 +1,19 @@
 import { Router } from 'express';
 // @ts-ignore - repositório em JavaScript
 import { StandardsRepository } from '../repositories/standardsRepository.js';
+// @ts-ignore - middleware em JavaScript
+import { localOnly, isLocalRequest } from '../middleware/localOnly.js';
 
 const router = Router();
 const repo = new StandardsRepository();
 
 /** Lista os documentos de padrões importados */
-router.get('/', (_req, res) => {
-  res.json({ documentos: repo.list() });
+router.get('/', (req, res) => {
+  res.json({ documentos: repo.list(), podeEditar: isLocalRequest(req) });
 });
 
 /** Importa um ou mais documentos gerados pelo extrator. Mesma página substitui a anterior. */
-router.post('/', (req, res) => {
+router.post('/', localOnly, (req, res) => {
   const body = req.body;
   const raws = Array.isArray(body) ? body : Array.isArray(body?.documentos) ? body.documentos : [body];
   const ok: any[] = [];
@@ -32,7 +34,7 @@ router.post('/', (req, res) => {
 });
 
 /** Substitui um documento por um arquivo novo (lápis na lista de documentos) */
-router.put('/:id', (req, res) => {
+router.put('/:id', localOnly, (req, res) => {
   try {
     const doc = repo.normalize(req.body);
     const documentos = repo.replace(String(req.params.id), doc);
@@ -44,7 +46,7 @@ router.put('/:id', (req, res) => {
 });
 
 /** Remove um documento */
-router.delete('/:id', (req, res) => {
+router.delete('/:id', localOnly, (req, res) => {
   res.json({ documentos: repo.remove(String(req.params.id)) });
 });
 
