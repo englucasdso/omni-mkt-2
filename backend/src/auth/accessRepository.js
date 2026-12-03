@@ -41,12 +41,13 @@ export class AccessRepository {
   }
 
   read() {
-    if (!fs.existsSync(this.filePath)) return { emails: [], registro: [] };
+    if (!fs.existsSync(this.filePath)) return { emails: [], registro: [], envio: null };
     try {
       const data = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
       return {
         emails: Array.isArray(data?.emails) ? data.emails : [],
         registro: Array.isArray(data?.registro) ? data.registro : [],
+        envio: data?.envio && typeof data.envio === 'object' ? data.envio : null,
       };
     } catch (e) {
       console.error('[Acessos] Falha ao ler acessos.json:', e.message);
@@ -91,6 +92,18 @@ export class AccessRepository {
     const data = this.read();
     data.registro = [{ email: normalizeEmail(email), evento, em: new Date().toISOString() }, ...data.registro].slice(0, MAX_LOG);
     this.save(data);
+  }
+
+  /** Configuração do envio do código, escolhida na tela Acessos. */
+  getSending() {
+    return this.read().envio;
+  }
+
+  setSending(envio) {
+    const data = this.read();
+    data.envio = envio;
+    this.save(data);
+    return envio;
   }
 
   recent(limit = 50) {

@@ -1,19 +1,102 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Trash2, ShieldAlert, ShieldCheck, Mail } from 'lucide-react';
+import { Plus, Trash2, ShieldAlert, ShieldCheck, Mail, Send, Check, Loader2 } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 
 interface AccessData {
   emails: { email: string; nome: string; incluido_em: string }[];
   registro: { email: string; evento: string; em: string }[];
-  modoEnvio: 'terminal' | 'outlook' | 'smtp';
+  envio: Sending;
   dominios: string[];
   sessaoHoras: number;
 }
 
-const MODE_LABEL: Record<string, string> = {
-  terminal: 'Terminal (teste): o código aparece no terminal do servidor',
-  outlook: 'Outlook da máquina do servidor',
-  smtp: 'Servidor de e-mail do banco (relay SMTP)',
+type Mode = 'outlook' | 'smtp' | 'terminal';
+interface Sending { modo: Mode; smtp: { host: string; porta: number; remetente: string } }
+
+const MODES: { id: Mode; title: string; text: string }[] = [
+  { id: 'outlook', title: 'Outlook desta máquina', text: 'Usa o Outlook aberto aqui. O e-mail sai com o seu endereço. Deixe o Outlook aberto.' },
+  { id: 'smtp', title: 'Servidor de e-mail do banco (relay)', text: 'Depois da Liberação de Relay no Portal ASTI para o IP desta máquina.' },
+  { id: 'terminal', title: 'Só teste', text: 'Ninguém recebe e-mail: o código aparece no terminal do servidor.' },
+];
+
+const SendingCard: React.FC<{ value: Sending; onSaved: () => void }> = ({ value, onSaved }) => {
+  const [form, setForm] = useState<Sending>(value);
+  const [para, setPara] = useState('');
+  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'testing' | 'tested'>('idle');
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => setForm(value), [value]);
+  const changed = JSON.stringify(form) !== JSON.stringify(value);
+  const field = 'h-9 px-3 rounded-lg border border-omni-line bg-white text-sm text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi';
+
+  const save = async () => {
+    setState('saving'); setMsg(null);
+    try {
+      await call('/envio', { method: 'PUT', body: JSON.stringify(form) });
+      setState('saved'); setMsg({ ok: true, text: 'Forma de envio salva.' });
+      onSaved();
+      setTimeout(() => setState('idle'), 1500);
+    } catch (e: any) { setState('idle'); setMsg({ ok: false, text: e.message }); }
+  };
+  const test = async () => {
+    setState('testing'); setMsg(null);
+    try {
+      await call('/envio/teste', { method: 'POST', body: JSON.stringify({ ...form, para }) });
+      setState('tested');
+      setMsg({ ok: true, text: form.modo === 'terminal' ? 'Teste feito: o código 123456 apareceu no terminal do servidor.' : `E-mail de teste enviado para ${para}. Confira a caixa de entrada.` });
+      setTimeout(() => setState('idle'), 1500);
+    } catch (e: any) { setState('idle'); setMsg({ ok: false, text: e.message }); }
+  };
+
+  return (
+    <section className="bg-white border border-omni-line rounded-2xl p-5 mb-5">
+      <h2 className="text-sm font-semibold text-omni-ink inline-flex items-center gap-2"><Mail className="w-4 h-4" />Como o código é enviado</h2>
+      <div className="grid gap-2 sm:grid-cols-3 mt-3" role="radiogroup" aria-label="Forma de envio do código">
+        {MODES.map((m) => {
+          const on = form.modo === m.id;
+          return (
+            <button key={m.id} type="button" role="radio" aria-checked={on} onClick={() => setForm({ ...form, modo: m.id })}
+              className={`text-left rounded-xl border p-3 transition-colors ${on ? 'border-omni-rubi bg-[#FFF5F7] ring-1 ring-omni-rubi' : 'border-omni-line hover:bg-omni-mist'}`}>
+              <span className="flex items-center gap-2 text-sm font-semibold text-omni-ink">
+                <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${on ? 'border-omni-rubi' : 'border-[#C3C8D1]'}`}>
+                  {on && <span className="w-2 h-2 rounded-full bg-omni-rubi" />}
+                </span>
+                {m.title}
+              </span>
+              <span className="block text-xs text-omni-muted mt-1 leading-snug">{m.text}</span>
+            </button>
+          );
+        })}
+      </div>
+      {form.modo === 'smtp' && (
+        <div className="grid gap-3 sm:grid-cols-[2fr_100px_2fr] mt-3">
+          <div><label htmlFor="smtp-host" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Servidor</label>
+            <input id="smtp-host" className={`${field} w-full`} value={form.smtp.host} onChange={(e) => setForm({ ...form, smtp: { ...form.smtp, host: e.target.value } })} /></div>
+          <div><label htmlFor="smtp-porta" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Porta</label>
+            <input id="smtp-porta" type="number" className={`${field} w-full`} value={form.smtp.porta} onChange={(e) => setForm({ ...form, smtp: { ...form.smtp, porta: Number(e.target.value) } })} /></div>
+          <div><label htmlFor="smtp-from" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Remetente</label>
+            <input id="smtp-from" type="email" className={`${field} w-full`} placeholder="omni@bradesco.com.br" value={form.smtp.remetente} onChange={(e) => setForm({ ...form, smtp: { ...form.smtp, remetente: e.target.value } })} /></div>
+        </div>
+      )}
+      <div className="flex flex-wrap items-end gap-2 mt-4">
+        <button type="button" onClick={save} disabled={!changed || state === 'saving'}
+          className={`h-9 px-4 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-50 ${state === 'saved' ? 'bg-[#1F8A55] text-white' : 'bg-omni-rubi text-white hover:bg-omni-bordo'}`}>
+          {state === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : state === 'saved' ? <Check className="w-4 h-4" /> : null}
+          {state === 'saving' ? 'Salvando…' : state === 'saved' ? 'Salvo' : 'Salvar'}
+        </button>
+        <div className="flex-1" />
+        <div>
+          <label htmlFor="teste-para" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Testar envio para</label>
+          <input id="teste-para" type="email" className={`${field} w-64`} placeholder="seu e-mail" value={para} onChange={(e) => setPara(e.target.value)} />
+        </div>
+        <button type="button" onClick={test} disabled={state === 'testing' || (form.modo !== 'terminal' && !para)}
+          className="h-9 px-4 rounded-lg text-sm font-semibold border border-omni-line text-omni-ink hover:bg-omni-mist inline-flex items-center gap-1.5 disabled:opacity-50">
+          {state === 'testing' ? <Loader2 className="w-4 h-4 animate-spin" /> : state === 'tested' ? <Check className="w-4 h-4 text-[#1F8A55]" /> : <Send className="w-4 h-4" />}
+          {state === 'testing' ? 'Enviando…' : 'Enviar teste'}
+        </button>
+      </div>
+      {msg && <p role="status" className={`mt-3 text-sm rounded-lg px-3 py-2 ${msg.ok ? 'bg-[#E3F3EA] text-[#14623D]' : 'bg-[#FDE7EA] text-[#A3122E]'}`}>{msg.text}</p>}
+    </section>
+  );
 };
 
 async function call(path: string, init?: RequestInit) {
@@ -73,9 +156,10 @@ export const AccessControlView: React.FC = () => {
                   ? `Só os e-mails abaixo entram pela rede. A sessão dura ${data.sessaoHoras} horas. Nesta máquina você entra direto.`
                   : 'Ao liberar o primeiro e-mail, o login passa a ser exigido para quem acessa pela rede. Libere o seu primeiro.'}
               </p>
-              <p className="text-omni-muted mt-1.5 inline-flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" />Envio do código: {MODE_LABEL[data.modoEnvio]}</p>
             </div>
           </div>
+
+          <SendingCard value={data.envio} onSaved={load} />
 
           <form onSubmit={add} className="bg-white border border-omni-line rounded-2xl p-4 flex flex-wrap gap-3 items-end mb-5">
             <div className="flex-[2_1_260px]">

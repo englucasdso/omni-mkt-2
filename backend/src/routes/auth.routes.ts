@@ -7,7 +7,7 @@ import { AccessRepository, normalizeEmail, allowedDomains } from '../auth/access
 // @ts-ignore
 import { CodeStore } from '../auth/codes.js';
 // @ts-ignore
-import { sendCode, mailMode } from '../auth/mailer.js';
+import { sendCode, resolveSending, validateSending } from '../auth/mailer.js';
 // @ts-ignore
 import { createToken, readToken, readCookie, cookieHeader, clearCookieHeader, sessionHours } from '../auth/session.js';
 // @ts-ignore
@@ -37,7 +37,7 @@ authRouter.post('/codigo', async (req, res) => {
   }
   try {
     const code = codes.issue(email);
-    await sendCode(email, code);
+    await sendCode(email, code, accessRepo.getSending());
     res.json({ ok: true, validadeMinutos: 10 });
   } catch (e: any) {
     res.status(e.status || 502).json({ error: e.message });
@@ -72,10 +72,34 @@ accessRouter.get('/', localOnly, (_req, res) => {
   res.json({
     emails: accessRepo.list(),
     registro: accessRepo.recent(50),
-    modoEnvio: mailMode(),
+    envio: resolveSending(accessRepo.getSending()),
     dominios: allowedDomains(),
     sessaoHoras: sessionHours(),
   });
+});
+
+/** Salva como o código é enviado. */
+accessRouter.put('/envio', localOnly, (req, res) => {
+  try {
+    const envio = accessRepo.setSending(validateSending(req.body || {}));
+    console.log(`[Acessos] Envio do código: ${envio.modo}.`);
+    res.json({ envio: resolveSending(envio) });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+/** Manda um e-mail de teste para conferir o envio antes de ligar o login. */
+accessRouter.post('/envio/teste', localOnly, async (req, res) => {
+  try {
+    const envio = validateSending(req.body || {});
+    const para = String(req.body?.para || '').trim().toLowerCase() || (envio.modo === 'terminal' ? 'teste@omni' : '');
+    if (envio.modo !== 'terminal' && !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(para)) throw new Error('Informe para qual e-mail mandar o teste.');
+    await sendCode(para, '123456', envio);
+    res.json({ ok: true, modo: envio.modo });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
 });
 
 accessRouter.post('/', localOnly, (req, res) => {

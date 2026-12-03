@@ -121,3 +121,19 @@ test('SMTP relay: recusa vira erro claro', async () => {
   );
   server.close();
 });
+
+test('envio do código: padrão e validação da escolha feita na tela', async () => {
+  const { resolveSending, validateSending } = await import('../src/auth/mailer.js');
+  const def = resolveSending(null);
+  assert.equal(def.modo, process.platform === 'win32' ? 'outlook' : 'terminal');
+  assert.equal(def.smtp.host, 'smtp02.corpr.bradesco.com.br');
+  assert.equal(def.smtp.porta, 25);
+  assert.equal(validateSending({ modo: 'outlook' }).modo, 'outlook');
+  assert.throws(() => validateSending({ modo: 'pombo' }), /Escolha/);
+  assert.throws(() => validateSending({ modo: 'smtp', smtp: { host: 'smtp02.corpr.bradesco.com.br', porta: 25 } }), /remetente/);
+  const ok = validateSending({ modo: 'smtp', smtp: { host: 'smtp02.corpr.bradesco.com.br', porta: 25, remetente: 'Omni@Bradesco.com.br' } });
+  assert.equal(ok.smtp.remetente, 'omni@bradesco.com.br');
+  const repo = tmpRepo();
+  repo.setSending(ok);
+  assert.equal(resolveSending(repo.getSending()).modo, 'smtp');
+});
