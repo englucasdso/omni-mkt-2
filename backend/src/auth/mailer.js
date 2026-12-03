@@ -4,50 +4,11 @@ import crypto from 'crypto';
 import { spawn } from 'child_process';
 
 /**
- * Envio do código de acesso. O modo é escolhido na tela Governar › Acessos e fica
- * guardado em backend/data/acessos.json:
- *  - outlook: usa o Outlook aberto na máquina do servidor (Windows). Sem senha no código.
- *  - smtp: relay interno do banco, sem autenticação (servidor, porta e remetente).
- *  - terminal: o código aparece no terminal do servidor. Só para teste.
- * Sem escolha salva: Outlook no Windows (VDI) e terminal nas demais máquinas.
+ * Envio do código de acesso: sempre por e-mail, pelo Outlook aberto na máquina
+ * do servidor (VDI). Fora do Windows (ambiente de desenvolvimento), o código vai
+ * para o terminal. O envio pelo relay SMTP (sendViaSmtp) fica pronto para quando
+ * a Liberação de Relay sair.
  */
-export const SMTP_DEFAULTS = { host: 'smtp02.corpr.bradesco.com.br', porta: 25, remetente: '' };
-export const MAIL_MODES = ['outlook', 'smtp', 'terminal'];
-
-export function defaultMode() {
-  return process.platform === 'win32' ? 'outlook' : 'terminal';
-}
-
-/** Junta a escolha salva com os padrões. */
-export function resolveSending(saved) {
-  const modo = MAIL_MODES.includes(saved?.modo) ? saved.modo : defaultMode();
-  return {
-    modo,
-    smtp: {
-      host: String(saved?.smtp?.host || SMTP_DEFAULTS.host).trim(),
-      porta: Number(saved?.smtp?.porta) || SMTP_DEFAULTS.porta,
-      remetente: String(saved?.smtp?.remetente || SMTP_DEFAULTS.remetente).trim(),
-    },
-  };
-}
-
-/** Confere uma escolha vinda da tela antes de salvar. */
-export function validateSending(input) {
-  const modo = String(input?.modo || '').trim();
-  if (!MAIL_MODES.includes(modo)) throw new Error('Escolha como o código será enviado.');
-  const smtp = {
-    host: String(input?.smtp?.host || '').trim(),
-    porta: Number(input?.smtp?.porta) || 25,
-    remetente: String(input?.smtp?.remetente || '').trim().toLowerCase(),
-  };
-  if (modo === 'smtp') {
-    if (!/^[a-z0-9.-]+$/i.test(smtp.host)) throw new Error('Informe o servidor de e-mail (ex.: smtp02.corpr.bradesco.com.br).');
-    if (!Number.isInteger(smtp.porta) || smtp.porta < 1 || smtp.porta > 65535) throw new Error('Porta inválida.');
-    if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(smtp.remetente)) throw new Error('Informe o e-mail remetente.');
-  }
-  return { modo, smtp };
-}
-
 export function buildMessage(code) {
   const subject = 'OMNI – seu código de acesso';
   const body = [
@@ -61,14 +22,10 @@ export function buildMessage(code) {
   return { subject, body };
 }
 
-export async function sendCode(to, code, saved) {
+export async function sendCode(to, code) {
   const { subject, body } = buildMessage(code);
-  const { modo, smtp } = resolveSending(saved);
-  if (modo === 'outlook') return sendViaOutlook(to, subject, body);
-  if (modo === 'smtp') {
-    return sendViaSmtp({ host: smtp.host, port: smtp.porta, from: smtp.remetente, to, subject, body });
-  }
-  console.log(`[Login] (modo teste) Código para ${to}: ${code}`);
+  if (process.platform === 'win32') return sendViaOutlook(to, subject, body);
+  console.log(`[Login] (desenvolvimento) Código para ${to}: ${code}`);
 }
 
 /* ---------- Outlook (PowerShell + Outlook.Application) ---------- */
@@ -84,7 +41,7 @@ const OUTLOOK_SCRIPT = [
 
 function sendViaOutlook(to, subject, body) {
   if (process.platform !== 'win32') {
-    return Promise.reject(new Error('O envio pelo Outlook só funciona no Windows. Em Acessos, escolha o modo de teste.'));
+    return Promise.reject(new Error('O envio pelo Outlook só funciona no Windows.'));
   }
   return new Promise((resolve, reject) => {
     // Os dados vão por variáveis de ambiente, nunca colados no comando
@@ -117,7 +74,7 @@ const encodeHeader = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}
 
 export function sendViaSmtp({ host, port = 25, from, to, subject, body, timeoutMs = 20_000 }) {
   if (!host || !from) {
-    return Promise.reject(new Error('Servidor de e-mail não configurado. Em Acessos, preencha o servidor e o remetente.'));
+    return Promise.reject(new Error('Servidor de e-mail não configurado.'));
   }
   const data = [
     `From: ${encodeHeader('OMNI')} <${from}>`,
