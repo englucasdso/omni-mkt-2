@@ -191,3 +191,16 @@ ${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela.', codigoTela1)}`;
   const [tela] = reader.extrairTelas(html, '600', 'X', 'Y');
   assert.equal(tela.section, 'PROPOSTA - CONFIRMAÇÃO');
 });
+
+test('seção: painel solto com nome de campo ("Código de disparo DL") não vira etapa', () => {
+  const html = `<h2>PROPOSTA - DADOS DE CONTATO</h2>
+${tabelaTela(lozenge('NOVO', 'current'), 'Tela A.', codigoTela1)}
+<div class="panel"><div class="panelHeader"><b>Código de disparo DL</b></div><div class="panelContent">${pre(codigoTela2)}</div></div>
+${tabelaTela(lozenge('NOVO', 'current'), 'Tela B.', codigoTela2)}
+<h3>Instrução</h3>
+${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela C.', codigoTela1)}`;
+  const telas = reader.extrairTelas(html, '700', 'X', 'Y');
+  assert.deepEqual(telas.map(t => t.section), [
+    'PROPOSTA - DADOS DE CONTATO', 'PROPOSTA - DADOS DE CONTATO', 'PROPOSTA - DADOS DE CONTATO'
+  ]);
+});

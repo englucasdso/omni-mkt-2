@@ -423,8 +423,12 @@ export class MapReader {
     while ((m = tableRegex.exec(html)) !== null) tableRanges.push([m.index, m.index + m[0].length]);
     const insideTable = (i) => tableRanges.some(([a, b]) => i > a && i < b);
 
+    // Título com nome de campo da tela ("Código de disparo DL", "Instrução", "Status"...)
+    // não é etapa da jornada, mesmo quando está solto fora da tabela
+    const isScreenFieldLabel = (text) => Boolean(this.classificarLinhaDeTela(this.normalizarRotulo(text)));
+
     return titles
-      .filter(t => !insideTable(t.index))
+      .filter(t => !insideTable(t.index) && !isScreenFieldLabel(t.text))
       .sort((a, b) => a.index - b.index);
   }
 
