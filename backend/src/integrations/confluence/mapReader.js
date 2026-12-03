@@ -343,6 +343,26 @@ export class MapReader {
       return { status: 'DESCONTINUAR', status_raw: decoded };
     }
 
+    // Variações antigas: o status oficial seguido de um complemento curto
+    // (ex.: "VALIDADO BE", "NOVO - GA4", "Validada"). O texto original fica em status_raw.
+    // Se o complemento traz outro status ("VALIDADO | CORREÇÃO"), não adivinha.
+    const OFFICIAL = /^(VALIDAD[OA]|CORRECAO|NOV[OA]|EXCLUIR|DESCONTINUA(?:R|DO))\b(.*)$/;
+    const variant = cleanAscii.match(OFFICIAL);
+    if (variant) {
+      const rest = variant[2].replace(/^[\s\-–:|/()]+/, '').trim();
+      const restHasStatus = /\b(VALIDAD[OA]|CORRECAO|NOV[OA]|EXCLUIR|DESCONTINUA)/.test(rest);
+      const restIsShort = rest.split(/\s+/).filter(Boolean).length <= 3 && rest.length <= 24;
+      if (!restHasStatus && restIsShort) {
+        const word = variant[1];
+        const status = word.startsWith('VALIDAD') ? 'VALIDADO'
+          : word === 'CORRECAO' ? 'CORREÇÃO'
+          : word.startsWith('NOV') ? 'NOVO'
+          : word === 'EXCLUIR' ? 'EXCLUIR'
+          : 'DESCONTINUAR';
+        return { status, status_raw: decoded };
+      }
+    }
+
     return { status: null, status_raw: decoded };
   }
 
@@ -401,10 +421,20 @@ export class MapReader {
   listarTitulosDeSecao(html) {
     const titles = [];
     if (!html) return titles;
-    const headingRegex = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+    // Título h1–h6. O texto vai só até o fechamento do título ou até o primeiro bloco
+    // (tabela, parágrafo, lista, div): há páginas com o histórico de versões ou outro
+    // conteúdo dentro de um título mal fechado, e isso não pode virar seção nem
+    // esconder os títulos que vêm depois.
+    const headingOpenRegex = /<h([1-6])\b[^>]*>/gi;
     let m;
-    while ((m = headingRegex.exec(html)) !== null) {
-      const text = this.limpar(m[2]);
+    while ((m = headingOpenRegex.exec(html)) !== null) {
+      const start = m.index + m[0].length;
+      const rest = html.slice(start, start + 4000);
+      const closeIdx = rest.search(new RegExp(`</h${m[1]}>`, 'i'));
+      const blockIdx = rest.search(/<(?:table|p|ul|ol|div|h[1-6])\b/i);
+      const candidates = [closeIdx, blockIdx].filter((i) => i >= 0);
+      const end = candidates.length ? Math.min(...candidates) : rest.length;
+      const text = this.limpar(rest.slice(0, end));
       if (text) titles.push({ index: m.index, text: text.slice(0, 160) });
     }
     // Cabeçalho de painel. O cabeçalho da macro de código ("codeHeader", ex.:
@@ -427,8 +457,19 @@ export class MapReader {
     // não é etapa da jornada, mesmo quando está solto fora da tabela
     const isScreenFieldLabel = (text) => Boolean(this.classificarLinhaDeTela(this.normalizarRotulo(text)));
 
+    // Títulos de apoio da página (índice, histórico, legenda...) e textos longos demais
+    // para serem nome de etapa não marcam etapa da jornada
+    const META_TITLES = new Set([
+      'indice', 'sumario', 'historico de atualizacao', 'historico de versoes', 'historico',
+      'legenda', 'legenda de status', 'glossario', 'versao', 'informacoes'
+    ]);
+    const isMetaTitle = (text) => {
+      const norm = this.normalizarRotulo(text);
+      return META_TITLES.has(norm) || norm.startsWith('versao publicado') || text.length > 120;
+    };
+
     return titles
-      .filter(t => !insideTable(t.index) && !isScreenFieldLabel(t.text))
+      .filter(t => !insideTable(t.index) && !isScreenFieldLabel(t.text) && !isMetaTitle(t.text))
       .sort((a, b) => a.index - b.index);
   }
 
