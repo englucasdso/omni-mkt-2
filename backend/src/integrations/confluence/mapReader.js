@@ -407,13 +407,25 @@ export class MapReader {
       const text = this.limpar(m[2]);
       if (text) titles.push({ index: m.index, text: text.slice(0, 160) });
     }
-    const panelRegex = /<div\b[^>]*class=["'][^"']*\bpanelHeader\b[^"']*["'][^>]*>/gi;
+    // Cabeçalho de painel. O cabeçalho da macro de código ("codeHeader", ex.:
+    // "Código de disparo DL") também usa a classe panelHeader, mas não é seção.
+    const panelRegex = /<div\b[^>]*class=["']([^"']*\bpanelHeader\b[^"']*)["'][^>]*>/gi;
     while ((m = panelRegex.exec(html)) !== null) {
+      if (/\bcodeHeader\b/.test(m[1])) continue;
       const inner = extractBalancedTagInner(html, m.index, 'div');
       const text = this.limpar(inner || '');
       if (text) titles.push({ index: m.index, text: text.slice(0, 160) });
     }
-    return titles.sort((a, b) => a.index - b.index);
+
+    // Títulos dentro de tabelas pertencem a uma tela, não marcam etapa da jornada
+    const tableRanges = [];
+    const tableRegex = /<table\b[^>]*>[\s\S]*?<\/table>/gi;
+    while ((m = tableRegex.exec(html)) !== null) tableRanges.push([m.index, m.index + m[0].length]);
+    const insideTable = (i) => tableRanges.some(([a, b]) => i > a && i < b);
+
+    return titles
+      .filter(t => !insideTable(t.index))
+      .sort((a, b) => a.index - b.index);
   }
 
   secaoAntesDe(titles, position) {

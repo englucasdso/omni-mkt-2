@@ -12,7 +12,7 @@ const reader = new MapReader(null);
 const androidIcon = '<img class="emoticon" data-emoji-id="15-24-7" src="/images/icons/emoticons/15-24-7.png" alt="(android)">';
 const iosIcon = '<img class="emoticon" data-emoji-id="15-26-53" src="/images/icons/emoticons/15-26-53.png" alt="(ios)">';
 const lozenge = (txt, kind) => `<span class="status-macro aui-lozenge aui-lozenge-${kind}">${txt}</span>`;
-const pre = (code) => `<div class="code panel pdl"><div class="codeContent panelContent pdl"><pre class="syntaxhighlighter-pre">${code}</pre></div></div>`;
+const pre = (code) => `<div class="code panel pdl conf-macro output-block" data-macro-name="code"><div class="codeHeader panelHeader pdl"><b>Código de disparo DL</b></div><div class="codeContent panelContent pdl"><pre class="syntaxhighlighter-pre">${code}</pre></div></div>`;
 
 const codigoTela1 = `dataLayer.push({
   "event": "Screen_Data",
@@ -174,4 +174,20 @@ test('dataLayer continua sendo lido como antes', () => {
   assert.equal(snip.code_kind, 'datalayer');
   assert.equal(snip.event_raw, 'Screen_Data');
   assert.ok(snip.parameters.some(p => p.path === 'screen.name'));
+});
+
+test('seção: cabeçalho da macro de código ("Código de disparo DL") não vira etapa', () => {
+  const telas = reader.extrairTelas(htmlPadraoNovo, '100', 'Consignado', 'Portabilidade');
+  assert.ok(telas.every(t => t.section !== 'Código de disparo DL'));
+  assert.deepEqual(
+    telas.map(t => t.section),
+    ['JORNADA DE PORTABILIDADE - ATAQUE - ENTRADA', 'JORNADA DE PORTABILIDADE - ATAQUE - ENTRADA', 'ONBOARDING']
+  );
+});
+
+test('seção: cabeçalho de painel fora de tabela continua valendo', () => {
+  const html = `<div class="panel"><div class="panelHeader"><b>PROPOSTA - CONFIRMAÇÃO</b></div><div class="panelContent"><p>.</p></div></div>
+${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela.', codigoTela1)}`;
+  const [tela] = reader.extrairTelas(html, '600', 'X', 'Y');
+  assert.equal(tela.section, 'PROPOSTA - CONFIRMAÇÃO');
 });
