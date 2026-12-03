@@ -26,6 +26,7 @@ import {
   UserCheck,
   LogOut,
   ChevronsUpDown,
+  ChevronDown,
   Check
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
@@ -132,6 +133,21 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const auth = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
+  // Grupos do menu que abrem e fecham; a escolha fica guardada neste navegador
+  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem('omni_menu_grupos');
+      if (saved) return JSON.parse(saved);
+    } catch { /* sem armazenamento: usa o padrão */ }
+    return { Analisar: true, Aprender: true };
+  });
+  const toggleGroup = (title: string) => {
+    setClosedGroups((cur) => {
+      const next = { ...cur, [title]: !cur[title] };
+      try { localStorage.setItem('omni_menu_grupos', JSON.stringify(next)); } catch { /* segue */ }
+      return next;
+    });
+  };
   const timerRef = useRef<number | null>(null);
   // Lista de espaços (abre para cima, como a troca de conta)
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
@@ -265,8 +281,81 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           )}
         </div>
 
-        {/* 2. Nova busca: mesmo estilo dos itens do menu, com espaço em relação ao logo */}
-        <div className="px-2 pt-4 pb-1 shrink-0">
+        {/* 2. Espaço ativo (Salla / BE): logo abaixo do logo, como a troca de área de trabalho */}
+        {activeWorkspace && (
+          <div className="px-2 pt-3 shrink-0">
+            {activeWorkspace && (
+              <div className="relative" ref={workspaceMenuRef}>
+                {isWorkspaceMenuOpen && (
+                  <div
+                    role="menu"
+                    aria-label="Trocar de espaço"
+                    className="absolute top-full left-0 right-0 mt-2 rounded-xl bg-white text-omni-ink shadow-2xl border border-omni-line p-1.5 z-50"
+                  >
+                    <div className="px-2.5 pt-1.5 pb-2 text-[11px] text-omni-muted font-ui">Trocar de espaço</div>
+                    {workspaces.map((ws) => {
+                      const isCurrent = ws.id === activeWorkspace.id;
+                      return (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={isCurrent}
+                          onClick={() => {
+                            setIsWorkspaceMenuOpen(false);
+                            if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id);
+                          }}
+                          className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs font-ui transition-colors cursor-pointer
+                            ${isCurrent ? 'bg-omni-mist font-semibold' : 'hover:bg-omni-mist/70 font-medium'}`}
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
+                              ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`}
+                            aria-hidden="true"
+                          >
+                            {ws.shortName}
+                          </span>
+                          <span className="flex-1 min-w-0 truncate">{ws.name}</span>
+                          {isCurrent && <Check className="w-4 h-4 shrink-0 text-bradesco-red" aria-hidden="true" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (workspaceSwitchLocked) return;
+                    setIsWorkspaceMenuOpen((open) => !open);
+                  }}
+                  aria-haspopup="menu"
+                  aria-expanded={isWorkspaceMenuOpen}
+                  aria-label={`Espaço: ${activeWorkspace.name}. Trocar de espaço`}
+                  title={workspaceSwitchLocked
+                    ? 'Aguarde a sincronização terminar para trocar de espaço'
+                    : `Espaço: ${activeWorkspace.name}`}
+                  className={`w-full h-11 rounded-lg text-left transition-colors flex items-center pl-[14px] pr-3 gap-3
+                    ${workspaceSwitchLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/[0.07] cursor-pointer'}`}
+                >
+                  <WorkspaceBadge ws={activeWorkspace} />
+                  <div className={`flex flex-col min-w-0 flex-1 whitespace-nowrap ${labelFade}`}>
+                    <span className="text-[10px] text-white/50 font-ui leading-tight">Espaço</span>
+                    <span className="text-xs font-ui font-semibold text-white leading-tight truncate mt-0.5">
+                      {activeWorkspace.name}
+                    </span>
+                  </div>
+                  {workspaces.length > 1 && (
+                    <ChevronsUpDown className={`w-4 h-4 shrink-0 text-white/60 ${labelFade}`} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. Nova busca */}
+        <div className="px-2 pt-2 pb-1 shrink-0">
           <button
             id="sidebar-nova-busca"
             type="button"
@@ -289,15 +378,33 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           </button>
         </div>
 
-        {/* 3. Navegação em dois grupos (Explorar & Analisar): títulos ocupam sempre o mesmo espaço */}
+        {/* 4. Navegação por grupos que abrem e fecham */}
         <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 space-y-4 custom-scrollbar" aria-label="Navegação principal">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter((item) => !item.localOnly || auth.info?.local);
+            const hasActive = visibleItems.some((item) => item.id === currentRouteId);
+            // O grupo da tela aberta fica sempre aberto
+            const isOpen = hasActive || !closedGroups[group.title];
+            const groupId = `menu-grupo-${group.title.toLowerCase()}`;
+            return (
             <div key={group.title} className="space-y-1">
-              <div className={`h-6 flex items-center text-[11px] text-white/50 font-ui font-medium px-3 whitespace-nowrap ${labelFade}`} aria-hidden={!showLabels}>
-                {group.title}
-              </div>
+              <button
+                type="button"
+                onClick={() => !hasActive && toggleGroup(group.title)}
+                aria-expanded={isOpen}
+                aria-controls={groupId}
+                tabIndex={showLabels ? 0 : -1}
+                title={hasActive ? undefined : isOpen ? `Recolher ${group.title}` : `Abrir ${group.title}`}
+                className={`w-full h-7 flex items-center gap-1.5 rounded-md text-[11px] text-white/55 hover:text-white/85 font-ui font-semibold px-3 whitespace-nowrap ${hasActive ? 'cursor-default' : 'cursor-pointer'} ${labelFade}`}
+              >
+                <span className="flex-1 text-left">{group.title}</span>
+                {!hasActive && (
+                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
+                )}
+              </button>
 
-              {group.items.filter((item) => !item.localOnly || auth.info?.local).map((item) => {
+              <div id={groupId} className={isOpen ? 'space-y-1' : 'hidden'}>
+              {visibleItems.map((item) => {
                 const isActive = currentRouteId === item.id;
                 const Icon = item.icon;
 
@@ -349,91 +456,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   </button>
                 );
               })}
+              </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
-        {/* 4. Rodapé (borda branco/10): espaço ativo e sincronização, altura fixa nos dois estados */}
+        {/* 5. Rodapé: atualização dos dados e, por último, Sair */}
         <div className="shrink-0 border-t border-white/10 p-2 space-y-1">
-          {auth.info && !auth.info.local && auth.info.email && (
-            <button
-              type="button"
-              onClick={auth.logout}
-              title={`Conectado como ${auth.info.email}. Clique para sair.`}
-              className="w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/70 hover:bg-white/[0.07] hover:text-white cursor-pointer text-left"
-            >
-              <LogOut className="w-[18px] h-[18px] shrink-0" />
-              <span className={`text-xs font-ui truncate whitespace-nowrap leading-none ${labelFade}`}>Sair ({auth.info.email})</span>
-            </button>
-          )}
-          {activeWorkspace && (
-            <div className="relative" ref={workspaceMenuRef}>
-              {isWorkspaceMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Trocar de espaço"
-                  className="absolute bottom-full left-0 right-0 mb-2 rounded-xl bg-white text-omni-ink shadow-2xl border border-omni-line p-1.5 z-50"
-                >
-                  <div className="px-2.5 pt-1.5 pb-2 text-[11px] text-omni-muted font-ui">Trocar de espaço</div>
-                  {workspaces.map((ws) => {
-                    const isCurrent = ws.id === activeWorkspace.id;
-                    return (
-                      <button
-                        key={ws.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isCurrent}
-                        onClick={() => {
-                          setIsWorkspaceMenuOpen(false);
-                          if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id);
-                        }}
-                        className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs font-ui transition-colors cursor-pointer
-                          ${isCurrent ? 'bg-omni-mist font-semibold' : 'hover:bg-omni-mist/70 font-medium'}`}
-                      >
-                        <span
-                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
-                            ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`}
-                          aria-hidden="true"
-                        >
-                          {ws.shortName}
-                        </span>
-                        <span className="flex-1 min-w-0 truncate">{ws.name}</span>
-                        {isCurrent && <Check className="w-4 h-4 shrink-0 text-bradesco-red" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (workspaceSwitchLocked) return;
-                  setIsWorkspaceMenuOpen((open) => !open);
-                }}
-                aria-haspopup="menu"
-                aria-expanded={isWorkspaceMenuOpen}
-                aria-label={`Espaço: ${activeWorkspace.name}. Trocar de espaço`}
-                title={workspaceSwitchLocked
-                  ? 'Aguarde a sincronização terminar para trocar de espaço'
-                  : `Espaço: ${activeWorkspace.name}`}
-                className={`w-full h-11 rounded-lg text-left transition-colors flex items-center pl-[14px] pr-3 gap-3
-                  ${workspaceSwitchLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/[0.07] cursor-pointer'}`}
-              >
-                <WorkspaceBadge ws={activeWorkspace} />
-                <div className={`flex flex-col min-w-0 flex-1 whitespace-nowrap ${labelFade}`}>
-                  <span className="text-[10px] text-white/50 font-ui leading-tight">Espaço</span>
-                  <span className="text-xs font-ui font-semibold text-white leading-tight truncate mt-0.5">
-                    {activeWorkspace.name}
-                  </span>
-                </div>
-                {workspaces.length > 1 && (
-                  <ChevronsUpDown className={`w-4 h-4 shrink-0 text-white/60 ${labelFade}`} aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          )}
-
           {onSyncClick ? (
             <button
               type="button"
@@ -469,6 +499,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 </span>
               </div>
             </div>
+          )}
+          {auth.info && !auth.info.local && auth.info.email && (
+            <button
+              type="button"
+              onClick={auth.logout}
+              title={`Conectado como ${auth.info.email}. Clique para sair.`}
+              className="w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/70 hover:bg-white/[0.07] hover:text-white cursor-pointer text-left"
+            >
+              <LogOut className="w-[18px] h-[18px] shrink-0" />
+              <span className={`text-xs font-ui truncate whitespace-nowrap leading-none ${labelFade}`}>Sair ({auth.info.email})</span>
+            </button>
           )}
         </div>
       </aside>
