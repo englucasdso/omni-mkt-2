@@ -204,3 +204,20 @@ ${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela C.', codigoTela1)}`;
     'PROPOSTA - DADOS DE CONTATO', 'PROPOSTA - DADOS DE CONTATO', 'PROPOSTA - DADOS DE CONTATO'
   ]);
 });
+
+test('seção: título mal fechado com o histórico de versões não vira etapa nem esconde as seguintes', () => {
+  const html = `<h2><style>.tableview td{white-space:nowrap}</style><span>Versão</span>
+<table class="tableview"><tbody><tr><th>Versão</th><th>Publicado</th><th>Alterado Por</th></tr>
+<tr><td>ATUAL (v. 25)</td><td>dez. 03, 2026</td><td>FULANO</td></tr></tbody></table>
+<h1 id="x">1- Plataforma Abertura de Contas - PDPJ</h1>
+${tabelaTela(lozenge('VALIDADO', 'success'), 'Carregamento da página.', codigoTela1)}
+<h2>Jornada Restrição Bacen</h2>
+${tabelaTela(lozenge('NOVO', 'current'), 'Interação.', codigoTela2)}
+<h2>Índice</h2>
+${tabelaTela(lozenge('NOVO', 'current'), 'Outra.', codigoTela2)}
+</h2>`;
+  const telas = reader.extrairTelas(html, '800', 'Abertura', 'PJ');
+  assert.deepEqual(telas.map(t => t.section), [
+    '1- Plataforma Abertura de Contas - PDPJ', 'Jornada Restrição Bacen', 'Jornada Restrição Bacen'
+  ]);
+});
