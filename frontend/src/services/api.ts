@@ -51,7 +51,14 @@ async function documentsCall(path: string, init?: RequestInit) {
   return data;
 }
 
-export const fetchDocuments = (): Promise<DocumentsResponse> => documentsCall('');
+export async function fetchDocuments(): Promise<DocumentsResponse> {
+  const data = await documentsCall('');
+  // Servidor sem a rota de documentos responde a página do app, e não JSON
+  if (!data || !Array.isArray(data.documentos)) {
+    throw new Error('O servidor do OMNI não respondeu o controle de documentos. Confira se a parte do servidor foi atualizada e reinicie o OMNI.');
+  }
+  return data;
+}
 export const createDocument = (doc: Record<string, unknown>) =>
   documentsCall('', { method: 'POST', body: JSON.stringify(doc) });
 export const updateDocument = (id: string, doc: Record<string, unknown>) =>
