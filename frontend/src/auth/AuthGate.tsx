@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Loader2, Mail, KeyRound, ArrowLeft } from 'lucide-react';
+import { Loader2, Mail, KeyRound, ArrowLeft, Check } from 'lucide-react';
 
 /**
  * Login por código no e-mail. Enquanto a lista de acessos estiver vazia, ou na
@@ -27,7 +27,7 @@ async function post(path: string, body: unknown) {
 }
 
 const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dominios, onDone }) => {
-  const [step, setStep] = useState<'email' | 'codigo'>('email');
+  const [step, setStep] = useState<'email' | 'codigo' | 'ok'>('email');
   const [email, setEmail] = useState(() => { try { return localStorage.getItem('omni_login_email') || ''; } catch { return ''; } });
   const [codigo, setCodigo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,16 +53,29 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
     }
   };
 
-  const enter = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const enter = async (e?: React.FormEvent, value = codigo) => {
+    e?.preventDefault();
+    if (busy || value.length !== 6) return;
     setBusy(true); setError(null);
     try {
-      await post('/api/auth/entrar', { email, codigo });
-      onDone();
+      await post('/api/auth/entrar', { email, codigo: value });
+      // Confirmação visível antes de abrir o OMNI
+      setStep('ok');
+      setTimeout(onDone, 1100);
     } catch (err: any) {
       setError(err.message);
+      setCodigo('');
       setBusy(false);
+      codeRef.current?.focus();
     }
+  };
+
+  // Ao completar os 6 dígitos, confere sozinho
+  const onCodeChange = (v: string) => {
+    const digits = v.replace(/\D/g, '').slice(0, 6);
+    setCodigo(digits);
+    if (error) setError(null);
+    if (digits.length === 6) enter(undefined, digits);
   };
 
   const input = 'w-full h-11 px-3.5 rounded-lg border border-omni-line bg-white text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/25 focus:border-omni-rubi';
@@ -80,7 +93,17 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
           </div>
         </div>
 
-        {step === 'email' ? (
+        {step === 'ok' ? (
+          <div className="py-6 flex flex-col items-center text-center" role="status" aria-live="polite">
+            <div className="omni-auth-ok w-16 h-16 rounded-full bg-[#1F8A55] flex items-center justify-center shadow-lg">
+              <Check className="w-8 h-8 text-white" strokeWidth={3} aria-hidden="true" />
+            </div>
+            <p className="mt-4 text-base font-semibold text-omni-ink">Acesso autorizado</p>
+            <p className="mt-1 text-sm text-omni-muted inline-flex items-center gap-1.5">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />Abrindo o OMNI…
+            </p>
+          </div>
+        ) : step === 'email' ? (
           <form onSubmit={askCode} className="space-y-4">
             <div>
               <label htmlFor="login-email" className="block text-sm font-semibold text-omni-ink mb-1.5">E-mail corporativo</label>
@@ -102,14 +125,16 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
             <div>
               <label htmlFor="login-codigo" className="block text-sm font-semibold text-omni-ink mb-1.5">Código</label>
               <input id="login-codigo" ref={codeRef} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
-                className={`${input} text-center text-2xl tracking-[0.5em] font-semibold`}
-                value={codigo} onChange={(e) => setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                disabled={busy}
+                aria-invalid={Boolean(error)}
+                className={`${input} text-center text-2xl tracking-[0.5em] font-semibold disabled:bg-omni-mist ${error ? 'border-[#C21D33] omni-auth-shake' : ''}`}
+                value={codigo} onChange={(e) => onCodeChange(e.target.value)} />
             </div>
             {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
             <button type="submit" disabled={busy || codigo.length !== 6}
               className="w-full h-11 rounded-lg bg-omni-rubi hover:bg-omni-bordo text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
-              Entrar
+              {busy ? 'Conferindo…' : 'Entrar'}
             </button>
             <div className="flex items-center justify-between text-sm">
               <button type="button" onClick={() => { setStep('email'); setError(null); }} className="inline-flex items-center gap-1 text-omni-ink-secondary hover:text-omni-ink">

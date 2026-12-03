@@ -675,3 +675,9 @@ select:focus-visible {
   min-width: 180px;
   height: 34px !important;
 }
+/* Login: confirmação e erro do código */
+@keyframes omni-auth-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes omni-auth-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.omni-auth-ok { animation: omni-auth-pop .45s cubic-bezier(.2,.9,.3,1.2) both; }
+.omni-auth-shake { animation: omni-auth-shake .35s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .omni-auth-ok, .omni-auth-shake { animation: none; } }
