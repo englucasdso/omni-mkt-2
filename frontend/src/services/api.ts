@@ -34,6 +34,33 @@ export async function fetchSyncPermission(): Promise<{ podeSincronizar: boolean;
   }
 }
 
+/* ---------- Controle de documentos ---------- */
+export interface DocumentsResponse {
+  documentos: import('../domain/documentos/status').ControlledDoc[];
+  podeEditar: boolean;
+  opcoes: { areas: string[]; tipos: string[]; prioridades: string[] };
+}
+
+async function documentsCall(path: string, init?: RequestInit) {
+  const res = await safeFetch(`/api/documentos${path}`, {
+    ...init,
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data?.error || 'Não foi possível falar com o servidor.');
+  return data;
+}
+
+export const fetchDocuments = (): Promise<DocumentsResponse> => documentsCall('');
+export const createDocument = (doc: Record<string, unknown>) =>
+  documentsCall('', { method: 'POST', body: JSON.stringify(doc) });
+export const updateDocument = (id: string, doc: Record<string, unknown>) =>
+  documentsCall(`/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(doc) });
+export const reviewDocument = (id: string, review: { por: string; data: string }) =>
+  documentsCall(`/${encodeURIComponent(id)}/revisao`, { method: 'POST', body: JSON.stringify(review) });
+export const deleteDocument = (id: string) =>
+  documentsCall(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
 /** Espaços que o OMNI consegue ler. Se o servidor não responder, usa a lista conhecida. */
 export async function fetchWorkspaces(): Promise<Workspace[]> {
   try {
