@@ -84,7 +84,10 @@ export async function fetchWorkspaces(): Promise<Workspace[]> {
 /** fetch que troca o erro genérico de rede ("Failed to fetch") por uma mensagem clara. */
 export async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(input, init);
+    const res = await fetch(input, init);
+    // Sessão vencida ou acesso retirado: volta para a tela de login
+    if (res.status === 401) window.dispatchEvent(new Event('omni:login-required'));
+    return res;
   } catch (error) {
     // Cancelamento pedido pela própria tela não é falha do servidor
     if (error instanceof DOMException && error.name === 'AbortError') throw error;

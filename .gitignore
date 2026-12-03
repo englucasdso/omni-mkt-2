@@ -13,6 +13,10 @@ backend/data/ga4-events.json
 backend/data/playwright_session/
 # Padrões importados do Confluence (conteúdo interno)
 backend/data/padroes.json
+# Lista de acessos e chave da sessão
+backend/data/acessos.json
+backend/data/acessos.json.tmp.*
+backend/data/sessao.key
 # Controle de documentos (cadastro interno)
 backend/data/documentos.json
 backend/data/documentos.json.tmp.*
