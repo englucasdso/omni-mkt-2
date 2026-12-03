@@ -14,6 +14,9 @@ import searchRoutes from "./routes/search.routes";
 import usersRoutes from "./routes/users.routes";
 import padroesRoutes from "./routes/padroes.routes";
 import documentosRoutes from "./routes/documentos.routes";
+import { authRouter, accessRouter, accessRepo } from "./routes/auth.routes";
+// @ts-ignore - middleware em JavaScript
+import { requireLogin } from "./auth/authMiddleware.js";
 
 async function startServer() {
   const app = express();
@@ -26,6 +29,11 @@ async function startServer() {
   // Roteamento da API (Backend)
   // Tudo que começar com "/api" será repassado para as lógicas de busca 
   // definidas dentro do arquivo searchRoutes.ts
+  // Login: com e-mails na lista de acessos, a API pede o código (exceto na máquina do servidor)
+  app.use("/api/auth", authRouter);
+  app.use("/api", requireLogin(accessRepo));
+  app.use("/api/acessos", accessRouter);
+
   app.use("/api", searchRoutes);
   app.use("/api/users", usersRoutes);
   app.use("/api/padroes", padroesRoutes);

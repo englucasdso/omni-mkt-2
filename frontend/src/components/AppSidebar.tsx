@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ROUTES } from '../app/routes';
+import { useAuth } from '../auth/AuthGate';
 import { 
   LayoutList, 
   Landmark, 
@@ -22,6 +23,8 @@ import {
   BookA,
   Lock,
   GraduationCap,
+  UserCheck,
+  LogOut,
   ChevronsUpDown,
   Check
 } from 'lucide-react';
@@ -35,6 +38,8 @@ export interface NavItem {
   icon: React.ComponentType<{ className?: string }>;
   /** Módulo do roadmap: aparece em cinza com "Em breve" e não abre tela. */
   soon?: boolean;
+  /** Só aparece na máquina do servidor. */
+  localOnly?: boolean;
 }
 
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -64,6 +69,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookOpen },
       { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
       { id: 'documentos', label: 'Controle de documentos', path: ROUTES.documentos, icon: FileCheck2 },
+      { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
       { id: 'em_breve_health', label: 'Health Check', path: '', icon: ShieldCheck, soon: true },
       { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
       { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
@@ -124,6 +130,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onSwitchWorkspace,
   workspaceSwitchLocked = false,
 }) => {
+  const auth = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
   const timerRef = useRef<number | null>(null);
   // Lista de espaços (abre para cima, como a troca de conta)
@@ -290,7 +297,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 {group.title}
               </div>
 
-              {group.items.map((item) => {
+              {group.items.filter((item) => !item.localOnly || auth.info?.local).map((item) => {
                 const isActive = currentRouteId === item.id;
                 const Icon = item.icon;
 
@@ -348,6 +355,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
         {/* 4. Rodapé (borda branco/10): espaço ativo e sincronização, altura fixa nos dois estados */}
         <div className="shrink-0 border-t border-white/10 p-2 space-y-1">
+          {auth.info && !auth.info.local && auth.info.email && (
+            <button
+              type="button"
+              onClick={auth.logout}
+              title={`Conectado como ${auth.info.email}. Clique para sair.`}
+              className="w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/70 hover:bg-white/[0.07] hover:text-white cursor-pointer text-left"
+            >
+              <LogOut className="w-[18px] h-[18px] shrink-0" />
+              <span className={`text-xs font-ui truncate whitespace-nowrap leading-none ${labelFade}`}>Sair ({auth.info.email})</span>
+            </button>
+          )}
           {activeWorkspace && (
             <div className="relative" ref={workspaceMenuRef}>
               {isWorkspaceMenuOpen && (
