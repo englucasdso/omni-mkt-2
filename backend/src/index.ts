@@ -13,6 +13,7 @@ import path from "path";
 import searchRoutes from "./routes/search.routes";
 import usersRoutes from "./routes/users.routes";
 import padroesRoutes from "./routes/padroes.routes";
+import documentosRoutes from "./routes/documentos.routes";
 
 async function startServer() {
   const app = express();
@@ -28,6 +29,7 @@ async function startServer() {
   app.use("/api", searchRoutes);
   app.use("/api/users", usersRoutes);
   app.use("/api/padroes", padroesRoutes);
+  app.use("/api/documentos", documentosRoutes);
 
 
   // Integração e Servimento do Frontend (Visão do Usuário)

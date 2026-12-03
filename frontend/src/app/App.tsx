@@ -47,6 +47,7 @@ import { resolveMeasurementClass, getMeasurementLabel, MEASUREMENT_CONFIGS, ORDE
 // Telas carregadas sob demanda (o pacote inicial fica só com busca e cards)
 const ExportDialog = lazyView(() => import("../components/export/ExportDialog").then((m) => m.ExportDialog));
 const DocumentationHealthView = lazyView(() => import("../components/DocumentationHealthView").then((m) => m.DocumentationHealthView));
+const DocumentControlView = lazyView(() => import("../components/DocumentControlView").then((m) => m.DocumentControlView));
 const StandardsBaseView = lazyView(() => import("../components/StandardsBaseView").then((m) => m.StandardsBaseView));
 const TaggingGuideView = lazyView(() => import("../components/TaggingGuideView").then((m) => m.TaggingGuideView));
 const ConexoesCanvas = lazyView(() => import("../components/ConexoesCanvas").then((m) => m.ConexoesCanvas));
@@ -1799,8 +1800,13 @@ export default function App() {
               />
             </ErrorBoundary>
           )}
+          {appState === "documentos" && (
+            <ErrorBoundary area="o Controle de documentos" resetKey={appState}>
+              <DocumentControlView />
+            </ErrorBoundary>
+          )}
           {appState === "saude" && (
-            <ErrorBoundary area="a Saúde da documentação" resetKey={appState}>
+            <ErrorBoundary area="a Saúde dos mapas" resetKey={appState}>
               <DocumentationHealthView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 staleDays={healthStaleDays}

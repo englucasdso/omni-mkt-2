@@ -126,7 +126,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
       <div className="max-w-3xl">
         <div className="flex items-center gap-2">
           <h2 className="text-xl font-heading font-bold text-omni-ink">
-            Saúde da documentação{product ? `: ${product}` : ''}
+            Saúde dos mapas{product ? `: ${product}` : ''}
           </h2>
           <button
             type="button"
@@ -202,7 +202,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
               key={t.kind}
               type="button"
               disabled={!ids.length}
-              onClick={() => drill(`${t.title} (Saúde da documentação)`, ids)}
+              onClick={() => drill(`${t.title} (Saúde dos mapas)`, ids)}
               className={`panel p-5 min-w-0 text-left ${ids.length ? 'cursor-pointer hover:border-omni-bordo/30' : 'cursor-default'}`}
             >
               <p className="text-xs font-medium text-omni-muted flex items-center gap-1.5">

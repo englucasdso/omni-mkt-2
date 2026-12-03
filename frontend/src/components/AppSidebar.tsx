@@ -15,6 +15,13 @@ import {
   Database,
   BookOpen,
   HeartPulse,
+  FileCheck2,
+  Target,
+  Tags,
+  ShieldCheck,
+  BookA,
+  Lock,
+  GraduationCap,
   ChevronsUpDown,
   Check
 } from 'lucide-react';
@@ -26,6 +33,8 @@ export interface NavItem {
   label: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Módulo do roadmap: aparece em cinza com "Em breve" e não abre tela. */
+  soon?: boolean;
 }
 
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
@@ -44,6 +53,8 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { id: 'produtos_analise', label: 'Por produto', path: ROUTES.produtos_analise, icon: Layers },
       { id: 'parametros_analise', label: 'Por parâmetro', path: ROUTES.parametros_analise, icon: Tag },
       { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
+      { id: 'em_breve_eventos', label: 'Eventos de sucesso', path: '', icon: Target, soon: true },
+      { id: 'em_breve_gtm', label: 'GTM', path: '', icon: Tags, soon: true },
     ]
   },
   {
@@ -51,7 +62,17 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { id: 'padroes', label: 'Base de padrões', path: ROUTES.padroes, icon: Database },
       { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookOpen },
-      { id: 'saude', label: 'Saúde da documentação', path: ROUTES.saude, icon: HeartPulse },
+      { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
+      { id: 'documentos', label: 'Controle de documentos', path: ROUTES.documentos, icon: FileCheck2 },
+      { id: 'em_breve_health', label: 'Health Check', path: '', icon: ShieldCheck, soon: true },
+      { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
+      { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
+    ]
+  },
+  {
+    title: 'Aprender',
+    items: [
+      { id: 'em_breve_trilhas', label: 'Trilhas', path: '', icon: GraduationCap, soon: true },
     ]
   }
 ];
@@ -272,6 +293,25 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               {group.items.map((item) => {
                 const isActive = currentRouteId === item.id;
                 const Icon = item.icon;
+
+                if (item.soon) {
+                  return (
+                    <div
+                      key={item.id}
+                      aria-disabled="true"
+                      title={`${item.label}: em breve`}
+                      className="relative w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/40 cursor-default select-none"
+                    >
+                      <Icon className="w-[18px] h-[18px] shrink-0" />
+                      <span className={`text-xs font-ui truncate whitespace-nowrap leading-none flex-1 ${labelFade}`}>
+                        {item.label}
+                      </span>
+                      <span className={`text-[10px] font-ui font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 whitespace-nowrap ${labelFade}`}>
+                        Em breve
+                      </span>
+                    </div>
+                  );
+                }
 
                 return (
                   <button

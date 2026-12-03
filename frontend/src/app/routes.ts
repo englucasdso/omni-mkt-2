@@ -13,7 +13,8 @@ export type AppView =
   | 'journeys'
   | 'padroes'
   | 'guia'
-  | 'saude';
+  | 'saude'
+  | 'documentos';
 
 export const ROUTES: Record<AppView, string> = {
   initial: '/',
@@ -27,6 +28,7 @@ export const ROUTES: Record<AppView, string> = {
   padroes: '/base-de-padroes',
   guia: '/guia-de-tagueamento',
   saude: '/saude-da-documentacao',
+  documentos: '/controle-de-documentos',
 };
 
 const VIEW_BY_PATH: Record<string, AppView> = Object.fromEntries(
