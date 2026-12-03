@@ -343,6 +343,26 @@ export class MapReader {
       return { status: 'DESCONTINUAR', status_raw: decoded };
     }
 
+    // Variações antigas: o status oficial seguido de um complemento curto
+    // (ex.: "VALIDADO BE", "NOVO - GA4", "Validada"). O texto original fica em status_raw.
+    // Se o complemento traz outro status ("VALIDADO | CORREÇÃO"), não adivinha.
+    const OFFICIAL = /^(VALIDAD[OA]|CORRECAO|NOV[OA]|EXCLUIR|DESCONTINUA(?:R|DO))\b(.*)$/;
+    const variant = cleanAscii.match(OFFICIAL);
+    if (variant) {
+      const rest = variant[2].replace(/^[\s\-–:|/()]+/, '').trim();
+      const restHasStatus = /\b(VALIDAD[OA]|CORRECAO|NOV[OA]|EXCLUIR|DESCONTINUA)/.test(rest);
+      const restIsShort = rest.split(/\s+/).filter(Boolean).length <= 3 && rest.length <= 24;
+      if (!restHasStatus && restIsShort) {
+        const word = variant[1];
+        const status = word.startsWith('VALIDAD') ? 'VALIDADO'
+          : word === 'CORRECAO' ? 'CORREÇÃO'
+          : word.startsWith('NOV') ? 'NOVO'
+          : word === 'EXCLUIR' ? 'EXCLUIR'
+          : 'DESCONTINUAR';
+        return { status, status_raw: decoded };
+      }
+    }
+
     return { status: null, status_raw: decoded };
   }
 

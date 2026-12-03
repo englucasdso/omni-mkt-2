@@ -221,3 +221,24 @@ ${tabelaTela(lozenge('NOVO', 'current'), 'Outra.', codigoTela2)}
     '1- Plataforma Abertura de Contas - PDPJ', 'Jornada Restrição Bacen', 'Jornada Restrição Bacen'
   ]);
 });
+
+test('status: variações antigas com complemento ("VALIDADO BE") são reconhecidas', () => {
+  const casos = [
+    ['VALIDADO BE', 'VALIDADO'],
+    ['Validada', 'VALIDADO'],
+    ['NOVO - GA4', 'NOVO'],
+    ['CORREÇÃO iOS', 'CORREÇÃO'],
+    ['DESCONTINUADO', 'DESCONTINUAR'],
+  ];
+  for (const [texto, esperado] of casos) {
+    const [tela] = reader.extrairTelas(tabelaTela(lozenge(texto, 'success'), 'Tela.', codigoTela1), '900', 'X', 'Y');
+    assert.equal(tela.status, esperado, texto);
+    assert.equal(tela.status_raw, texto, 'o texto original fica guardado');
+  }
+});
+
+test('status: complemento com outro status ou texto longo não é adivinhado', () => {
+  const r = new MapReader(null);
+  assert.equal(r.normalizarStatusTela('VALIDADO | CORREÇÃO').status, null);
+  assert.equal(r.normalizarStatusTela('Novo tagueamento da jornada de cartão de crédito').status, null);
+});
