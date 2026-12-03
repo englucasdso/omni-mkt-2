@@ -444,6 +444,62 @@ export class ParameterParser {
   /**
    * Analisa um snippet completo e extrai seu modelo canônico preservando fielmente Unicode
    */
+  /**
+   * Código nativo do Firebase (Android em Java/Kotlin, iOS em Swift):
+   * logEvent("nome", ...), bundle.putString("chave", valor), param("chave", valor),
+   * parameters: ["chave": valor] e setUserProperty. O código nunca é executado:
+   * só o texto é lido.
+   */
+  isNativeFirebaseCode(code) {
+    return /\b(?:logEvent|setUserProperty|put(?:String|Long|Int|Double|Boolean|Float))\s*\(/.test(String(code || ''));
+  }
+
+  parseNativeFirebase(code) {
+    const text = this.stripCommentsPreservingStrings(this.decodeHtml(code));
+    const params = [];
+    const seen = new Set();
+    let eventRaw = '';
+
+    const unquote = (raw) => {
+      const v = String(raw || '').trim().replace(/[;,]\s*$/, '').trim();
+      const q = v.match(/^(["'])([\s\S]*)\1$/);
+      return q ? { val: q[2], quote: q[1] } : { val: v, quote: null };
+    };
+    const add = (key, path, rawVal) => {
+      if (!key || seen.has(path)) return;
+      seen.add(path);
+      const { val, quote } = unquote(rawVal);
+      params.push(this.buildParameterEntry(key, path, val, quote));
+    };
+
+    const ev = text.match(/logEvent\s*\(\s*(?:name\s*[:=]\s*)?(?:[\w.]+\s*\(\s*)?["']([^"']+)["']/);
+    if (ev) {
+      eventRaw = ev[1];
+      add('event', 'event', `"${ev[1]}"`);
+    }
+
+    let m;
+    const putRegex = /\b(?:put(?:String|Long|Int|Double|Boolean|Float)|param)\s*\(\s*["']([^"']+)["']\s*,\s*([^)]*)\)/g;
+    while ((m = putRegex.exec(text)) !== null) add(m[1], m[1], m[2]);
+
+    // Swift: parameters: ["chave": valor, ...]
+    const swiftIdx = text.search(/parameters\s*:\s*\[/);
+    if (swiftIdx !== -1) {
+      const open = text.indexOf('[', swiftIdx);
+      const dict = this.extractBalancedBrackets(text, open, '[', ']') || '';
+      const pairRegex = /["']([^"']+)["']\s*:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^,\]\n]+)/g;
+      while ((m = pairRegex.exec(dict)) !== null) add(m[1], m[1], m[2]);
+    }
+
+    // Propriedades de usuário: setUserProperty("chave", valor) ou Swift setUserProperty(valor, forName: "chave")
+    const upSwift = /setUserProperty\s*\(\s*([^,]+?)\s*,\s*forName\s*:\s*["']([^"']+)["']\s*\)/g;
+    while ((m = upSwift.exec(text)) !== null) add(m[2], `user_properties.${m[2]}`, m[1]);
+    const upRegex = /setUserProperty\s*\(\s*["']([^"']+)["']\s*,\s*(?!\s*forName\s*:)([^)]*)\)/g;
+    while ((m = upRegex.exec(text)) !== null) add(m[1], `user_properties.${m[1]}`, m[2]);
+
+    return { eventRaw, params };
+  }
+
   parseSnippet(rawCode, mapId = '', screenId = '', snippetIndex = 0, options = {}) {
     const inputStageDiag = detectReplacementCharDiagnostic(String(rawCode || ''), {
       mapId,
@@ -459,7 +515,17 @@ export class ParameterParser {
     let detectedEventRaw = '';
     const allGroups = new Set();
 
-    for (const block of objectBlocks) {
+    const isNative = !cleanCode.includes('dataLayer') && this.isNativeFirebaseCode(cleanCode);
+    if (isNative) {
+      const native = this.parseNativeFirebase(cleanCode);
+      detectedEventRaw = native.eventRaw;
+      for (const p of native.params) {
+        allParams.push({ ...p, map_id: mapId, screen_id: screenId });
+        allGroups.add(p.path.includes('.') ? p.path.split('.')[0] : 'firebase_params');
+      }
+    }
+
+    for (const block of isNative ? [] : objectBlocks) {
       const parsed = this.parseObjectLiteral(block);
       if (parsed.eventRaw && !detectedEventRaw) {
         detectedEventRaw = parsed.eventRaw;
@@ -487,7 +553,10 @@ export class ParameterParser {
     const pattern_id = [base_key || 'noevent', ...signature].join('+');
 
     // Determina a classe de mensuração do snippet
-    const measurement_class = this.classifySnippetMeasurement(detected_paths, signature, event_normalized);
+    // Firebase Analytics alimenta o GA4: código nativo com logEvent é evidência de GA4
+    const measurement_class = isNative && detectedEventRaw
+      ? 'GA4'
+      : this.classifySnippetMeasurement(detected_paths, signature, event_normalized);
 
     const snippetId = `${mapId}-${screenId}-snip-${snippetIndex}`;
     const unicodeDiagnostic =
@@ -512,6 +581,7 @@ export class ParameterParser {
       signature,
       pattern_id,
       measurement_class,
+      code_kind: isNative ? 'firebase' : (cleanCode.includes('dataLayer') ? 'datalayer' : 'objeto'),
       parameters: allParams,
       ...(unicodeDiagnostic ? { unicode_diagnostics: unicodeDiagnostic } : {})
     };

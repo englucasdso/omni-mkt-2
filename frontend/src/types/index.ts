@@ -49,6 +49,8 @@ export interface SnippetItem {
   signature: string[];
   pattern_id: string;
   measurement_class: MeasurementClass;
+  /** Tipo do código: dataLayer (web), Firebase nativo (Android/iOS) ou objeto solto. */
+  code_kind?: 'datalayer' | 'firebase' | 'objeto';
   parameters: ParameterItem[];
   unicode_diagnostics?: {
     type: string;
@@ -71,6 +73,12 @@ export interface ScreenItem {
   additional_information?: string;
   evidence?: string;
   snippets: SnippetItem[];
+  /** Padrão novo de mapa: status próprio de cada sistema, quando o mapa traz os ícones. */
+  status_by_os?: { android?: ScreenStatus; ios?: ScreenStatus };
+  /** Etapa da jornada (título de seção da página) em que a tela aparece. */
+  section?: string;
+  /** Layout em que a tela foi encontrada, quando não é o padrão (ex.: 'print_da_tela'). */
+  layout?: string;
 }
 
 export interface StatusSummary {

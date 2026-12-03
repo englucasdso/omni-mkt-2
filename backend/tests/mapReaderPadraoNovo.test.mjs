@@ -1,0 +1,177 @@
+// Regressão: leitura do padrão novo de mapa (status por Android/iOS, seções,
+// layout "Print da Tela" e código nativo do Firebase), sem quebrar o padrão antigo.
+// Rodar com: node --test backend/tests/
+// O HTML abaixo é sintético: imita a estrutura que o Confluence entrega e que
+// o extrator da ferramenta de automação procura. Não contém dados reais.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { MapReader } from '../src/integrations/confluence/mapReader.js';
+
+const reader = new MapReader(null);
+
+const androidIcon = '<img class="emoticon" data-emoji-id="15-24-7" src="/images/icons/emoticons/15-24-7.png" alt="(android)">';
+const iosIcon = '<img class="emoticon" data-emoji-id="15-26-53" src="/images/icons/emoticons/15-26-53.png" alt="(ios)">';
+const lozenge = (txt, kind) => `<span class="status-macro aui-lozenge aui-lozenge-${kind}">${txt}</span>`;
+const pre = (code) => `<div class="code panel pdl"><div class="codeContent panelContent pdl"><pre class="syntaxhighlighter-pre">${code}</pre></div></div>`;
+
+const codigoTela1 = `dataLayer.push({
+  "event": "Screen_Data",
+  "screen": { "name": "o-que-voce-quer-fazer", "path": "portabilidade-de-consignado/solicitacao" },
+  "product": { "product": "portabilidade-de-consignado", "flow": "contratação" },
+  "user": { "user_id": "{{user_id}}" },
+  "event_type": "new",
+  "index": "1"
+});`;
+
+const codigoTela2 = `dataLayer.push({
+  "event": "Event_Data",
+  "ga_event": { "location": "portabilidade", "action": "clique-botao", "element_name": "{{element_name}}" },
+  "product": { "product": "portabilidade-de-consignado", "flow": "solicitacao" }
+});`;
+
+const tabelaTela = (status, instrucao, codigo) => `
+<div class="table-wrap"><table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${status}</td></tr>
+<tr><th class="confluenceTh">Instrução</th><td class="confluenceTd"><p>${instrucao}</p></td></tr>
+<tr><th class="confluenceTh">Tela</th><td class="confluenceTd"><img class="confluence-embedded-image" src="/download/attachments/1/tela.png"></td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigo)}</td></tr>
+<tr><th class="confluenceTh">Informações Adicionais</th><td class="confluenceTd"><p>Preencher conforme o fluxo.</p></td></tr>
+</tbody></table></div>`;
+
+const htmlPadraoNovo = `
+<h2>Configurações Iniciais</h2>
+<h2>JORNADA DE PORTABILIDADE - ATAQUE - ENTRADA</h2>
+${tabelaTela(`${androidIcon} ${lozenge('VALIDADO', 'success')} | ${iosIcon} ${lozenge('CORREÇÃO', 'error')}`, 'Screen_Data: sempre que a tela for apresentada.', codigoTela1)}
+${tabelaTela(`${androidIcon} ${lozenge('VALIDADO', 'success')} | ${iosIcon} ${lozenge('VALIDADO', 'success')}`, 'Interação com o elemento.', codigoTela2)}
+<h2>ONBOARDING</h2>
+${tabelaTela(`${iosIcon} ${lozenge('NOVO', 'current')}`, 'Só iOS documentado.', codigoTela2)}
+`;
+
+test('padrão novo: status separado por Android e iOS, sem conflito falso', () => {
+  const telas = reader.extrairTelas(htmlPadraoNovo, '100', 'Consignado', 'Portabilidade');
+  assert.equal(telas.length, 3);
+
+  assert.deepEqual(telas[0].status_by_os, { android: 'VALIDADO', ios: 'CORREÇÃO' });
+  assert.equal(telas[0].status, 'CORREÇÃO', 'tela com um sistema em correção fica em correção');
+  assert.equal(telas[0].status_conflict, undefined);
+  assert.equal(telas[0].status_raw, 'Android: VALIDADO | iOS: CORREÇÃO');
+
+  assert.deepEqual(telas[1].status_by_os, { android: 'VALIDADO', ios: 'VALIDADO' });
+  assert.equal(telas[1].status, 'VALIDADO');
+
+  assert.deepEqual(telas[2].status_by_os, { ios: 'NOVO' });
+  assert.equal(telas[2].status, 'NOVO');
+});
+
+test('padrão novo: cada tela sabe em que etapa da jornada está', () => {
+  const telas = reader.extrairTelas(htmlPadraoNovo, '100', 'Consignado', 'Portabilidade');
+  assert.equal(telas[0].section, 'JORNADA DE PORTABILIDADE - ATAQUE - ENTRADA');
+  assert.equal(telas[1].section, 'JORNADA DE PORTABILIDADE - ATAQUE - ENTRADA');
+  assert.equal(telas[2].section, 'ONBOARDING');
+});
+
+test('padrão novo: índice estrutural é a posição, não o parâmetro index', () => {
+  const telas = reader.extrairTelas(htmlPadraoNovo, '100', 'Consignado', 'Portabilidade');
+  assert.deepEqual(telas.map(t => t.screen_index), [0, 1, 2]);
+  // A tela 2 não tem o parâmetro index e continua existindo
+  assert.ok(!telas[1].snippets[0].parameters.some(p => p.path === 'index'));
+});
+
+test('padrão novo: acentuação preservada nos valores', () => {
+  const telas = reader.extrairTelas(htmlPadraoNovo, '100', 'Consignado', 'Portabilidade');
+  const flow = telas[0].snippets[0].parameters.find(p => p.path === 'product.flow');
+  assert.equal(flow.normalized_value, 'contratação');
+});
+
+test('padrão antigo: status único sem ícones continua igual', () => {
+  const html = `<h3>Home</h3>${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela inicial.', codigoTela1)}`;
+  const telas = reader.extrairTelas(html, '200', 'Conta', 'Home');
+  assert.equal(telas.length, 1);
+  assert.equal(telas[0].status, 'VALIDADO');
+  assert.equal(telas[0].status_by_os, undefined);
+});
+
+test('padrão antigo: CORREÇÃO extraído da própria tela', () => {
+  const html = `${tabelaTela(lozenge('VALIDADO', 'success'), 'Tela A.', codigoTela1)}${tabelaTela(lozenge('CORREÇÃO', 'error'), 'Tela B.', codigoTela2)}`;
+  const telas = reader.extrairTelas(html, '201', 'Conta', 'Home');
+  assert.deepEqual(telas.map(t => t.status), ['VALIDADO', 'CORREÇÃO']);
+});
+
+test('layout "Print da Tela": só entra quando o layout padrão não acha telas', () => {
+  const info = (status, codigo, obs) => `
+    <div class="confluence-information-macro confluence-information-macro-information" data-macro-name="info">
+      <div class="confluence-information-macro-body">
+        <p>${status}</p>
+        <p>Sempre que o usuário clicar no botão.</p>
+        ${pre(codigo)}
+        <p>Observações: ${obs}</p>
+      </div>
+    </div>`;
+  const html = `
+    <h2>SIMULAÇÃO</h2>
+    <div class="table-wrap"><table class="wrapped confluenceTable"><tbody>
+      <tr><th class="confluenceTh">Print da Tela</th><th class="confluenceTh">Disparos</th></tr>
+      <tr>
+        <td class="confluenceTd"><img class="confluence-embedded-image" src="/download/thumbnails/9/simulacao.png"></td>
+        <td class="confluenceTd">
+          ${info(lozenge('VALIDADO', 'success'), codigoTela1, 'element_name em minúsculas.')}
+          ${info(`${androidIcon} ${lozenge('NOVO', 'current')} | ${iosIcon} ${lozenge('CORREÇÃO', 'error')}`, codigoTela2, 'Rever no iOS.')}
+        </td>
+      </tr>
+    </tbody></table></div>`;
+
+  const telas = reader.extrairTelas(html, '300', 'Crédito', 'Simulação');
+  assert.equal(telas.length, 2);
+  assert.ok(telas.every(t => t.layout === 'print_da_tela'));
+  assert.equal(telas[0].status, 'VALIDADO');
+  assert.equal(telas[0].image_name, '/download/thumbnails/9/simulacao.png');
+  assert.equal(telas[0].additional_information, 'element_name em minúsculas.');
+  assert.equal(telas[0].instruction, 'Sempre que o usuário clicar no botão.');
+  assert.deepEqual(telas[1].status_by_os, { android: 'NOVO', ios: 'CORREÇÃO' });
+  assert.equal(telas[1].status, 'CORREÇÃO');
+  assert.equal(telas[0].section, 'SIMULAÇÃO');
+  assert.equal(telas[1].snippets[0].event_raw, 'Event_Data');
+});
+
+test('código nativo do Firebase (Android): evento, parâmetros e propriedades de usuário', () => {
+  const kotlin = `val bundle = Bundle()
+bundle.putString("screen_name", "simulacao")
+bundle.putString("product", "crédito-pessoal")
+bundle.putLong("index", 2)
+firebaseAnalytics.setUserProperty("segment", segmento)
+firebaseAnalytics.logEvent("screen_view", bundle)`;
+  const html = tabelaTela(`${androidIcon} ${lozenge('VALIDADO', 'success')}`, 'Visualização de tela.', kotlin);
+  const [tela] = reader.extrairTelas(html, '400', 'Crédito', 'Simulação');
+  const snip = tela.snippets[0];
+  assert.equal(snip.code_kind, 'firebase');
+  assert.equal(snip.event_raw, 'screen_view');
+  assert.equal(snip.measurement_class, 'GA4');
+  const byPath = Object.fromEntries(snip.parameters.map(p => [p.path, p]));
+  assert.equal(byPath.screen_name.normalized_value, 'simulacao');
+  assert.equal(byPath.product.normalized_value, 'crédito-pessoal');
+  assert.equal(byPath.index.normalized_value, '2');
+  assert.equal(byPath['user_properties.segment'].normalized_value, 'segmento');
+});
+
+test('código nativo do Firebase (iOS / Swift): parameters e setUserProperty forName', () => {
+  const swift = `Analytics.logEvent("select_content", parameters: [
+  "element_name": "contratar",
+  "flow": "contratacao"
+])
+Analytics.setUserProperty("logado", forName: "logged_user")`;
+  const html = tabelaTela(`${iosIcon} ${lozenge('CORREÇÃO', 'error')}`, 'Clique.', swift);
+  const [tela] = reader.extrairTelas(html, '401', 'Crédito', 'Simulação');
+  const snip = tela.snippets[0];
+  assert.equal(snip.code_kind, 'firebase');
+  assert.equal(snip.event_raw, 'select_content');
+  const paths = snip.parameters.map(p => p.path).sort();
+  assert.deepEqual(paths, ['element_name', 'event', 'flow', 'user_properties.logged_user']);
+});
+
+test('dataLayer continua sendo lido como antes', () => {
+  const [tela] = reader.extrairTelas(tabelaTela(lozenge('NOVO', 'current'), 'Tela.', codigoTela1), '500', 'X', 'Y');
+  const snip = tela.snippets[0];
+  assert.equal(snip.code_kind, 'datalayer');
+  assert.equal(snip.event_raw, 'Screen_Data');
+  assert.ok(snip.parameters.some(p => p.path === 'screen.name'));
+});

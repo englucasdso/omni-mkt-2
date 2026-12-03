@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StatusBadge } from './badges/StatusBadge';
+import { StatusBadge, OsStatus } from './badges/StatusBadge';
 import { HomologationBadge } from './badges/HomologationBadge';
 import { motion } from 'motion/react';
 import { 
@@ -385,9 +385,16 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                     ? screen.screen_index + 1
                     : sIdx + 1;
 
+                  const startsSection = Boolean(screen.section) && screen.section !== screens[sIdx - 1]?.section;
+
                   return (
+                    <React.Fragment key={screenKey}>
+                    {startsSection && (
+                      <h3 className={`text-xs font-bold uppercase tracking-wide text-omni-rubi ${sIdx > 0 ? 'pt-3' : ''}`}>
+                        {screen.section}
+                      </h3>
+                    )}
                     <div 
-                      key={screenKey}
                       data-screen-id={screenKey}
                       className="border border-gray-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 transition-colors"
                     >
@@ -401,7 +408,11 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                           <span className="w-6 h-6 rounded-md bg-gray-100 dark:bg-slate-800 text-gray-700 dark:text-slate-300 text-xs font-bold flex items-center justify-center shrink-0">
                             #{displayScreenNumber}
                           </span>
-                          <StatusBadge status={screen.status} />
+                          {screen.status_by_os ? (
+                            <OsStatus byOs={screen.status_by_os} />
+                          ) : (
+                            <StatusBadge status={screen.status} />
+                          )}
                           <span className="text-xs font-semibold text-gray-800 dark:text-slate-200 truncate">
                             {screen.instruction || 'Tela sem instrução especificada'}
                           </span>
@@ -502,6 +513,7 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                         </div>
                       )}
                     </div>
+                    </React.Fragment>
                   );
                 })
               )}

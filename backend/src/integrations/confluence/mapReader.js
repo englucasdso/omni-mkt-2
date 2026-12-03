@@ -87,6 +87,28 @@ function extractBalancedTagInner(html, tagOpenStart, tagName) {
   return res ? res.innerHtml : null;
 }
 
+/**
+ * Padrão novo de mapa: o status de cada tela pode vir separado por sistema,
+ * com um ícone antes de cada status (ex.: [Android] VALIDADO | [iOS] CORREÇÃO).
+ * Os ícones são emojis do Confluence (15-24-7 = Android, 15-26-53 = iOS) ou
+ * imagens com title/alt contendo o nome do sistema.
+ */
+const OS_MARKERS = [
+  {
+    os: 'android',
+    re: /15-24-7(?!\d)|(?:title|alt|aria-label|data-emoji-shortname|data-emoticon-name)=["'][^"']*android[^"']*["']/gi
+  },
+  {
+    os: 'ios',
+    re: /15-26-53(?!\d)|(?:title|alt|aria-label|data-emoji-shortname|data-emoticon-name)=["'][^"']*\b(?:ios|apple)\b[^"']*["']/gi
+  }
+];
+
+/** Ordem de gravidade para resumir o status de uma tela com Android e iOS diferentes. */
+const OS_STATUS_PRECEDENCE = ['CORREÇÃO', 'NOVO', 'EXCLUIR', 'DESCONTINUAR', 'VALIDADO'];
+
+const OS_LABELS = { android: 'Android', ios: 'iOS' };
+
 export class MapReader {
   constructor(transport, options = {}) {
     this.transport = transport;
@@ -322,6 +344,85 @@ export class MapReader {
     }
 
     return { status: null, status_raw: decoded };
+  }
+
+  /**
+   * Status por sistema (Android / iOS) quando a célula traz o ícone de cada um.
+   * Cada ícone abre um trecho que vai até o próximo ícone; o status é lido
+   * só dentro do próprio trecho. Sem ícones, devolve null e nada muda.
+   */
+  extrairStatusPorSistema(cellHtml) {
+    if (!cellHtml || typeof cellHtml !== 'string') return null;
+
+    const markers = [];
+    for (const { os, re } of OS_MARKERS) {
+      re.lastIndex = 0;
+      const match = re.exec(cellHtml);
+      if (!match) continue;
+      const tagStart = cellHtml.lastIndexOf('<', match.index);
+      const tagEnd = cellHtml.indexOf('>', match.index);
+      markers.push({
+        os,
+        start: tagStart >= 0 ? tagStart : match.index,
+        contentStart: tagEnd >= 0 ? tagEnd + 1 : match.index + match[0].length
+      });
+    }
+    if (markers.length === 0) return null;
+
+    markers.sort((a, b) => a.start - b.start);
+    const byOs = {};
+    markers.forEach((marker, i) => {
+      const end = i + 1 < markers.length ? markers[i + 1].start : cellHtml.length;
+      const segment = cellHtml.slice(marker.contentStart, end);
+      const resolved = this.resolverCandidatosStatus(this.extrairCandidatosDeHtml(segment, 70, 'status_row'));
+      if (resolved.status) byOs[marker.os] = resolved.status;
+    });
+
+    return Object.keys(byOs).length > 0 ? byOs : null;
+  }
+
+  /** Um status só para a tela: igual nos dois sistemas, ou o mais grave entre eles. */
+  combinarStatusPorSistema(byOs) {
+    const values = Object.values(byOs || {}).filter(Boolean);
+    if (values.length === 0) return null;
+    return OS_STATUS_PRECEDENCE.find(st => values.includes(st)) || values[0];
+  }
+
+  descreverStatusPorSistema(byOs) {
+    return Object.entries(byOs || {})
+      .map(([os, st]) => `${OS_LABELS[os] || os}: ${st}`)
+      .join(' | ');
+  }
+
+  /**
+   * Títulos de seção da página (h1–h6 e cabeçalho de painel), na ordem em que aparecem.
+   * Servem para dizer em que etapa da jornada cada tela está.
+   */
+  listarTitulosDeSecao(html) {
+    const titles = [];
+    if (!html) return titles;
+    const headingRegex = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi;
+    let m;
+    while ((m = headingRegex.exec(html)) !== null) {
+      const text = this.limpar(m[2]);
+      if (text) titles.push({ index: m.index, text: text.slice(0, 160) });
+    }
+    const panelRegex = /<div\b[^>]*class=["'][^"']*\bpanelHeader\b[^"']*["'][^>]*>/gi;
+    while ((m = panelRegex.exec(html)) !== null) {
+      const inner = extractBalancedTagInner(html, m.index, 'div');
+      const text = this.limpar(inner || '');
+      if (text) titles.push({ index: m.index, text: text.slice(0, 160) });
+    }
+    return titles.sort((a, b) => a.index - b.index);
+  }
+
+  secaoAntesDe(titles, position) {
+    let found = '';
+    for (const t of titles) {
+      if (t.index >= position) break;
+      found = t.text;
+    }
+    return found;
   }
 
   /**
@@ -641,6 +742,8 @@ export class MapReader {
     if (!codeText || codeText.length <= 10) return false;
     if (this.isGtmInstallationSnippet(codeText)) return false;
     if (codeText.includes('dataLayer') || codeText.includes('event')) return true;
+    // Código nativo do Firebase (Android/iOS)
+    if (/\b(?:logEvent|setUserProperty|put(?:String|Long|Int|Double|Boolean|Float))\s*\(/.test(codeText)) return true;
     // Também aceita objeto literal / JSON de parâmetros (ex: { "name": "Contratação de crédito", ... })
     if (codeText.includes('{') && codeText.includes('}') && codeText.includes(':')) {
       return true;
@@ -805,9 +908,11 @@ export class MapReader {
     const tableRegex = /<table[^>]*>([\s\S]*?)<\/table>/gi;
     let tableMatch;
     let screenIndex = 0;
+    const sectionTitles = this.listarTitulosDeSecao(html);
 
     while ((tableMatch = tableRegex.exec(html)) !== null) {
       const tableContent = tableMatch[1];
+      const section = this.secaoAntesDe(sectionTitles, tableMatch.index);
 
       const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
       let trMatch;
@@ -854,6 +959,7 @@ export class MapReader {
 
         const allStatusCandidates = [];
         const candidateLabels = [];
+        let statusPorSistema = null;
 
         for (const row of blockRows) {
           const { fieldType, labelNorm, secondCellHtml, valueCellsHtml } = row;
@@ -863,6 +969,8 @@ export class MapReader {
             for (const cellHtml of valueCellsHtml) {
               const rowCandidates = this.extrairCandidatosDeHtml(cellHtml, 70, 'status_row');
               allStatusCandidates.push(...rowCandidates);
+              const byOs = this.extrairStatusPorSistema(cellHtml);
+              if (byOs) statusPorSistema = { ...(statusPorSistema || {}), ...byOs };
             }
           } else if (fieldType === 'instruction') {
             if (!instruction) instruction = this.limpar(secondCellHtml);
@@ -888,7 +996,17 @@ export class MapReader {
           }
         }
 
-        const resolvedStatus = this.resolverCandidatosStatus(allStatusCandidates);
+        let resolvedStatus = this.resolverCandidatosStatus(allStatusCandidates);
+
+        // Padrão novo: Android e iOS com status próprios. O status da tela passa a ser
+        // o combinado dos dois, sem marcar conflito (são dois status legítimos).
+        if (statusPorSistema) {
+          resolvedStatus = {
+            status: this.combinarStatusPorSistema(statusPorSistema),
+            status_raw: this.descreverStatusPorSistema(statusPorSistema),
+            conflict: null
+          };
+        }
 
         // Extrai todos os snippets pertencentes a este bloco estrutural de tela
         const rawSnippets = this.extrairSnippetsDeHtml(blockHtml);
@@ -976,6 +1094,8 @@ export class MapReader {
           additional_information: additionalInfo || '',
           evidence: evidence || '',
           snippets: parsedSnippets,
+          ...(statusPorSistema ? { status_by_os: statusPorSistema } : {}),
+          ...(section ? { section } : {}),
           ...(resolvedStatus.conflict ? { status_conflict: resolvedStatus.conflict } : {}),
           ...(technicalError ? { technical_error: technicalError } : {}),
           ...(unicodeDiagnostics.length > 0 ? { unicode_diagnostics: unicodeDiagnostics } : {})
@@ -985,7 +1105,12 @@ export class MapReader {
       }
     }
 
-    // Fallback: se nenhuma tabela estruturada de tela foi identificada,
+    // Alternativa 1: layout "Print da Tela" (imagem numa coluna, disparos na outra)
+    if (screens.length === 0) {
+      screens.push(...this.extrairTelasLayoutPrintDaTela(html, mapId, produto, fluxo, sectionTitles));
+    }
+
+    // Alternativa 2: se nenhuma tabela estruturada de tela foi identificada,
     // mas a página possui blocos de código dataLayer soltos
     if (screens.length === 0) {
       const standaloneSnippets = this.extrairSnippetsDeHtml(html);
@@ -1037,6 +1162,112 @@ export class MapReader {
     return screens;
   }
 
+
+  /**
+   * Layout alternativo "Print da Tela": cada linha da tabela tem a imagem da tela
+   * na primeira coluna e, na segunda, um ou mais blocos (macro Info) com status e código.
+   * Só é usado quando o layout padrão (linhas Status / Instrução / Tela / Código) não achou telas.
+   */
+  extrairTelasLayoutPrintDaTela(html, mapId, produto, fluxo, sectionTitles = []) {
+    const screens = [];
+    if (!html) return screens;
+
+    const tableRegex = /<table[^>]*>([\s\S]*?)<\/table>/gi;
+    let tableMatch;
+    let screenIndex = 0;
+
+    while ((tableMatch = tableRegex.exec(html)) !== null) {
+      const tableContent = tableMatch[1];
+      const headerCells = [];
+      const thRegex = /<th\b[^>]*>([\s\S]*?)<\/th>/gi;
+      let th;
+      while ((th = thRegex.exec(tableContent)) !== null) headerCells.push(this.normalizarRotulo(th[1]));
+      if (!headerCells.some(h => h.includes('print da tela'))) continue;
+
+      const section = this.secaoAntesDe(sectionTitles, tableMatch.index);
+      const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      let trMatch;
+
+      while ((trMatch = trRegex.exec(tableContent)) !== null) {
+        const cells = [];
+        const tdRegex = /<td\b[^>]*>([\s\S]*?)<\/td>/gi;
+        let td;
+        while ((td = tdRegex.exec(trMatch[1])) !== null) cells.push(td[1]);
+        if (cells.length < 2) continue;
+
+        const imgMatch = cells[0].match(/<img\b(?![^>]*emoticon)[^>]*\bsrc=["']([^"']+)["']/i);
+        const imageName = imgMatch ? imgMatch[1] : '';
+        const dataCell = cells.slice(1).join('\n');
+
+        const blocks = [];
+        const infoOpenRegex = /<div\b[^>]*(?:data-macro-name=["']info["']|class=["'][^"']*confluence-information-macro\b[^"']*["'])[^>]*>/gi;
+        let infoMatch;
+        while ((infoMatch = infoOpenRegex.exec(dataCell)) !== null) {
+          const balanced = extractBalancedTagWithEnd(dataCell, infoMatch.index, 'div');
+          if (!balanced) continue;
+          blocks.push(balanced.innerHtml);
+          infoOpenRegex.lastIndex = balanced.endIndex;
+        }
+        if (blocks.length === 0) blocks.push(dataCell);
+
+        for (const blockHtml of blocks) {
+          const rawSnippets = this.extrairSnippetsDeHtml(blockHtml);
+          const byOs = this.extrairStatusPorSistema(blockHtml);
+          const resolved = byOs
+            ? { status: this.combinarStatusPorSistema(byOs), status_raw: this.descreverStatusPorSistema(byOs) }
+            : this.resolverCandidatosStatus(this.extrairCandidatosDeHtml(blockHtml, 40, 'block_macro'));
+          if (rawSnippets.length === 0 && !resolved.status) continue;
+
+          // Observações e instrução vêm dos parágrafos de texto do bloco (fora do código)
+          const textOnly = blockHtml
+            .replace(/<pre[\s\S]*?<\/pre>/gi, ' ')
+            .replace(/<div\b[^>]*class=["'][^"']*(?:code|syntaxhighlighter)[^"']*["'][\s\S]*?<\/div>/gi, ' ');
+          const paragraphs = [];
+          const pRegex = /<p\b[^>]*>([\s\S]*?)<\/p>/gi;
+          let pm;
+          while ((pm = pRegex.exec(textOnly)) !== null) {
+            const t = this.limpar(pm[1]);
+            if (t) paragraphs.push(t);
+          }
+          const observations = paragraphs
+            .filter(t => /^observa[cç](?:ão|ao|ões|oes)/i.test(t))
+            .map(t => t.replace(/^observa[cç](?:ão|ao|ões|oes)\s*:?\s*/i, ''))
+            .join('\n');
+          const instruction = paragraphs.find(t =>
+            !/^observa[cç]/i.test(t) && !this.normalizarStatusTela(t).status && t.length <= 300
+          ) || '';
+
+          const screenId = crypto.createHash('sha256')
+            .update(`${mapId}-${produto}-${fluxo}-print-${screenIndex}`)
+            .digest('hex')
+            .slice(0, 16);
+
+          const parsedSnippets = rawSnippets.map((rawCode, snipIdx) =>
+            this.parameterParser.parseSnippet(rawCode, mapId, screenId, snipIdx, { screenIndex, stage: 'snippet_extraction' })
+          );
+
+          screens.push({
+            map_id: mapId,
+            screen_id: screenId,
+            screen_index: screenIndex,
+            status_raw: resolved.status_raw || '',
+            status: resolved.status,
+            instruction: instruction || 'Instrução de disparo',
+            image_name: imageName,
+            additional_information: observations,
+            evidence: '',
+            snippets: parsedSnippets,
+            layout: 'print_da_tela',
+            ...(byOs ? { status_by_os: byOs } : {}),
+            ...(section ? { section } : {})
+          });
+          screenIndex++;
+        }
+      }
+    }
+
+    return screens;
+  }
 
   /**
    * Gera sumário de parâmetros e padrões do mapa
