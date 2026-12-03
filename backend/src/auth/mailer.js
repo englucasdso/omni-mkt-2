@@ -62,7 +62,9 @@ function sendViaOutlook(to, subject, body) {
     child.on('close', (codeExit) => {
       clearTimeout(timer);
       if (codeExit === 0) return resolve();
-      console.error('[Login] Falha no envio pelo Outlook:', stderr.split('\n')[0]);
+      // A primeira linha do erro do PowerShell costuma vir vazia: mostra as primeiras linhas com texto
+      const detail = stderr.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 4).join(' | ');
+      console.error(`[Login] Falha no envio pelo Outlook (código ${codeExit}): ${detail || 'sem detalhe do PowerShell'}`);
       reject(new Error('O Outlook não conseguiu enviar o e-mail. Confira se ele está aberto e conectado na máquina do servidor.'));
     });
   });
