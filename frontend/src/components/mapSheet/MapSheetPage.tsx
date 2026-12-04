@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, ExternalLink, FileJson, FileText, ImageOff, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Copy, Check, ExternalLink, FileJson, FileText, ImageOff, Loader2, Printer } from 'lucide-react';
 import { Artifact, ScreenItem, SnippetItem } from '../../types';
 import { fetchInventory } from '../../services/api';
 import { getActiveWorkspaceId, setActiveWorkspaceId, FALLBACK_WORKSPACES } from '../../services/workspace';
@@ -109,6 +109,104 @@ const SnippetCode: React.FC<{ snippet: SnippetItem }> = ({ snippet }) => {
   );
 };
 
+/* ---------- Índice da jornada: telas por evento ---------- */
+const paramValue = (snippet: SnippetItem, names: string[]) => {
+  for (const n of names) {
+    const p = (snippet.parameters || []).find((x) => (x.path || x.name) === n || x.name === n);
+    const v = p ? String(p.normalized_value ?? p.raw_value ?? '').trim() : '';
+    if (v && !/^\{\{.*\}\}$/.test(v)) return v;
+  }
+  return '';
+};
+const isScreenEvent = (ev: string) => /screen|page_?view/i.test(ev);
+
+/** Eventos que a tela dispara, com um rótulo curto (nome da tela ou elemento clicado). */
+function eventosDaTela(screen: ScreenItem): { evento: string; rotulo: string }[] {
+  const out: { evento: string; rotulo: string }[] = [];
+  for (const sn of screen.snippets || []) {
+    const evento = String(sn.event_raw || '').trim() || 'Sem evento';
+    if (out.some((o) => o.evento === evento)) continue;
+    const rotulo = isScreenEvent(evento)
+      ? paramValue(sn, ['screen.name', 'screen_name', 'name', 'page_title'])
+      : paramValue(sn, ['ga_event.element_name', 'element_name', 'ga_event.action', 'action']);
+    out.push({ evento, rotulo });
+  }
+  return out.length ? out : [{ evento: 'Sem evento', rotulo: '' }];
+}
+
+interface EtapaIndice {
+  title: string;
+  firstIndex: number;
+  count: number;
+  grupos: { evento: string; telas: { n: number; rotulo: string }[] }[];
+}
+
+/** Etapas na ordem do mapa; dentro de cada uma, as telas separadas por evento (Screen_Data, Event_Data...). */
+function montarIndice(screens: ScreenItem[]): EtapaIndice[] {
+  const etapas: EtapaIndice[] = [];
+  screens.forEach((s, i) => {
+    const t = s.section || '';
+    let etapa = etapas[etapas.length - 1];
+    if (!etapa || etapa.title !== t) { etapa = { title: t, firstIndex: i, count: 0, grupos: [] }; etapas.push(etapa); }
+    etapa.count += 1;
+    for (const { evento, rotulo } of eventosDaTela(s)) {
+      let g = etapa.grupos.find((x) => x.evento === evento);
+      if (!g) { g = { evento, telas: [] }; etapa.grupos.push(g); }
+      g.telas.push({ n: s.screen_index + 1, rotulo });
+    }
+  });
+  const rank = (ev: string) => (ev === 'Sem evento' ? 3 : isScreenEvent(ev) ? 0 : /event_?data/i.test(ev) ? 1 : 2);
+  etapas.forEach((e) => e.grupos.sort((a, b) => rank(a.evento) - rank(b.evento) || a.evento.localeCompare(b.evento)));
+  return etapas;
+}
+
+const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
+  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
+  const toggle = (k: string) => setAbertos((cur) => ({ ...cur, [k]: !cur[k] }));
+  return (
+    <ol className="space-y-1.5 text-[13px]">
+      {etapas.map((e) => (
+        <li key={e.firstIndex}>
+          <a href={`#etapa-${e.firstIndex}`} className="flex gap-2 px-2 py-1.5 rounded-lg font-semibold text-omni-ink hover:bg-omni-mist">
+            <span className="flex-1">{e.title || (etapas.length === 1 ? 'Todas as telas' : 'Sem etapa')}</span><span className="text-omni-muted font-normal">{e.count}</span>
+          </a>
+          <ul className="ml-2 border-l border-omni-line pl-1.5 space-y-0.5">
+            {e.grupos.map((g) => {
+              const key = `${e.firstIndex}:${g.evento}`;
+              const open = !!abertos[key];
+              const tone = isScreenEvent(g.evento) ? 'bg-sky-500' : /event_?data/i.test(g.evento) ? 'bg-violet-500' : 'bg-slate-400';
+              return (
+                <li key={key}>
+                  <button type="button" onClick={() => toggle(key)} aria-expanded={open}
+                    className="w-full flex items-center gap-1.5 px-1.5 py-1 rounded-md text-left text-[12px] text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink cursor-pointer">
+                    <ChevronRight className={`w-3 h-3 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone}`} aria-hidden="true" />
+                    <span className="flex-1 font-mono truncate">{g.evento}</span>
+                    <span className="text-omni-muted">{g.telas.length}</span>
+                  </button>
+                  {open && (
+                    <ul className="ml-5 mb-1 space-y-0.5">
+                      {g.telas.map((t) => (
+                        <li key={t.n}>
+                          <a href={`#tela-${t.n}`} title={t.rotulo || undefined}
+                            className="flex gap-1.5 px-1.5 py-0.5 rounded text-[12px] text-omni-ink-secondary hover:text-omni-bordo hover:bg-omni-mist">
+                            <span className="shrink-0 font-semibold">Tela {t.n}</span>
+                            {t.rotulo && <span className="truncate text-omni-muted">{t.rotulo}</span>}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </li>
+      ))}
+    </ol>
+  );
+};
+
 /* ---------- Página ---------- */
 export const MapSheetPage: React.FC = () => {
   const { id = '' } = useParams();
@@ -149,14 +247,9 @@ export const MapSheetPage: React.FC = () => {
   const header = mapHeader(map);
   const screens = map.screens || [];
   const total = Math.max(1, metrics.recognizedScreens);
-  const sections: { title: string; firstIndex: number; count: number }[] = [];
-  screens.forEach((s, i) => {
-    const t = s.section || '';
-    const last = sections[sections.length - 1];
-    if (!last || last.title !== t) sections.push({ title: t, firstIndex: i, count: 1 });
-    else last.count += 1;
-  });
+  const sections = montarIndice(screens);
   const hasSections = sections.some((s) => s.title);
+  const showIndex = screens.length > 0;
   const path = map.full_path || (map.ancestor_titles || []).join(' › ');
   const slug = fileSlug(map.titulo);
   const shareUrl = `${window.location.origin}/mapa/${map.id}?espaco=${espaco || getActiveWorkspaceId()}`;
@@ -246,18 +339,10 @@ export const MapSheetPage: React.FC = () => {
 
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap gap-6 items-start print:px-0 print:block">
         {/* Índice: no PDF vira índice clicável */}
-        {hasSections && (
-          <nav aria-label="Etapas da jornada" className="flex-[1_1_220px] max-w-[260px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto print:static print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
+        {showIndex && (
+          <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto print:static print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
             <div className="text-sm font-semibold text-omni-ink mb-2">Jornada</div>
-            <ol className="space-y-0.5 text-[13px]">
-              {sections.map((s) => (
-                <li key={s.firstIndex}>
-                  <a href={`#etapa-${s.firstIndex}`} className="flex gap-2 px-2 py-1.5 rounded-lg text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink">
-                    <span className="flex-1">{s.title || 'Sem etapa'}</span><span className="text-omni-muted">{s.count}</span>
-                  </a>
-                </li>
-              ))}
-            </ol>
+            <IndiceJornada etapas={sections} />
           </nav>
         )}
 
