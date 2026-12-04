@@ -170,7 +170,6 @@ const RAIL_PX = 72;
 const PANEL_PX = 232;
 const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa o trilho
 const CLOSE_DELAY_MS = 200; // evita fechar ao escorregar um pouco para fora
-const AREA_DWELL_MS = 150; // tempo parado no ícone para trocar a área
 
 /** Nome que aparece ao lado do ícone do trilho ao passar o mouse. */
 const RailTip: React.FC<{ label: string; hint?: string; hidden?: boolean }> = ({ label, hint, hidden }) => hidden ? null : (
@@ -207,7 +206,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const areas = NAV_AREAS;
   const showSettings = isLocal;
 
-  // Painel da área: abre ao passar o mouse no menu e fecha sozinho quando o mouse sai
+  // Painel da área: abre ao passar o mouse no menu e fecha sozinho quando o mouse sai.
+  // Mostra a área da tela aberta; passar o mouse nos ícones só destaca, trocar de área é no clique.
   const [hoverOpen, setHoverOpen] = useState(false);
   const [panelArea, setPanelArea] = useState<string>(() => areaOfRoute(currentRouteId) || 'mapas');
   const routeArea = areaOfRoute(currentRouteId);
@@ -226,19 +226,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       if (!open && routeArea) setPanelArea(routeArea);
     }, open ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
   };
-  // Trocar de área só quando o mouse para no ícone: atravessar o trilho até o painel não troca
-  const areaTimerRef = useRef<number | null>(null);
-  const hoverArea = (id: string | null) => {
-    if (areaTimerRef.current) window.clearTimeout(areaTimerRef.current);
-    if (!id) return;
-    // Painel ainda fechado: abre já na área do ícone em que o mouse entrou
-    if (!hoverOpen) { setPanelArea(id); return; }
-    areaTimerRef.current = window.setTimeout(() => setPanelArea(id), AREA_DWELL_MS);
-  };
-  useEffect(() => () => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    if (areaTimerRef.current) window.clearTimeout(areaTimerRef.current);
-  }, []);
+  useEffect(() => () => { if (timerRef.current) window.clearTimeout(timerRef.current); }, []);
 
   // No celular o menu é uma gaveta com trilho + painel sempre abertos
   const showPanel = hoverOpen || isMobileOpen;
@@ -292,9 +280,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       <button
         key={a.id}
         type="button"
-        onMouseEnter={() => hoverArea(a.id)}
-        onMouseLeave={() => hoverArea(null)}
-        onFocus={() => setPanelArea(a.id)}
         onClick={() => { setPanelArea(a.id); setHoverOpen(true); }}
         aria-label={a.title}
         aria-pressed={isShown}
