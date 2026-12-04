@@ -687,3 +687,7 @@ select:focus-visible {
   @page { margin: 12mm; }
   .omni-sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Rola sem mostrar a barra (índice da jornada na visão do mapa) */
+.omni-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+.omni-no-scrollbar::-webkit-scrollbar { display: none; }

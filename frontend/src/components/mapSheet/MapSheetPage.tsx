@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Copy, Check, ExternalLink, FileJson, FileText, ImageOff, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, Copy, Check, ExternalLink, FileJson, FileText, ImageOff, Loader2, Printer } from 'lucide-react';
 import { Artifact, ScreenItem, SnippetItem } from '../../types';
 import { fetchInventory } from '../../services/api';
 import { getActiveWorkspaceId, setActiveWorkspaceId, FALLBACK_WORKSPACES } from '../../services/workspace';
@@ -170,20 +170,19 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
           <a href={`#etapa-${e.firstIndex}`} className="flex gap-2 px-2 py-1.5 rounded-lg font-semibold text-omni-ink hover:bg-omni-mist">
             <span className="flex-1">{e.title || (etapas.length === 1 ? 'Todas as telas' : 'Sem etapa')}</span><span className="text-omni-muted font-normal">{e.count}</span>
           </a>
-          <ul className="ml-2 border-l border-omni-line pl-1.5 space-y-0.5">
+          <ul className="ml-2 space-y-0.5">
             {e.grupos.map((g) => {
               const key = `${e.firstIndex}:${g.evento}`;
               const open = !!abertos[key];
               return (
                 <li key={key}>
                   <button type="button" onClick={() => toggle(key)} aria-expanded={open}
-                    className="w-full flex items-center gap-1.5 px-1.5 py-1 rounded-md text-left text-[12px] text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink cursor-pointer">
-                    <ChevronRight className={`w-3 h-3 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
+                    className={`w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-left text-[12px] hover:bg-omni-mist hover:text-omni-ink cursor-pointer ${open ? 'text-omni-ink font-semibold' : 'text-omni-ink-secondary'}`}>
                     <span className="flex-1 font-mono truncate">{g.evento}</span>
                     <span className="text-omni-muted">{g.telas.length}</span>
                   </button>
                   {open && (
-                    <ul className="ml-5 mb-1 space-y-0.5">
+                    <ul className="ml-3 mb-1 space-y-0.5">
                       {g.telas.map((t) => (
                         <li key={t.n}>
                           <a href={`#tela-${t.n}`} title={t.rotulo || undefined}
@@ -340,7 +339,7 @@ export const MapSheetPage: React.FC = () => {
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap gap-6 items-start print:px-0 print:block">
         {/* Índice: no PDF vira índice clicável */}
         {showIndex && (
-          <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto print:static print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
+          <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto omni-no-scrollbar print:static print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
             <div className="text-sm font-semibold text-omni-ink mb-2">Jornada</div>
             <IndiceJornada etapas={sections} />
           </nav>
