@@ -251,8 +251,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   };
 
   const renderAreaButton = (a: NavArea) => {
-    const isRouteArea = routeArea === a.id;
+    // Um destaque só: com o painel aberto, a área que ele mostra; fechado, a área da tela aberta
     const isShown = showPanel && panelArea === a.id;
+    const isRouteArea = !showPanel && routeArea === a.id;
     const Icon = a.icon;
     return (
       <button
@@ -263,7 +264,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         aria-pressed={isShown}
         className={railBtn(isRouteArea || isShown)}
       >
-        {isRouteArea && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
+        {(isRouteArea || isShown) && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
         <Icon className="w-5 h-5" />
         <RailTip label={a.title} hidden={showPanel} />
       </button>
@@ -326,20 +327,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
           <div className="flex-1" />
           <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
-
-          {/* Ambiente em uso (Salla, BE): troca em Configurações */}
-          {activeWorkspace && (
-            <button
-              type="button"
-              onClick={() => { setPanelArea(SETTINGS_AREA.id); setHoverOpen(true); }}
-              aria-label={`Ambiente: ${activeWorkspace.name}. Trocar em Configurações`}
-              className="group relative w-11 h-11 rounded-xl flex items-center justify-center hover:bg-white/[0.08] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            >
-              <span className="w-8 h-8 rounded-lg bg-white text-bradesco-red flex items-center justify-center text-[11px] font-heading font-bold tracking-wide" aria-hidden="true">
-                {activeWorkspace.shortName || '?'}
-              </span>
-            </button>
-          )}
 
           {onSyncClick ? (
             <button
