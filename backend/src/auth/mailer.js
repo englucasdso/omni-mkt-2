@@ -1,14 +1,20 @@
 import net from 'net';
 import os from 'os';
 import crypto from 'crypto';
-import { spawn } from 'child_process';
 
 /**
- * Envio do código de acesso: sempre por e-mail, pelo Outlook aberto na máquina
- * do servidor (VDI). Fora do Windows (ambiente de desenvolvimento), o código vai
- * para o terminal. O envio pelo relay SMTP (sendViaSmtp) fica pronto para quando
- * a Liberação de Relay sair.
+ * Envio do código de acesso: sempre por e-mail, pelo relay SMTP interno do banco
+ * (sem autenticação). O banco usa o Novo Outlook, que não aceita envio por outros
+ * programas, então o relay é o caminho. Ele só aceita envio de máquinas com o IP
+ * cadastrado na Liberação de Relay (Portal ASTI).
+ * Fora do Windows (ambiente de desenvolvimento), o código vai para o terminal.
  */
+export const RELAY = {
+  host: 'smtp02.corpr.bradesco.com.br',
+  port: 25,
+  from: 'lucas.doliveira@bradesco.com.br',
+};
+
 export function buildMessage(code) {
   const subject = 'OMNI – seu código de acesso';
   const body = [
@@ -24,48 +30,16 @@ export function buildMessage(code) {
 
 export async function sendCode(to, code) {
   const { subject, body } = buildMessage(code);
-  if (process.platform === 'win32') return sendViaOutlook(to, subject, body);
-  console.log(`[Login] (desenvolvimento) Código para ${to}: ${code}`);
-}
-
-/* ---------- Outlook (PowerShell + Outlook.Application) ---------- */
-const OUTLOOK_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
-  '$o = New-Object -ComObject Outlook.Application',
-  '$m = $o.CreateItem(0)',
-  '$m.To = $env:OMNI_MAIL_TO',
-  '$m.Subject = $env:OMNI_MAIL_SUBJECT',
-  '$m.Body = $env:OMNI_MAIL_BODY',
-  '$m.Send()',
-].join('; ');
-
-function sendViaOutlook(to, subject, body) {
   if (process.platform !== 'win32') {
-    return Promise.reject(new Error('O envio pelo Outlook só funciona no Windows.'));
+    console.log(`[Login] (desenvolvimento) Código para ${to}: ${code}`);
+    return;
   }
-  return new Promise((resolve, reject) => {
-    // Os dados vão por variáveis de ambiente, nunca colados no comando
-    const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', OUTLOOK_SCRIPT], {
-      env: { ...process.env, OMNI_MAIL_TO: to, OMNI_MAIL_SUBJECT: subject, OMNI_MAIL_BODY: body },
-      windowsHide: true,
-    });
-    let stderr = '';
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error('O Outlook demorou para responder. Confira se ele está aberto na máquina do servidor.'));
-    }, 30_000);
-    child.on('error', () => {
-      clearTimeout(timer);
-      reject(new Error('Não foi possível chamar o PowerShell para usar o Outlook.'));
-    });
-    child.on('close', (codeExit) => {
-      clearTimeout(timer);
-      if (codeExit === 0) return resolve();
-      console.error('[Login] Falha no envio pelo Outlook:', stderr.split('\n')[0]);
-      reject(new Error('O Outlook não conseguiu enviar o e-mail. Confira se ele está aberto e conectado na máquina do servidor.'));
-    });
-  });
+  try {
+    await sendViaSmtp({ host: RELAY.host, port: RELAY.port, from: RELAY.from, to, subject, body });
+  } catch (e) {
+    console.error(`[Login] Falha no envio pelo relay ${RELAY.host}:${RELAY.port}: ${e.message}`);
+    throw new Error('Não foi possível enviar o código agora. Avise o responsável pelo OMNI.');
+  }
 }
 
 /* ---------- SMTP relay (sem autenticação, porta 25) ---------- */
