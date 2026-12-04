@@ -69,7 +69,10 @@ export interface ScreenItem {
   status_raw: string;
   status: ScreenStatus;
   instruction: string;
+  /** Print da tela (linha "Tela" do mapa), caminho do Confluence */
   image_name?: string;
+  /** Imagem anexada na homologação/evidência */
+  evidence_image?: string;
   additional_information?: string;
   evidence?: string;
   snippets: SnippetItem[];
