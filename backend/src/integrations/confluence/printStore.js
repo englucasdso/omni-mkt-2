@@ -118,3 +118,41 @@ export async function downloadPrints(page, paths, { dir = PRINTS_DIR, isCancelle
   }
   return result;
 }
+
+/**
+ * Caminhos de print usados em todos os inventários salvos (Salla, BE...).
+ * Os espaços dividem a mesma pasta de prints, então a limpeza olha todos.
+ */
+export function printPathsInSavedInventories(dataDir = path.dirname(PRINTS_DIR)) {
+  const paths = new Set();
+  let files = [];
+  try {
+    files = fs.readdirSync(dataDir).filter((f) => /^inventario(-[\w-]+)?\.json$/i.test(f));
+  } catch {
+    return null;
+  }
+  for (const f of files) {
+    try {
+      const rows = JSON.parse(fs.readFileSync(path.join(dataDir, f), 'utf-8'));
+      for (const p of collectPrintPaths(Array.isArray(rows) ? rows : [])) paths.add(p);
+    } catch {
+      return null; // inventário ilegível: não arrisca apagar print de ninguém
+    }
+  }
+  return Array.from(paths);
+}
+
+/** Apaga os prints que nenhum mapa usa mais (imagem trocada ou tela removida). Sem histórico. */
+export function cleanupPrints(keepPaths, dir = PRINTS_DIR) {
+  if (!fs.existsSync(dir)) return 0;
+  const keep = new Set(keepPaths.map((p) => printFileName(p)).filter(Boolean));
+  let removed = 0;
+  for (const f of fs.readdirSync(dir)) {
+    const isPrint = /^[a-f0-9]{24}\.webp$/.test(f);
+    const isLeftover = /\.tmp\.\d+$/.test(f);
+    if ((isPrint && !keep.has(f)) || isLeftover) {
+      try { fs.unlinkSync(path.join(dir, f)); removed++; } catch { /* segue */ }
+    }
+  }
+  return removed;
+}

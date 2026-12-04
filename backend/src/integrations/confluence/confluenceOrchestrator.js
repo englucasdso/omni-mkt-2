@@ -2,7 +2,7 @@ import { ConfluenceSession, setSyncSessionStatus, resetSyncSessionStatus } from 
 import { ConfluenceTransport } from './confluenceTransport.js';
 import { TreeCrawler } from './treeCrawler.js';
 import { MapReader } from './mapReader.js';
-import { collectPrintPaths, downloadPrints } from './printStore.js';
+import { collectPrintPaths, downloadPrints, cleanupPrints, printPathsInSavedInventories } from './printStore.js';
 import { SyncMetricsAggregator, isTransientError, classifySyncErrorCategory } from './syncMetrics.js';
 import { MeasurementClassifier } from '../../services/classification/measurementClassifier.js';
 import { classifyTree } from '../../services/classification/treeClassifier.js';
@@ -89,6 +89,13 @@ export class ConfluenceOrchestrator {
         }
       });
       console.log(`[PRINTS] Resumo: ${r.total} prints | já tinha ${r.existing} | baixados ${r.downloaded} | falhas ${r.failed}`);
+      // Prints que nenhum mapa usa mais (imagem trocada, tela removida) saem da pasta
+      const cancelled = this.isCancelled || Boolean(this.transport && this.transport.isCancelled);
+      const keep = cancelled ? null : printPathsInSavedInventories();
+      if (keep && keep.length > 0) {
+        const removed = cleanupPrints(keep);
+        if (removed > 0) console.log(`[PRINTS] ${removed} print(s) sem uso apagado(s).`);
+      }
       if (r.failures.length) console.log(`[PRINTS] Amostra de falhas:\n  ${r.failures.join('\n  ')}`);
     } catch (e) {
       console.error('[PRINTS] Não foi possível baixar os prints:', e && e.message ? e.message : e);

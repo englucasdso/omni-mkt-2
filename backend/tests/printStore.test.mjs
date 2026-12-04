@@ -44,3 +44,33 @@ test('baixa só o que falta e conta falhas sem quebrar', async () => {
   assert.equal(r.failed, 1);
   assert.equal(fs.readFileSync(printFilePath(P, dir), 'utf8'), 'webp');
 });
+
+test('limpeza apaga só prints sem uso e restos de gravação', async () => {
+  const { cleanupPrints, printPathsInSavedInventories } = await import('../src/integrations/confluence/printStore.js');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-clean-'));
+  const dir = path.join(base, 'prints');
+  fs.mkdirSync(dir);
+  const usado = '/download/attachments/1/usado.png?version=2';
+  const doOutroEspaco = '/download/attachments/2/be.png?version=1';
+  const antigo = '/download/attachments/1/usado.png?version=1';
+  for (const p of [usado, doOutroEspaco, antigo]) fs.writeFileSync(printFilePath(p, dir), 'x');
+  fs.writeFileSync(path.join(dir, 'abc.webp.tmp.123'), 'x');
+  fs.writeFileSync(path.join(dir, 'leiame.txt'), 'não é print');
+  fs.writeFileSync(path.join(base, 'inventario.json'), JSON.stringify([{ screens: [{ image_name: usado }] }]));
+  fs.writeFileSync(path.join(base, 'inventario-be.json'), JSON.stringify([{ screens: [{ image_name: doOutroEspaco }] }]));
+
+  const keep = printPathsInSavedInventories(base);
+  assert.equal(keep.length, 2, 'olha Salla e BE');
+  assert.equal(cleanupPrints(keep, dir), 2);
+  assert.ok(fs.existsSync(printFilePath(usado, dir)));
+  assert.ok(fs.existsSync(printFilePath(doOutroEspaco, dir)), 'print do outro espaço fica');
+  assert.ok(!fs.existsSync(printFilePath(antigo, dir)), 'versão antiga sai');
+  assert.ok(fs.existsSync(path.join(dir, 'leiame.txt')), 'arquivo que não é print fica');
+});
+
+test('inventário ilegível impede a limpeza', async () => {
+  const { printPathsInSavedInventories } = await import('../src/integrations/confluence/printStore.js');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-clean-'));
+  fs.writeFileSync(path.join(base, 'inventario.json'), '{quebrado');
+  assert.equal(printPathsInSavedInventories(base), null);
+});
