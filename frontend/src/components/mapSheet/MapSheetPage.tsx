@@ -68,7 +68,7 @@ const ScreenPrint: React.FC<{ url: string | null; index: number }> = ({ url, ind
   }
   return (
     <a href={url} target="_blank" rel="noreferrer" title="Abrir o print em tamanho real">
-      <img src={url} alt={`Print da tela ${index}`} loading="lazy" onError={() => setFailed(true)}
+      <img src={url} alt={`Tela ${index}`} loading="lazy" onError={() => setFailed(true)}
         className="max-h-[420px] w-auto mx-auto rounded-lg shadow-sm print:max-h-[300px]" />
     </a>
   );
@@ -273,8 +273,7 @@ export const MapSheetPage: React.FC = () => {
                 )}
                 <article id={`tela-${s.screen_index + 1}`} className="bg-white border border-omni-line rounded-2xl overflow-hidden scroll-mt-20 break-inside-avoid-page print:rounded-none print:border-x-0">
                   <div className="px-5 py-3.5 border-b border-omni-line flex flex-wrap gap-3 items-center">
-                    <span className="w-8 h-8 rounded-full bg-omni-ink text-white text-sm font-bold flex items-center justify-center shrink-0">{s.screen_index + 1}</span>
-                    <p className="flex-1 min-w-[200px] text-sm font-semibold text-omni-ink">{s.instruction || 'Tela sem instrução'}</p>
+                    <h3 className="flex-1 min-w-[120px] text-base font-bold text-omni-ink">Tela {s.screen_index + 1}</h3>
                     <OsBlocks screen={s} />
                   </div>
                   <div className="p-5 flex flex-wrap gap-5">
@@ -304,8 +303,14 @@ export const MapSheetPage: React.FC = () => {
                           <SnippetCode snippet={sn} />
                         </div>
                       ))}
-                      {(s.additional_information || s.evidence || s.evidence_image) && (
+                      {(s.instruction || s.additional_information || s.evidence || s.evidence_image) && (
                         <div className="grid gap-3 sm:grid-cols-2">
+                          {s.instruction && (
+                            <div className="bg-omni-mist rounded-xl px-4 py-3">
+                              <div className="text-xs font-semibold text-omni-ink mb-1">Instrução</div>
+                              <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.instruction}</p>
+                            </div>
+                          )}
                           {s.additional_information && (
                             <div className="bg-omni-mist rounded-xl px-4 py-3">
                               <div className="text-xs font-semibold text-omni-ink mb-1">Para o dev</div>
