@@ -230,7 +230,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const areaTimerRef = useRef<number | null>(null);
   const hoverArea = (id: string | null) => {
     if (areaTimerRef.current) window.clearTimeout(areaTimerRef.current);
-    if (id) areaTimerRef.current = window.setTimeout(() => setPanelArea(id), AREA_DWELL_MS);
+    if (!id) return;
+    // Painel ainda fechado: abre já na área do ícone em que o mouse entrou
+    if (!hoverOpen) { setPanelArea(id); return; }
+    areaTimerRef.current = window.setTimeout(() => setPanelArea(id), AREA_DWELL_MS);
   };
   useEffect(() => () => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
