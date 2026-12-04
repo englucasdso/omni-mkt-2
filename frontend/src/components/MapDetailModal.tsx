@@ -445,7 +445,7 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                           {screen.image_name && (
                             <div className="flex items-center gap-2 text-xs text-gray-600 dark:text-slate-300 bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700">
                               <ImageIcon className="w-3.5 h-3.5 text-gray-400 shrink-0" />
-                              <span>Evidência visual: <strong className="font-semibold text-gray-800 dark:text-slate-200">{screen.image_name}</strong></span>
+                              <span>Print da tela: <strong className="font-semibold text-gray-800 dark:text-slate-200">{screen.image_name}</strong></span>
                             </div>
                           )}
 

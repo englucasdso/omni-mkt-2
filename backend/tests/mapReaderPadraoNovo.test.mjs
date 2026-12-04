@@ -242,3 +242,20 @@ test('status: complemento com outro status ou texto longo não é adivinhado', (
   assert.equal(r.normalizarStatusTela('VALIDADO | CORREÇÃO').status, null);
   assert.equal(r.normalizarStatusTela('Novo tagueamento da jornada de cartão de crédito').status, null);
 });
+
+test('print da tela vem da linha Tela; a imagem da homologação fica separada', () => {
+  const html = `<div class="table-wrap"><table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${androidIcon} ${lozenge('VALIDADO', 'success')} | ${iosIcon} ${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Instrução</th><td class="confluenceTd"><p>Tela exibida: boas-vindas</p></td></tr>
+<tr><th class="confluenceTh">Tela</th><td class="confluenceTd"><img class="confluence-embedded-image" src="/download/thumbnails/9/tela.png?version=1&amp;api=v2" data-image-src="/download/attachments/9/tela.png?version=1&amp;api=v2"></td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><th class="confluenceTh">Evidência</th><td class="confluenceTd"><p>Ok no Android</p><img class="confluence-embedded-image" src="/download/attachments/9/homologacao.png"></td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.image_name, '/download/attachments/9/tela.png?version=1&api=v2', 'arquivo original, não a miniatura');
+  assert.equal(tela.evidence_image, '/download/attachments/9/homologacao.png');
+});
+
+test('ícones de Android/iOS nunca viram print', () => {
+  assert.equal(reader.extrairImagem(`${androidIcon} ${iosIcon}`), '');
+});

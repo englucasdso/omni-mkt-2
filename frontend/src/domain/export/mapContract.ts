@@ -77,6 +77,7 @@ function screenContract(s: ScreenItem) {
     print: screenImageUrl(s.image_name),
     informacoes_adicionais: s.additional_information || null,
     evidencia: s.evidence || null,
+    evidencia_print: screenImageUrl(s.evidence_image),
     disparos: (s.snippets || []).map((sn) => ({
       evento: sn.event_raw || null,
       tipo_codigo: sn.code_kind || null,

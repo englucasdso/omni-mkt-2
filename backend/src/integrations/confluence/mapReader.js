@@ -711,6 +711,24 @@ export class MapReader {
   }
 
   /**
+   * Primeira imagem de verdade de uma célula (ignora emoticons, como os ícones de Android/iOS).
+   * Prefere o arquivo original (data-image-src) à miniatura (src).
+   */
+  extrairImagem(html) {
+    const tagRegex = /<img\b[^>]*>/gi;
+    let m;
+    while ((m = tagRegex.exec(String(html || ''))) !== null) {
+      const tag = m[0];
+      if (/emoticon|data-emoji-id/i.test(tag)) continue;
+      const full = tag.match(/\bdata-image-src=["']([^"']+)["']/i);
+      const src = tag.match(/\bsrc=["']([^"']+)["']/i);
+      const url = (full && full[1]) || (src && src[1]) || '';
+      if (url) return url.replace(/&amp;/g, '&');
+    }
+    return '';
+  }
+
+  /**
    * Classifica o tipo semântico da linha de uma tabela de tela.
    */
   classificarLinhaDeTela(labelNorm, secondCellHtml = '') {
@@ -1013,6 +1031,8 @@ export class MapReader {
         let additionalInfo = '';
         let evidence = '';
         let imageName = '';
+        let instructionImage = '';
+        let evidenceImage = '';
 
         const allStatusCandidates = [];
         const candidateLabels = [];
@@ -1031,14 +1051,17 @@ export class MapReader {
             }
           } else if (fieldType === 'instruction') {
             if (!instruction) instruction = this.limpar(secondCellHtml);
+            if (!instructionImage) instructionImage = this.extrairImagem(secondCellHtml);
           } else if (fieldType === 'screenName') {
             if (!screenName) screenName = this.limpar(secondCellHtml);
+            // O print da tela fica na linha "Tela"
+            if (!imageName) imageName = this.extrairImagem(secondCellHtml);
           } else if (fieldType === 'additionalInfo') {
             if (!additionalInfo) additionalInfo = this.limpar(secondCellHtml);
           } else if (fieldType === 'evidence') {
             if (!evidence) evidence = this.limpar(secondCellHtml);
-            const imgMatch = secondCellHtml.match(/<img[^>]+src=["']([^"']+)["']/i);
-            if (imgMatch) imageName = imgMatch[1];
+            // Imagem da homologação é evidência, não o print da tela
+            if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           }
         }
 
@@ -1147,7 +1170,8 @@ export class MapReader {
           status_raw: resolvedStatus.status_raw || '',
           status: resolvedStatus.status,
           instruction: instruction || screenName || 'Instrução de disparo',
-          image_name: imageName || '',
+          image_name: imageName || instructionImage || '',
+          ...(evidenceImage ? { evidence_image: evidenceImage } : {}),
           additional_information: additionalInfo || '',
           evidence: evidence || '',
           snippets: parsedSnippets,
@@ -1252,8 +1276,7 @@ export class MapReader {
         while ((td = tdRegex.exec(trMatch[1])) !== null) cells.push(td[1]);
         if (cells.length < 2) continue;
 
-        const imgMatch = cells[0].match(/<img\b(?![^>]*emoticon)[^>]*\bsrc=["']([^"']+)["']/i);
-        const imageName = imgMatch ? imgMatch[1] : '';
+        const imageName = this.extrairImagem(cells[0]);
         const dataCell = cells.slice(1).join('\n');
 
         const blocks = [];

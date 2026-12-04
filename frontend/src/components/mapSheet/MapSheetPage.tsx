@@ -304,7 +304,7 @@ export const MapSheetPage: React.FC = () => {
                           <SnippetCode snippet={sn} />
                         </div>
                       ))}
-                      {(s.additional_information || s.evidence) && (
+                      {(s.additional_information || s.evidence || s.evidence_image) && (
                         <div className="grid gap-3 sm:grid-cols-2">
                           {s.additional_information && (
                             <div className="bg-omni-mist rounded-xl px-4 py-3">
@@ -312,10 +312,16 @@ export const MapSheetPage: React.FC = () => {
                               <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.additional_information}</p>
                             </div>
                           )}
-                          {s.evidence && (
+                          {(s.evidence || s.evidence_image) && (
                             <div className="bg-[#FFF6F7] border border-[#F6D3D9] rounded-xl px-4 py-3">
                               <div className="text-xs font-semibold text-[#A3122E] mb-1">Homologação</div>
-                              <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.evidence}</p>
+                              {s.evidence && <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.evidence}</p>}
+                              {screenImageUrl(s.evidence_image) && (
+                                <a href={screenImageUrl(s.evidence_image)!} target="_blank" rel="noreferrer"
+                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-omni-bordo hover:underline">
+                                  Ver evidência da homologação<ExternalLink className="w-3 h-3" />
+                                </a>
+                              )}
                             </div>
                           )}
                         </div>
