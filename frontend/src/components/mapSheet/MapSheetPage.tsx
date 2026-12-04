@@ -184,7 +184,7 @@ const BarraEtapa: React.FC<{ status: Record<string, number>; total: number }> = 
 
 const nomeEtapa = (e: EtapaIndice, unica: boolean) => e.title || (unica ? 'Todas as telas' : 'Sem etapa');
 
-/** Na tela: tudo recolhido; clicar na etapa mostra os eventos, clicar no evento mostra as telas. */
+/** Na tela: tudo recolhido; clicar na etapa mostra os eventos, clicar no evento mostra as telas. Só clicar na tela leva até ela. */
 const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setAbertos((cur) => ({ ...cur, [k]: !cur[k] }));
@@ -198,10 +198,7 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
           return (
             <li key={e.firstIndex}>
               <button type="button" aria-expanded={etapaAberta}
-                onClick={() => {
-                  toggle(ek);
-                  if (!etapaAberta) document.getElementById(`etapa-${e.firstIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
+                onClick={() => toggle(ek)}
                 className={`w-full flex gap-2 px-2 py-1.5 rounded-lg text-left font-semibold hover:bg-omni-mist cursor-pointer ${etapaAberta ? 'text-omni-bordo' : 'text-omni-ink'}`}>
                 <span className="flex-1">{nomeEtapa(e, unica)}</span><span className="text-omni-muted font-normal">{e.count}</span>
               </button>
