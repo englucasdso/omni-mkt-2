@@ -10,6 +10,7 @@ import {
   buildMapContract, mapHeader, snippetObject, toYaml, downloadText, fileSlug, screenImageUrl, localPrintUrl,
 } from '../../domain/export/mapContract';
 import { formatUltimaSincronizacao } from '../../utils/helpers';
+import { normalizarStatus } from '../../utils/statusUtils';
 
 /**
  * Visão do mapa para leitura e exportação: página própria (/mapa/:id), com link
@@ -138,6 +139,8 @@ interface EtapaIndice {
   title: string;
   firstIndex: number;
   count: number;
+  /** Telas da etapa por status oficial (VALIDADO, CORREÇÃO, NOVO...) */
+  status: Record<string, number>;
   grupos: { evento: string; telas: { n: number; rotulo: string; status?: string | null }[] }[];
 }
 
@@ -147,8 +150,10 @@ function montarIndice(screens: ScreenItem[]): EtapaIndice[] {
   screens.forEach((s, i) => {
     const t = s.section || '';
     let etapa = etapas[etapas.length - 1];
-    if (!etapa || etapa.title !== t) { etapa = { title: t, firstIndex: i, count: 0, grupos: [] }; etapas.push(etapa); }
+    if (!etapa || etapa.title !== t) { etapa = { title: t, firstIndex: i, count: 0, status: {}, grupos: [] }; etapas.push(etapa); }
     etapa.count += 1;
+    const st = normalizarStatus(s.status) || 'SEM STATUS';
+    etapa.status[st] = (etapa.status[st] || 0) + 1;
     for (const { evento, rotulo } of eventosDaTela(s)) {
       let g = etapa.grupos.find((x) => x.evento === evento);
       if (!g) { g = { evento, telas: [] }; etapa.grupos.push(g); }
@@ -160,49 +165,95 @@ function montarIndice(screens: ScreenItem[]): EtapaIndice[] {
   return etapas;
 }
 
+const STATUS_ORDEM = ['VALIDADO', 'CORREÇÃO', 'NOVO', 'EXCLUIR', 'DESCONTINUAR', 'SEM STATUS'];
+
+/** Barra de status da etapa (mesmas cores da barra do topo), com os números. */
+const BarraEtapa: React.FC<{ status: Record<string, number>; total: number }> = ({ status, total }) => {
+  const partes = STATUS_ORDEM.filter((k) => status[k]).map((k) => ({ k, n: status[k], cor: k === 'SEM STATUS' ? '#CBD5E1' : getStatusStyle(k).hex }));
+  return (
+    <div className="flex items-center gap-2 shrink-0">
+      <div className="flex h-2 w-28 rounded-full overflow-hidden gap-[2px] bg-omni-mist">
+        {partes.map((p) => <div key={p.k} style={{ flex: p.n / Math.max(1, total), background: p.cor }} />)}
+      </div>
+      <div className="flex gap-1.5 w-20 text-[10px] font-semibold tabular-nums">
+        {partes.map((p) => <span key={p.k} style={{ color: p.cor }}>{p.n}</span>)}
+      </div>
+    </div>
+  );
+};
+
+const nomeEtapa = (e: EtapaIndice, unica: boolean) => e.title || (unica ? 'Todas as telas' : 'Sem etapa');
+
+/** Na tela: tudo recolhido; clicar na etapa mostra os eventos, clicar no evento mostra as telas. */
 const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setAbertos((cur) => ({ ...cur, [k]: !cur[k] }));
+  const unica = etapas.length === 1;
   return (
-    <ol className="space-y-1.5 text-[13px]">
-      {etapas.map((e) => (
-        <li key={e.firstIndex}>
-          <a href={`#etapa-${e.firstIndex}`} className="flex gap-2 px-2 py-1.5 rounded-lg font-semibold text-omni-ink hover:bg-omni-mist">
-            <span className="flex-1">{e.title || (etapas.length === 1 ? 'Todas as telas' : 'Sem etapa')}</span><span className="text-omni-muted font-normal">{e.count}</span>
-          </a>
-          <ul className="ml-2 space-y-0.5">
-            {e.grupos.map((g) => {
-              const key = `${e.firstIndex}:${g.evento}`;
-              const open = !!abertos[key];
-              return (
-                <li key={key}>
-                  <button type="button" onClick={() => toggle(key)} aria-expanded={open}
-                    className={`w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-left text-[12px] hover:bg-omni-mist hover:text-omni-ink cursor-pointer ${open ? 'text-omni-ink font-semibold' : 'text-omni-ink-secondary'}`}>
-                    <span className="flex-1 font-mono truncate">{g.evento}</span>
-                    <span className="text-omni-muted">{g.telas.length}</span>
-                  </button>
-                  {open && (
-                    <ul className="ml-3 mb-1 space-y-0.5">
-                      {g.telas.map((t) => (
-                        <li key={t.n}>
-                          <a href={`#tela-${t.n}`} title={t.rotulo || undefined}
-                            className="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[12px] text-omni-ink-secondary hover:text-omni-bordo hover:bg-omni-mist">
-                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: getStatusStyle(t.status).hex }}
-                              title={getStatusStyle(t.status).label} aria-label={getStatusStyle(t.status).label} />
-                            <span className="shrink-0 font-semibold">Tela {t.n}</span>
-                            {t.rotulo && <span className="truncate text-omni-muted">{t.rotulo}</span>}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="space-y-0.5 text-[13px] print:hidden">
+        {etapas.map((e) => {
+          const ek = `e${e.firstIndex}`;
+          const etapaAberta = !!abertos[ek];
+          return (
+            <li key={e.firstIndex}>
+              <button type="button" aria-expanded={etapaAberta}
+                onClick={() => {
+                  toggle(ek);
+                  if (!etapaAberta) document.getElementById(`etapa-${e.firstIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                className={`w-full flex gap-2 px-2 py-1.5 rounded-lg text-left font-semibold hover:bg-omni-mist cursor-pointer ${etapaAberta ? 'text-omni-bordo' : 'text-omni-ink'}`}>
+                <span className="flex-1">{nomeEtapa(e, unica)}</span><span className="text-omni-muted font-normal">{e.count}</span>
+              </button>
+              {etapaAberta && (
+                <ul className="ml-2 mb-1 space-y-0.5">
+                  {e.grupos.map((g) => {
+                    const key = `${e.firstIndex}:${g.evento}`;
+                    const open = !!abertos[key];
+                    return (
+                      <li key={key}>
+                        <button type="button" onClick={() => toggle(key)} aria-expanded={open}
+                          className={`w-full flex items-center gap-1.5 px-2 py-1 rounded-md text-left text-[12px] hover:bg-omni-mist hover:text-omni-ink cursor-pointer ${open ? 'text-omni-ink font-semibold' : 'text-omni-ink-secondary'}`}>
+                          <span className="flex-1 font-mono truncate">{g.evento}</span>
+                          <span className="text-omni-muted">{g.telas.length}</span>
+                        </button>
+                        {open && (
+                          <ul className="ml-3 mb-1 space-y-0.5">
+                            {g.telas.map((t) => (
+                              <li key={t.n}>
+                                <a href={`#tela-${t.n}`} title={t.rotulo || undefined}
+                                  className="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[12px] text-omni-ink-secondary hover:text-omni-bordo hover:bg-omni-mist">
+                                  <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: getStatusStyle(t.status).hex }}
+                                    title={getStatusStyle(t.status).label} aria-label={getStatusStyle(t.status).label} />
+                                  <span className="shrink-0 font-semibold">Tela {t.n}</span>
+                                  {t.rotulo && <span className="truncate text-omni-muted">{t.rotulo}</span>}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* No PDF: só as etapas, cada uma com a barra de status (clicável para a etapa) */}
+      <ol className="hidden print:block space-y-1.5 text-[12px]">
+        {etapas.map((e) => (
+          <li key={e.firstIndex} className="break-inside-avoid">
+            <a href={`#etapa-${e.firstIndex}`} className="flex items-center gap-4 text-omni-ink">
+              <span className="flex-1 font-semibold">{nomeEtapa(e, unica)}</span>
+              <BarraEtapa status={e.status} total={e.count} />
+            </a>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 };
 
@@ -306,7 +357,7 @@ export const MapSheetPage: React.FC = () => {
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-omni-line border border-omni-line rounded-xl overflow-hidden">
             {headerCards.map(([label, value], i) => (
-              <div key={label} className={`bg-white px-4 py-2.5 ${i === headerCards.length - 1 ? 'md:col-span-2' : ''}`}>
+              <div key={label} className={`bg-white px-4 py-2.5 ${i === headerCards.length - 1 ? 'col-span-2' : ''}`}>
                 <div className="text-[11px] text-omni-muted">{label}</div>
                 <div className={`text-sm font-semibold mt-0.5 break-words ${value ? 'text-omni-ink' : 'text-omni-muted font-normal'}`}>{value || 'Não informado'}</div>
               </div>
@@ -339,7 +390,7 @@ export const MapSheetPage: React.FC = () => {
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-6 flex flex-wrap gap-6 items-start print:px-0 print:block">
         {/* Índice: no PDF vira índice clicável */}
         {showIndex && (
-          <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto omni-no-scrollbar print:static print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
+          <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto omni-no-scrollbar print:static print:overflow-visible print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
             <div className="text-sm font-semibold text-omni-ink mb-2">Jornada</div>
             <IndiceJornada etapas={sections} />
           </nav>
