@@ -131,14 +131,14 @@ export const NAV_AREAS: NavArea[] = [
   },
 ];
 
-/** Configurações fica no rodapé do trilho e só existe na máquina do servidor. */
+/** Configurações fica no rodapé do trilho: Ambiente para todos; Acessos só na máquina do servidor. */
 const SETTINGS_AREA: NavArea = {
   id: 'configuracoes',
   title: 'Configurações',
-  description: 'Só nesta máquina',
+  description: 'Ambiente e acessos',
   icon: Settings,
-  localOnly: true,
   groups: [{
+    title: 'Administração',
     items: [
       { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
     ],
@@ -202,7 +202,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const auth = useAuth();
   const isLocal = !!auth.info?.local;
   const areas = NAV_AREAS;
-  const showSettings = isLocal;
 
   // Painel da área: abre ao passar o mouse no menu e fecha sozinho quando o mouse sai.
   // Mostra a área da tela aberta; passar o mouse nos ícones só destaca, trocar de área é no clique.
@@ -234,25 +233,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     document.documentElement.style.setProperty('--sidebar-width', `${RAIL_PX}px`);
   }, []);
 
-  // Lista de espaços
-  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
-  const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!isWorkspaceMenuOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (workspaceMenuRef.current && !workspaceMenuRef.current.contains(e.target as globalThis.Node)) {
-        setIsWorkspaceMenuOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsWorkspaceMenuOpen(false); };
-    document.addEventListener('pointerdown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [isWorkspaceMenuOpen]);
-
   // Escape fecha a gaveta no celular
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -271,8 +251,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   };
 
   const renderAreaButton = (a: NavArea) => {
-    const isRouteArea = routeArea === a.id;
+    // Um destaque só: com o painel aberto, a área que ele mostra; fechado, a área da tela aberta
     const isShown = showPanel && panelArea === a.id;
+    const isRouteArea = !showPanel && routeArea === a.id;
     const Icon = a.icon;
     return (
       <button
@@ -283,7 +264,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         aria-pressed={isShown}
         className={railBtn(isRouteArea || isShown)}
       >
-        {isRouteArea && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
+        {(isRouteArea || isShown) && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
         <Icon className="w-5 h-5" />
         <RailTip label={a.title} hidden={showPanel} />
       </button>
@@ -323,63 +304,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 object-contain opacity-95 group-hover:opacity-100" />
             <RailTip label="OMNI" hint="Beta" hidden={showPanel} />
           </button>
-
-          {activeWorkspace && (
-            <div className="relative" ref={workspaceMenuRef}>
-              <button
-                type="button"
-                onClick={() => { if (!workspaceSwitchLocked) setIsWorkspaceMenuOpen((o) => !o); }}
-                aria-haspopup="menu"
-                aria-expanded={isWorkspaceMenuOpen}
-                aria-label={`Espaço: ${activeWorkspace.name}. Trocar de espaço`}
-                className={`group relative w-11 h-11 rounded-xl flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70
-                  ${workspaceSwitchLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/[0.08] cursor-pointer'}`}
-              >
-                <span className="w-8 h-8 rounded-lg bg-white text-bradesco-red flex items-center justify-center text-[11px] font-heading font-bold tracking-wide" aria-hidden="true">
-                  {activeWorkspace.shortName || '?'}
-                </span>
-                {!isWorkspaceMenuOpen && (
-                  <RailTip label={activeWorkspace.name} hint={workspaceSwitchLocked ? 'aguarde a sincronização' : 'trocar'} hidden={showPanel} />
-                )}
-              </button>
-              {isWorkspaceMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Trocar de espaço"
-                  className="absolute left-full top-0 ml-3 w-64 rounded-xl bg-white text-omni-ink shadow-2xl border border-omni-line p-1.5 z-50"
-                >
-                  <div className="px-2.5 pt-1.5 pb-2 text-[11px] text-omni-muted font-ui">Trocar de espaço</div>
-                  {workspaces.map((ws) => {
-                    const isCurrent = ws.id === activeWorkspace.id;
-                    return (
-                      <button
-                        key={ws.id}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={isCurrent}
-                        onClick={() => {
-                          setIsWorkspaceMenuOpen(false);
-                          if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id);
-                        }}
-                        className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs font-ui transition-colors cursor-pointer
-                          ${isCurrent ? 'bg-omni-mist font-semibold' : 'hover:bg-omni-mist/70 font-medium'}`}
-                      >
-                        <span
-                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
-                            ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`}
-                          aria-hidden="true"
-                        >
-                          {ws.shortName}
-                        </span>
-                        <span className="flex-1 min-w-0 truncate">{ws.name}</span>
-                        {isCurrent && <Check className="w-4 h-4 shrink-0 text-bradesco-red" aria-hidden="true" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
 
           <button
             id="sidebar-nova-busca"
@@ -425,7 +349,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           )}
 
-          {showSettings && renderAreaButton(SETTINGS_AREA)}
+          {renderAreaButton(SETTINGS_AREA)}
 
           {auth.info && !auth.info.local && auth.info.email && (
             <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>
@@ -445,7 +369,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <div className="flex items-start gap-2 px-4 pt-5 pb-3">
               <div className="flex-1 min-w-0">
                 <h2 className="text-[15px] font-heading font-bold text-omni-ink leading-tight">{area.title}</h2>
-                <p className="text-[11.5px] text-omni-muted font-ui mt-0.5 leading-snug">{area.description}</p>
+                <p className="text-[11.5px] text-omni-muted font-ui mt-0.5 leading-snug">{area.id === SETTINGS_AREA.id && !isLocal ? 'Ambiente em uso' : area.description}</p>
               </div>
               {isMobileOpen && (
                 <button type="button" onClick={onCloseMobile} aria-label="Fechar menu" className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist">
@@ -455,6 +379,39 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
 
             <nav aria-label={area.title} className="flex-1 overflow-y-auto px-2.5 pb-4 custom-scrollbar">
+              {area.id === SETTINGS_AREA.id && workspaces.length > 0 && (
+                <div className="mb-3">
+                  <div className="px-2 pb-1 pt-1 text-[11px] font-ui font-semibold text-omni-muted">Ambiente</div>
+                  <ul className="space-y-0.5" role="radiogroup" aria-label="Ambiente">
+                    {workspaces.map((ws) => {
+                      const isCurrent = ws.id === activeWorkspace?.id;
+                      return (
+                        <li key={ws.id}>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={isCurrent}
+                            disabled={workspaceSwitchLocked && !isCurrent}
+                            tabIndex={showPanel ? 0 : -1}
+                            title={workspaceSwitchLocked && !isCurrent ? 'Aguarde a atualização terminar para trocar de ambiente' : undefined}
+                            onClick={() => { if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id); if (onCloseMobile) onCloseMobile(); }}
+                            className={`w-full flex items-center gap-2.5 h-10 px-2 rounded-lg text-[13px] font-ui text-left transition-colors
+                              ${isCurrent ? 'bg-[#FBE9EC] text-[#A3122E] font-semibold' : 'text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink font-medium cursor-pointer'}
+                              disabled:opacity-50 disabled:cursor-not-allowed`}
+                          >
+                            <span className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
+                              ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`} aria-hidden="true">
+                              {ws.shortName}
+                            </span>
+                            <span className="flex-1 truncate">{ws.name}</span>
+                            {isCurrent && <Check className="w-4 h-4 shrink-0" aria-hidden="true" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
               {area.groups.map((group, gi) => {
                 const items = group.items.filter((i) => !i.localOnly || isLocal);
                 if (items.length === 0) return null;
