@@ -681,3 +681,9 @@ select:focus-visible {
 .omni-auth-ok { animation: omni-auth-pop .45s cubic-bezier(.2,.9,.3,1.2) both; }
 .omni-auth-shake { animation: omni-auth-shake .35s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .omni-auth-ok, .omni-auth-shake { animation: none; } }
+
+/* Visão do mapa: impressão / Salvar como PDF mantém cores e códigos legíveis */
+@media print {
+  @page { margin: 12mm; }
+  .omni-sheet { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

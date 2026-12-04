@@ -14,6 +14,7 @@ import { resolveMeasurementClass, getMeasurementLabel } from '../domain/measurem
 import { getMapStatusMetrics } from '../domain/status';
 import { findArtifactValueIssues, findPatternIssues } from '../domain/quality/valueQuality';
 import { HoverHint } from './HoverHint';
+import { getActiveWorkspaceId } from '../services/workspace';
 
 interface MapDetailModalProps {
   item: Artifact | null;
@@ -226,6 +227,18 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                   <Network className="w-3.5 h-3.5 text-gray-400 group-hover:text-[#7B0209]" />
                   Acessar na árvore
                 </button>
+              )}
+              {checkIsMap(item) && (
+                <a
+                  href={`/mapa/${encodeURIComponent(item.id)}?espaco=${getActiveWorkspaceId()}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-ui font-medium text-gray-700 dark:text-slate-300 hover:text-bradesco-red hover:border-bradesco-red/40 bg-white dark:bg-slate-800 transition-colors"
+                  title="Abrir a visão do mapa em outra aba, com Exportar JSON, YAML e PDF"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Exportar
+                </a>
               )}
               {item.link && (
                 <a 
