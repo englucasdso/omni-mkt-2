@@ -1,459 +1,567 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, ChevronRight, Columns3, ExternalLink, FileText, Flag, List, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { PageHeader } from './PageHeader';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  fetchDocuments, createDocument, updateDocument, reviewDocument, deleteDocument, DocumentsResponse,
+  BookOpen, Check, CheckCheck, ChevronDown, ChevronUp, CircleCheck, ExternalLink, FileText, Link2, Plus, Trash2, Upload, X,
+} from 'lucide-react';
+import { PageHeader } from './PageHeader';
+import { ExtractorHowTo } from './ExtractorHowTo';
+import {
+  fetchDocuments, createDocument, updateDocument, reviewDocument, deleteDocument, importDocuments,
+  DocumentsResponse, ImportPlanItem,
 } from '../services/api';
 import {
-  ControlledDoc, DocStatusKey, DOC_STATUS, DOC_TYPE_COLORS, DOC_AREA_COLORS, PRIORITY_COLORS, AVISO_DIAS,
-  docDeadline, formatShortDate, initials, avatarColor,
+  ControlledDoc, DocStatusKey, DOC_STATUS, DOC_TYPE_COLORS, AVISO_DIAS,
+  docDeadline, formatShortDate, initials, avatarColor, montarTrilhas, posicaoNaTrilha, trilhaDoDoc, trilhaAutomatica,
 } from '../domain/documentos/status';
+import { ROUTES } from '../app/routes';
 
-const GROUP_ORDER: DocStatusKey[] = ['vencido', 'em_breve', 'em_dia'];
-const PRIORITY_RANK: Record<string, number> = { Urgente: 0, Alta: 1, Normal: 2, Baixa: 3 };
+/**
+ * Governança › Documentos: o controle de toda a documentação.
+ * Cadastrar, importar do Confluence, marcar revisão. A leitura mora em Conhecimento › Trilhas.
+ */
+
 const REVIEWER_KEY = 'omni_revisor';
 const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-
+const STATUS_ORDER: Record<DocStatusKey, number> = { vencido: 0, em_breve: 1, em_dia: 2 };
+type Filtro = 'todos' | 'vencido' | 'em_breve' | 'sem_conteudo';
 type Row = ControlledDoc & ReturnType<typeof docDeadline>;
 
-/* ---------- Pequenas peças visuais ---------- */
-const Avatar: React.FC<{ name: string; size?: number }> = ({ name, size = 28 }) => {
-  const style: React.CSSProperties = { width: size, height: size, fontSize: size * 0.39 };
-  if (!name) {
-    return (
-      <span title="Sem dono" style={style}
-        className="rounded-full border-2 border-dashed border-[#C3C8D1] text-[#8A909C] font-bold flex items-center justify-center shrink-0">+</span>
-    );
-  }
-  return (
-    <span title={name} style={{ ...style, background: avatarColor(name) }}
-      className="rounded-full text-white font-bold flex items-center justify-center shrink-0">{initials(name)}</span>
+const inputCls = 'w-full h-9 px-3 rounded-lg border border-omni-line bg-white text-sm text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi disabled:bg-omni-mist disabled:text-omni-ink-secondary';
+const labelCls = 'block text-xs font-semibold text-omni-ink-secondary mb-1';
+const btn = 'h-9 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default';
+const btnGhost = `${btn} border border-omni-line bg-white text-omni-ink hover:bg-omni-mist`;
+const btnPrimary = `${btn} bg-omni-rubi text-white hover:bg-omni-bordo`;
+
+/* ---------- Peças ---------- */
+const Avatar: React.FC<{ name: string }> = ({ name }) =>
+  name ? (
+    <span title={name} style={{ background: avatarColor(name) }}
+      className="w-7 h-7 rounded-full text-white text-[11px] font-bold flex items-center justify-center shrink-0">{initials(name)}</span>
+  ) : (
+    <span title="Sem dono" className="w-7 h-7 rounded-full border-2 border-dashed border-[#C3C8D1] text-[#8A909C] text-[11px] font-bold flex items-center justify-center shrink-0">+</span>
   );
-};
 
-const Chip: React.FC<{ bg: string; fg: string; children: React.ReactNode; className?: string }> = ({ bg, fg, children, className = '' }) => (
-  <span style={{ background: bg, color: fg }} className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${className}`}>{children}</span>
-);
-
-const StatusPill: React.FC<{ k: DocStatusKey }> = ({ k }) => {
-  const s = DOC_STATUS[k];
-  return (
-    <span style={{ background: s.bg, color: s.fg }} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap">
-      <span style={{ background: s.color }} className="w-[7px] h-[7px] rounded-full" />{s.label}
-    </span>
-  );
-};
-
-const PriorityFlag: React.FC<{ p: string }> = ({ p }) => (
-  <span style={{ color: PRIORITY_COLORS[p] || '#6B7180' }} className="inline-flex items-center gap-1.5 text-xs font-semibold">
-    <Flag className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />{p}
+const Pill: React.FC<{ bg: string; fg: string; children: React.ReactNode; dot?: string }> = ({ bg, fg, children, dot }) => (
+  <span style={{ background: bg, color: fg }} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap">
+    {dot && <span style={{ background: dot }} className="w-1.5 h-1.5 rounded-full" />}{children}
   </span>
 );
 
-const CycleBar: React.FC<{ row: Row }> = ({ row }) => (
-  <div>
-    <div className="h-2 rounded-full bg-[#EEF0F3] overflow-hidden">
-      <div style={{ width: `${row.pct}%`, background: DOC_STATUS[row.key].color }} className="h-full rounded-full" />
+const revisaoLabel = (r: Row) =>
+  r.key === 'vencido' ? `vencido há ${-r.daysLeft} ${-r.daysLeft === 1 ? 'dia' : 'dias'}`
+    : r.daysLeft === 0 ? 'vence hoje'
+      : r.key === 'em_breve' ? `vence em ${r.daysLeft} ${r.daysLeft === 1 ? 'dia' : 'dias'}` : 'em dia';
+
+const Toast: React.FC<{ text: string; onDone: () => void }> = ({ text, onDone }) => {
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+  useEffect(() => { const t = setTimeout(() => doneRef.current(), 4000); return () => clearTimeout(t); }, [text]);
+  return (
+    <div role="status" className="fixed bottom-6 right-6 z-[70] bg-omni-ink text-white rounded-xl px-4 py-3 text-sm shadow-2xl flex items-center gap-2 max-w-md">
+      <CircleCheck className="w-4 h-4 text-emerald-300 shrink-0" />{text}
     </div>
-    <div className="text-[11px] text-omni-muted mt-1">{Math.min(row.daysSince, 999)} de {row.ciclo_dias} dias</div>
-  </div>
-);
-
-const dueHint = (row: Row) =>
-  row.daysLeft < 0 ? `atrasado ${-row.daysLeft} dias` : row.daysLeft === 0 ? 'vence hoje' : `em ${row.daysLeft} dias`;
-const dueColor = (k: DocStatusKey) => (k === 'vencido' ? '#C21D33' : k === 'em_breve' ? '#8A4B00' : undefined);
-
-const DocTitle: React.FC<{ row: Row; className?: string }> = ({ row, className = '' }) =>
-  row.link ? (
-    <a href={row.link} target="_blank" rel="noopener noreferrer" title={`${row.titulo} (abrir no Confluence)`}
-      className={`font-semibold text-omni-ink hover:text-omni-rubi flex items-center gap-1 min-w-0 ${className}`}>
-      <span className="truncate">{row.titulo}</span><ExternalLink className="w-3 h-3 shrink-0 opacity-50" aria-hidden="true" />
-    </a>
-  ) : (
-    <span title={row.titulo} className={`block font-semibold text-omni-ink truncate ${className}`}>{row.titulo}</span>
   );
+};
 
-/* ---------- Janela de cadastro / edição ---------- */
-interface FormState {
-  titulo: string; link: string; area: string; tipo: string; prioridade: string;
-  dono: string; ciclo_dias: string; ultima_revisao: string; revisado_por: string;
+/** Lê os arquivos .json escolhidos; guarda o nome do arquivo para as mensagens. */
+async function readFiles(files: FileList | File[]) {
+  const list = Array.from(files).filter((f) => /\.json$/i.test(f.name));
+  const parsed: unknown[] = [];
+  const bad: string[] = [];
+  for (const f of list) {
+    try {
+      const obj = JSON.parse(await f.text());
+      parsed.push({ ...obj, __arquivo: f.name });
+    } catch {
+      bad.push(f.name);
+    }
+  }
+  return { parsed, bad, any: list.length > 0 };
 }
 
-const inputCls = 'w-full h-9 px-3 rounded-lg border border-omni-line bg-white text-sm text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi';
-const labelCls = 'block text-xs font-semibold text-omni-ink-secondary mb-1';
+/* ---------- Janela: importar (vários) ou subir (um documento) ---------- */
+const ImportDialog: React.FC<{ alvo: ControlledDoc | null; onClose: () => void; onDone: (msg: string, ids: string[]) => void }> = ({ alvo, onClose, onDone }) => {
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [files, setFiles] = useState<unknown[]>([]);
+  const [plano, setPlano] = useState<ImportPlanItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const [showHowTo, setShowHowTo] = useState(false);
 
-const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({ title, onClose, children }) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const pick = async (fl: FileList | File[]) => {
+    setError(null); setPlano(null);
+    const { parsed, bad, any } = await readFiles(fl);
+    if (!any) { setError('Escolha arquivos .json gerados pelo Extrator OMNI.'); return; }
+    const list = alvo ? parsed.slice(0, 1) : parsed;
+    if (!list.length) { setError(`Não foi possível ler: ${bad.join(', ')}.`); return; }
+    setBusy(true);
+    try {
+      const r = await importDocuments(list, { alvo: alvo?.id, simular: true });
+      setFiles(list);
+      setPlano([...r.plano, ...bad.map((b) => ({ arquivo: b, acao: 'erro' as const, motivo: 'Arquivo inválido.' }))]);
+    } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+  };
+
+  const validos = (plano || []).filter((p) => p.acao !== 'erro');
+  const confirm = async () => {
+    setBusy(true); setError(null);
+    try {
+      const r = await importDocuments(files, { alvo: alvo?.id });
+      const ok = r.plano.filter((p) => p.acao !== 'erro');
+      const ids = ok.map((p) => p.documento_id || '').filter(Boolean);
+      // Documentos criados agora: acha pelo título
+      for (const p of ok.filter((x) => x.acao === 'criar')) {
+        const d = r.documentos.find((x) => x.titulo === p.titulo);
+        if (d) ids.push(d.id);
+      }
+      onDone(alvo ? `Conteúdo de "${alvo.titulo}" importado` : `${ok.length} ${ok.length === 1 ? 'documento importado' : 'documentos importados'}`, ids);
+    } catch (e: any) { setError(e.message); setBusy(false); }
+  };
+
+  const title = alvo ? `Subir conteúdo: ${alvo.titulo}` : 'Importar do Confluence';
   return (
-  <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}
-    onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
-      <div className="flex items-center justify-between px-5 pt-5 pb-3">
-        <h2 className="text-base font-bold text-omni-ink">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="Fechar"
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-omni-muted hover:bg-omni-mist"><X className="w-4 h-4" /></button>
+    <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={title}
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+        <div className="flex items-start justify-between gap-3 px-5 pt-5 pb-2">
+          <h2 className="text-base font-bold text-omni-ink">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="w-8 h-8 rounded-lg flex items-center justify-center text-omni-muted hover:bg-omni-mist shrink-0"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="px-5 pb-5 space-y-3">
+          <button type="button" onClick={() => fileRef.current?.click()}
+            onDragOver={(e) => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
+            onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files.length) pick(e.dataTransfer.files); }}
+            className={`w-full rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors cursor-pointer ${dragging ? 'border-omni-rubi bg-[#FFF0F2]' : 'border-[#E3A9B4] bg-[#FFF6F7] hover:bg-[#FFF0F2]'}`}>
+            <Upload className="w-5 h-5 mx-auto text-omni-bordo" />
+            <div className="mt-1.5 text-sm font-semibold text-omni-bordo">{busy && !plano ? 'Lendo…' : alvo ? 'Solte aqui o arquivo do extrator' : 'Solte aqui os arquivos do extrator'}</div>
+            <div className="text-xs text-omni-muted mt-0.5">ou clique para escolher{alvo ? '' : ' (pode ser mais de um)'}</div>
+          </button>
+          <input ref={fileRef} type="file" accept=".json,application/json" multiple={!alvo} className="hidden"
+            onChange={(e) => { if (e.target.files?.length) pick(e.target.files); e.target.value = ''; }} />
+
+          <button type="button" onClick={() => setShowHowTo((v) => !v)} className="text-xs font-semibold text-omni-ink-secondary hover:text-omni-bordo inline-flex items-center gap-1">
+            Como baixar o arquivo do Confluence {showHowTo ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+          {showHowTo && <div className="rounded-xl bg-omni-mist px-4 py-3"><ExtractorHowTo /></div>}
+
+          {plano && plano.map((p, i) => (
+            <div key={i} className="rounded-xl border border-omni-line px-4 py-3 text-sm">
+              <div className="font-semibold text-omni-ink">{p.titulo || p.arquivo}</div>
+              <div className="mt-1">
+                {p.acao === 'atualizar' && <Pill bg="#E3F3EA" fg="#14623D"><Link2 className="w-3 h-3" />{alvo ? 'É este documento' : `Já está no controle: vou atualizar "${p.documento_titulo}"`}</Pill>}
+                {p.acao === 'criar' && <Pill bg="#FFF0D6" fg="#8A4B00"><Plus className="w-3 h-3" />Novo: vou cadastrar</Pill>}
+                {p.acao === 'erro' && <Pill bg="#FDE7EA" fg="#A3122E"><X className="w-3 h-3" />{p.motivo}</Pill>}
+              </div>
+              {p.acao !== 'erro' && (
+                <dl className="grid grid-cols-[150px_1fr] gap-x-3 gap-y-0.5 mt-2 text-xs">
+                  {p.acao === 'criar' && <><dt className="text-omni-muted">Tipo</dt><dd>{p.tipo} (pelo título; dá para mudar)</dd></>}
+                  <dt className="text-omni-muted">Revisão no Confluence</dt><dd>{p.revisao ? `${formatShortDate(p.revisao)}${p.revisado_por ? ` por ${p.revisado_por}` : ''}` : 'não informada'}</dd>
+                  {p.status && <><dt className="text-omni-muted">Status no Confluence</dt><dd>{p.status}</dd></>}
+                  {p.substitui && <><dt className="text-omni-muted">Conteúdo</dt><dd>substitui a versão de {new Date(p.substitui).toLocaleDateString('pt-BR')}</dd></>}
+                </dl>
+              )}
+            </div>
+          ))}
+          {plano && validos.length > 0 && (
+            <p className="text-xs text-omni-muted">A data de revisão nunca volta para trás: fica a mais recente entre o OMNI e o Confluence.</p>
+          )}
+          {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button type="button" onClick={onClose} className={btnGhost}>Cancelar</button>
+            <button type="button" onClick={confirm} disabled={busy || validos.length === 0} className={btnPrimary}>
+              <Check className="w-4 h-4" />
+              {busy && plano ? 'Importando…' : alvo ? 'Subir conteúdo' : `Importar ${validos.length || ''} ${validos.length === 1 ? 'documento' : 'documentos'}`.replace('  ', ' ')}
+            </button>
+          </div>
+        </div>
       </div>
-      <div className="px-5 pb-5">{children}</div>
     </div>
-  </div>
   );
 };
 
-const DocumentForm: React.FC<{
-  doc: ControlledDoc | null; opcoes: DocumentsResponse['opcoes'];
-  onSaved: () => void; onClose: () => void;
-}> = ({ doc, opcoes, onSaved, onClose }) => {
+/* ---------- Balão: marcar como revisado ---------- */
+const ReviewPopover: React.FC<{ doc: ControlledDoc; onClose: () => void; onDone: (doc: ControlledDoc) => void }> = ({ doc, onClose, onDone }) => {
+  const [por, setPor] = useState(() => { try { return localStorage.getItem(REVIEWER_KEY) || ''; } catch { return ''; } });
+  const [data, setData] = useState(todayIso());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onDown); window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try {
+      const r = await reviewDocument(doc.id, { por, data });
+      try { localStorage.setItem(REVIEWER_KEY, por); } catch { /* segue */ }
+      onDone(r.documento);
+    } catch (err: any) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <form ref={ref} onSubmit={submit} role="dialog" aria-label={`Marcar "${doc.titulo}" como revisado`}
+      className="absolute right-0 top-full mt-2 z-30 w-72 bg-white rounded-xl border border-omni-line shadow-2xl p-4 text-left">
+      <div className="text-sm font-bold text-omni-ink mb-3">Marcar como revisado</div>
+      <label className={labelCls} htmlFor={`rev-por-${doc.id}`}>Quem revisou</label>
+      <input id={`rev-por-${doc.id}`} className={`${inputCls} mb-3`} value={por} onChange={(e) => setPor(e.target.value)} required maxLength={80} autoFocus />
+      <label className={labelCls} htmlFor={`rev-data-${doc.id}`}>Data</label>
+      <input id={`rev-data-${doc.id}`} type="date" max={todayIso()} className={`${inputCls} mb-3`} value={data} onChange={(e) => setData(e.target.value)} />
+      {error && <p role="alert" className="text-xs text-[#A3122E] bg-[#FDE7EA] rounded-lg px-2.5 py-1.5 mb-3">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onClose} className={btnGhost}>Cancelar</button>
+        <button type="submit" disabled={busy} className={btnPrimary}><Check className="w-4 h-4" />{busy ? 'Salvando…' : 'Confirmar'}</button>
+      </div>
+    </form>
+  );
+};
+
+/* ---------- Painel lateral: cadastro do documento ---------- */
+interface FormState {
+  titulo: string; link: string; area: string; tipo: string; prioridade: string; dono: string;
+  ciclo_dias: string; ultima_revisao: string; revisado_por: string; trilha: string; posicao: string;
+}
+
+const DocDrawer: React.FC<{
+  doc: ControlledDoc | null; opcoes: DocumentsResponse['opcoes']; trilhas: string[]; canEdit: boolean;
+  onClose: () => void; onSaved: (msg: string, id?: string) => void; onUpload: (doc: ControlledDoc) => void;
+}> = ({ doc, opcoes, trilhas, canEdit, onClose, onSaved, onUpload }) => {
   const [f, setF] = useState<FormState>(() => ({
     titulo: doc?.titulo || '', link: doc?.link || '', area: doc?.area || 'MarTech', tipo: doc?.tipo || 'Guia',
     prioridade: doc?.prioridade || 'Normal', dono: doc?.dono || '', ciclo_dias: String(doc?.ciclo_dias || 90),
     ultima_revisao: doc?.ultima_revisao || todayIso(), revisado_por: doc?.revisado_por || '',
+    trilha: doc?.trilha || '', posicao: doc?.posicao ? String(doc.posicao) : '',
   }));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true); setError(null);
     try {
-      const payload = { ...f, ciclo_dias: Number(f.ciclo_dias) };
-      if (doc) await updateDocument(doc.id, payload); else await createDocument(payload);
-      onSaved();
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
+      const payload = { ...f, ciclo_dias: Number(f.ciclo_dias), posicao: f.posicao === '' ? null : Number(f.posicao) };
+      if (doc) { await updateDocument(doc.id, payload); onSaved('Cadastro salvo', doc.id); }
+      else { const r = await createDocument(payload); onSaved('Documento cadastrado', r.documento?.id); }
+    } catch (err: any) { setError(err.message); setSaving(false); }
   };
-
   const remove = async () => {
     if (!doc) return;
     setSaving(true); setError(null);
-    try { await deleteDocument(doc.id); onSaved(); } catch (err: any) { setError(err.message); setSaving(false); }
+    try { await deleteDocument(doc.id); onSaved('Documento excluído'); } catch (err: any) { setError(err.message); setSaving(false); }
   };
 
+  const autoTrilha = trilhaDoDoc({ trilha: '', tipo: f.tipo });
+  const ro = !canEdit;
+  const dl = doc ? docDeadline(doc) : null;
+
   return (
-    <Modal title={doc ? 'Editar documento' : 'Adicionar documento'} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3">
-        <div><label className={labelCls} htmlFor="doc-titulo">Nome do documento</label>
-          <input id="doc-titulo" className={inputCls} value={f.titulo} onChange={set('titulo')} required maxLength={200} autoFocus /></div>
-        <div><label className={labelCls} htmlFor="doc-link">Link no Confluence</label>
-          <input id="doc-link" className={inputCls} value={f.link} onChange={set('link')} placeholder="https://confluence.bradesco.com.br:8443/..." /></div>
-        <div className="grid grid-cols-3 gap-3">
-          <div><label className={labelCls} htmlFor="doc-tipo">Tipo</label>
-            <select id="doc-tipo" className={inputCls} value={f.tipo} onChange={set('tipo')}>{opcoes.tipos.map((o) => <option key={o}>{o}</option>)}</select></div>
-          <div><label className={labelCls} htmlFor="doc-area">Área</label>
-            <select id="doc-area" className={inputCls} value={f.area} onChange={set('area')}>{opcoes.areas.map((o) => <option key={o}>{o}</option>)}</select></div>
-          <div><label className={labelCls} htmlFor="doc-prio">Prioridade</label>
-            <select id="doc-prio" className={inputCls} value={f.prioridade} onChange={set('prioridade')}>{opcoes.prioridades.map((o) => <option key={o}>{o}</option>)}</select></div>
+    <div className="fixed inset-0 z-[60] bg-black/25" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <aside role="dialog" aria-modal="true" aria-label={doc ? doc.titulo : 'Cadastrar documento'}
+        className="absolute right-0 top-0 h-full w-full max-w-[440px] bg-white shadow-2xl flex flex-col">
+        <div className="flex items-start gap-3 px-6 pt-6 pb-3">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-lg font-bold text-omni-ink leading-snug break-words">{doc ? doc.titulo : 'Cadastrar documento'}</h2>
+            {doc && dl && (
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                <Pill bg={DOC_STATUS[dl.key].bg} fg={DOC_STATUS[dl.key].fg} dot={DOC_STATUS[dl.key].color}>{revisaoLabel({ ...doc, ...dl })}</Pill>
+                {doc.conteudo_id
+                  ? <Pill bg="#E3F3EA" fg="#14623D">importado {doc.conteudo_em ? new Date(doc.conteudo_em).toLocaleDateString('pt-BR') : ''}</Pill>
+                  : <Pill bg="#EEF0F3" fg="#5B616E">sem conteúdo</Pill>}
+                {doc.status_confluence && <Pill bg="#EEF0F3" fg="#5B616E">Confluence: {doc.status_confluence}</Pill>}
+              </div>
+            )}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fechar" className="w-8 h-8 rounded-lg flex items-center justify-center text-omni-muted hover:bg-omni-mist shrink-0"><X className="w-4 h-4" /></button>
         </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className={labelCls} htmlFor="doc-dono">Responsável</label>
-            <input id="doc-dono" className={inputCls} value={f.dono} onChange={set('dono')} placeholder="Sem dono" maxLength={80} /></div>
-          <div><label className={labelCls} htmlFor="doc-ciclo">Ciclo de revisão (dias)</label>
-            <input id="doc-ciclo" type="number" min={7} max={730} className={inputCls} value={f.ciclo_dias} onChange={set('ciclo_dias')} /></div>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className={labelCls} htmlFor="doc-rev">Última revisão</label>
-            <input id="doc-rev" type="date" max={todayIso()} className={inputCls} value={f.ultima_revisao} onChange={set('ultima_revisao')} /></div>
-          <div><label className={labelCls} htmlFor="doc-por">Revisado por</label>
-            <input id="doc-por" className={inputCls} value={f.revisado_por} onChange={set('revisado_por')} maxLength={80} /></div>
-        </div>
-        {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
-        <div className="flex items-center gap-2 pt-2">
-          {doc && !confirmDelete && (
-            <button type="button" onClick={() => setConfirmDelete(true)} disabled={saving}
-              className="h-9 px-3 rounded-lg text-sm font-semibold text-[#A3122E] hover:bg-[#FDE7EA] inline-flex items-center gap-1.5"><Trash2 className="w-4 h-4" />Excluir</button>
+
+        <form onSubmit={submit} className="flex-1 overflow-y-auto px-6 pb-6 space-y-3">
+          {!doc && (
+            <p className="text-xs text-omni-muted">Se o documento já tem página no Confluence, prefira <b>Importar do Confluence</b>: o cadastro sai preenchido.</p>
+          )}
+          <div><label className={labelCls} htmlFor="doc-titulo">Nome do documento</label>
+            <input id="doc-titulo" className={inputCls} value={f.titulo} onChange={set('titulo')} required maxLength={200} disabled={ro} /></div>
+          <div><label className={labelCls} htmlFor="doc-link">Link no Confluence</label>
+            {ro && f.link
+              ? <a href={f.link} target="_blank" rel="noreferrer" className="text-sm text-omni-bordo hover:underline break-all inline-flex items-center gap-1">{f.link}<ExternalLink className="w-3 h-3 shrink-0" /></a>
+              : <input id="doc-link" className={inputCls} value={f.link} onChange={set('link')} placeholder="https://confluence.bradesco.com.br:8443/..." disabled={ro} />}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls} htmlFor="doc-tipo">Tipo</label>
+              <select id="doc-tipo" className={inputCls} value={f.tipo} onChange={set('tipo')} disabled={ro}>{opcoes.tipos.map((o) => <option key={o}>{o}</option>)}</select></div>
+            <div><label className={labelCls} htmlFor="doc-area">Área</label>
+              <select id="doc-area" className={inputCls} value={f.area} onChange={set('area')} disabled={ro}>{opcoes.areas.map((o) => <option key={o}>{o}</option>)}</select></div>
+            <div><label className={labelCls} htmlFor="doc-dono">Dono</label>
+              <input id="doc-dono" className={inputCls} value={f.dono} onChange={set('dono')} placeholder="Sem dono" maxLength={80} disabled={ro} /></div>
+            <div><label className={labelCls} htmlFor="doc-ciclo">Ciclo de revisão (dias)</label>
+              <input id="doc-ciclo" type="number" min={7} max={730} className={inputCls} value={f.ciclo_dias} onChange={set('ciclo_dias')} disabled={ro} /></div>
+            <div><label className={labelCls} htmlFor="doc-prio">Prioridade</label>
+              <select id="doc-prio" className={inputCls} value={f.prioridade} onChange={set('prioridade')} disabled={ro}>{opcoes.prioridades.map((o) => <option key={o}>{o}</option>)}</select></div>
+            <div />
+            <div><label className={labelCls} htmlFor="doc-trilha">Trilha</label>
+              <input id="doc-trilha" list="doc-trilhas" className={inputCls} value={f.trilha} onChange={set('trilha')} placeholder={`${autoTrilha} (automática)`} maxLength={60} disabled={ro} />
+              <datalist id="doc-trilhas">{trilhas.map((t) => <option key={t} value={t} />)}</datalist></div>
+            <div><label className={labelCls} htmlFor="doc-pos">Posição na trilha</label>
+              <input id="doc-pos" type="number" min={1} max={999} className={inputCls} value={f.posicao} onChange={set('posicao')} placeholder="pelo nome" disabled={ro} /></div>
+          </div>
+          {!doc && (
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className={labelCls} htmlFor="doc-rev">Última revisão</label>
+                <input id="doc-rev" type="date" max={todayIso()} className={inputCls} value={f.ultima_revisao} onChange={set('ultima_revisao')} /></div>
+              <div><label className={labelCls} htmlFor="doc-por">Revisado por</label>
+                <input id="doc-por" className={inputCls} value={f.revisado_por} onChange={set('revisado_por')} maxLength={80} /></div>
+            </div>
+          )}
+
+          {doc && (
+            <div className="pt-2">
+              <div className="text-sm font-bold text-omni-ink mb-1.5">Histórico de revisões</div>
+              {(doc.historico || []).length === 0
+                ? <p className="text-xs text-omni-muted">Nenhuma revisão registrada ainda.</p>
+                : <ul className="text-sm text-omni-ink-secondary space-y-1">{(doc.historico || []).slice(0, 8).map((h, i) => <li key={i}>{formatShortDate(h.data)} · {h.por}</li>)}</ul>}
+            </div>
+          )}
+
+          {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
+
+          {canEdit && (
+            <div className="flex flex-wrap items-center gap-2 pt-3">
+              {doc && <button type="button" onClick={() => onUpload(doc)} className={btnGhost}><Upload className="w-4 h-4" />{doc.conteudo_id ? 'Trocar conteúdo' : 'Subir conteúdo'}</button>}
+              {doc && !confirmDelete && (
+                <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} text-[#A3122E] hover:bg-[#FDE7EA]`}><Trash2 className="w-4 h-4" />Excluir</button>
+              )}
+              <div className="flex-1" />
+              <button type="submit" disabled={saving} className={btnPrimary}><Check className="w-4 h-4" />{saving ? 'Salvando…' : doc ? 'Salvar' : 'Cadastrar'}</button>
+            </div>
           )}
           {doc && confirmDelete && (
-            <button type="button" onClick={remove} disabled={saving}
-              className="h-9 px-3 rounded-lg text-sm font-semibold bg-[#C21D33] text-white">Confirmar exclusão</button>
+            <div className="rounded-xl border border-[#F6D3D9] bg-[#FFF6F7] px-4 py-3 text-sm">
+              <p className="text-omni-ink">Excluir <b>{doc.titulo}</b>{doc.conteudo_id ? ' e o conteúdo importado dele (sai também de Padrões e Trilhas)' : ''}?</p>
+              <div className="flex justify-end gap-2 mt-2">
+                <button type="button" onClick={() => setConfirmDelete(false)} className={btnGhost}>Cancelar</button>
+                <button type="button" onClick={remove} disabled={saving} className={`${btn} bg-[#C21D33] text-white`}>Excluir</button>
+              </div>
+            </div>
           )}
-          <div className="flex-1" />
-          <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg text-sm font-semibold border border-omni-line text-omni-ink hover:bg-omni-mist">Cancelar</button>
-          <button type="submit" disabled={saving} className="h-9 px-4 rounded-lg text-sm font-semibold bg-omni-rubi text-white hover:bg-omni-bordo disabled:opacity-60">
-            {saving ? 'Salvando…' : doc ? 'Salvar alterações' : 'Adicionar documento'}
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-};
-
-/* ---------- Janela de revisão ---------- */
-const ReviewForm: React.FC<{ doc: ControlledDoc; onSaved: () => void; onClose: () => void }> = ({ doc, onSaved, onClose }) => {
-  const [por, setPor] = useState(() => { try { return localStorage.getItem(REVIEWER_KEY) || ''; } catch { return ''; } });
-  const [data, setData] = useState(todayIso());
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true); setError(null);
-    try {
-      await reviewDocument(doc.id, { por, data });
-      try { localStorage.setItem(REVIEWER_KEY, por); } catch { /* sem armazenamento: segue */ }
-      onSaved();
-    } catch (err: any) { setError(err.message); setSaving(false); }
-  };
-  return (
-    <Modal title="Marcar como revisado" onClose={onClose}>
-      <p className="text-sm text-omni-ink-secondary mb-3"><strong className="text-omni-ink">{doc.titulo}</strong> volta para o início do ciclo de {doc.ciclo_dias} dias.</p>
-      <form onSubmit={submit} className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div><label className={labelCls} htmlFor="rev-por">Quem revisou</label>
-            <input id="rev-por" className={inputCls} value={por} onChange={(e) => setPor(e.target.value)} required maxLength={80} autoFocus /></div>
-          <div><label className={labelCls} htmlFor="rev-data">Data da revisão</label>
-            <input id="rev-data" type="date" max={todayIso()} className={inputCls} value={data} onChange={(e) => setData(e.target.value)} /></div>
-        </div>
-        {doc.historico && doc.historico.length > 0 && (
-          <div className="text-xs text-omni-muted">
-            Revisões anteriores: {doc.historico.slice(0, 3).map((h) => `${formatShortDate(h.data)} (${h.por})`).join(' · ')}
-          </div>
-        )}
-        {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" onClick={onClose} className="h-9 px-4 rounded-lg text-sm font-semibold border border-omni-line text-omni-ink hover:bg-omni-mist">Cancelar</button>
-          <button type="submit" disabled={saving} className="h-9 px-4 rounded-lg text-sm font-semibold bg-[#1F8A55] text-white disabled:opacity-60">{saving ? 'Salvando…' : 'Marcar como revisado'}</button>
-        </div>
-      </form>
-    </Modal>
+        </form>
+      </aside>
+    </div>
   );
 };
 
 /* ---------- Tela ---------- */
-const GRID = 'grid grid-cols-[minmax(220px,2fr)_140px_130px_100px_120px_130px_100px_64px_40px] items-center';
-
 export const DocumentControlView: React.FC = () => {
+  const navigate = useNavigate();
   const [data, setData] = useState<DocumentsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<'lista' | 'quadro'>('lista');
-  const [closed, setClosed] = useState<Record<string, boolean>>({});
-  const [editing, setEditing] = useState<ControlledDoc | 'novo' | null>(null);
-  const [reviewing, setReviewing] = useState<ControlledDoc | null>(null);
+  const [filtro, setFiltro] = useState<Filtro>('todos');
+  const [drawer, setDrawer] = useState<ControlledDoc | 'novo' | null>(null);
+  const [importing, setImporting] = useState<ControlledDoc | 'varios' | null>(null);
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<Record<string, 'revisado' | 'importado'>>({});
 
   const load = useCallback(() => {
     fetchDocuments().then((d) => { setData(d); setError(null); }).catch((e) => setError(e.message));
   }, []);
   useEffect(load, [load]);
 
-  const rows: Row[] = useMemo(() => (data?.documentos || []).map((d) => ({ ...d, ...docDeadline(d) })), [data]);
-  const groups = useMemo(() => GROUP_ORDER.map((k) => ({
-    key: k,
-    rows: rows.filter((r) => r.key === k).sort((a, b) =>
-      a.daysLeft - b.daysLeft || (PRIORITY_RANK[a.prioridade] ?? 9) - (PRIORITY_RANK[b.prioridade] ?? 9)),
-  })), [rows]);
-
-  const count = (k: DocStatusKey) => rows.filter((r) => r.key === k).length;
-  const health = rows.length ? Math.round((count('em_dia') / rows.length) * 100) : 0;
-  const semDono = rows.filter((r) => !r.dono).length;
+  const docs = data?.documentos || [];
+  const trilhas = useMemo(() => montarTrilhas(docs), [docs]);
+  const rows: Row[] = useMemo(() => docs.map((d) => ({ ...d, ...docDeadline(d) }))
+    .sort((a, b) => STATUS_ORDER[a.key] - STATUS_ORDER[b.key] || a.daysLeft - b.daysLeft || a.titulo.localeCompare(b.titulo, 'pt-BR')), [docs]);
+  const count = {
+    todos: rows.length,
+    vencido: rows.filter((r) => r.key === 'vencido').length,
+    em_breve: rows.filter((r) => r.key === 'em_breve').length,
+    sem_conteudo: rows.filter((r) => !r.conteudo_id).length,
+  };
+  const visible = rows.filter((r) => filtro === 'todos' || (filtro === 'sem_conteudo' ? !r.conteudo_id : r.key === filtro));
   const canEdit = Boolean(data?.podeEditar);
-  const afterSave = () => { setEditing(null); setReviewing(null); load(); };
 
-  const actions = (
+  const done = (msg: string, ids: string[] = [], kind: 'revisado' | 'importado' = 'importado') => {
+    setDrawer(null); setImporting(null); setReviewing(null);
+    setToast(msg);
+    if (ids.length) setFresh((cur) => ({ ...cur, ...Object.fromEntries(ids.map((id) => [id, kind])) }));
+    load();
+  };
+  const ler = (d: ControlledDoc) => navigate(`${ROUTES.guia}?doc=${encodeURIComponent(d.id)}&de=documentos`);
+
+  const chips: { id: Filtro; label: string; n: number; bg: string; fg: string }[] = [
+    { id: 'todos', label: 'Todos', n: count.todos, bg: '#1A1D24', fg: '#fff' },
+    { id: 'vencido', label: 'Vencidos', n: count.vencido, bg: DOC_STATUS.vencido.bg, fg: DOC_STATUS.vencido.fg },
+    { id: 'em_breve', label: `Vencem em ${AVISO_DIAS} dias`, n: count.em_breve, bg: DOC_STATUS.em_breve.bg, fg: DOC_STATUS.em_breve.fg },
+    { id: 'sem_conteudo', label: 'Sem conteúdo', n: count.sem_conteudo, bg: '#EEF0F3', fg: '#3A404C' },
+  ];
+
+  const actions = canEdit ? (
     <>
-      <div className="flex gap-1 bg-white border border-omni-line rounded-lg p-1" role="group" aria-label="Visualização">
-        {([['lista', 'Lista', List], ['quadro', 'Quadro', Columns3]] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" onClick={() => setView(id)} aria-pressed={view === id}
-            className={`h-8 px-3 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 ${view === id ? 'bg-omni-ink text-white' : 'text-omni-ink-secondary hover:bg-omni-mist'}`}>
-            <Icon className="w-3.5 h-3.5" />{label}
-          </button>
-        ))}
-      </div>
-      {canEdit && (
-        <button type="button" onClick={() => setEditing('novo')}
-          className="h-10 px-4 rounded-lg text-sm font-semibold bg-omni-rubi text-white hover:bg-omni-bordo inline-flex items-center gap-1.5">
-          <Plus className="w-4 h-4" />Adicionar documento
-        </button>
-      )}
+      <button type="button" onClick={() => setDrawer('novo')} className={`${btnGhost} h-10 px-4 text-sm`}><Plus className="w-4 h-4" />Cadastrar</button>
+      <button type="button" onClick={() => setImporting('varios')} className={`${btnPrimary} h-10 px-4 text-sm`}><Upload className="w-4 h-4" />Importar do Confluence</button>
     </>
-  );
+  ) : null;
+
+  const subtitle = data
+    ? `${count.todos} ${count.todos === 1 ? 'documento' : 'documentos'} · ${count.vencido} ${count.vencido === 1 ? 'vencido' : 'vencidos'} · ${count.sem_conteudo} sem conteúdo`
+    : 'Documentação da MarTech com dono, ciclo de revisão e conteúdo do Confluence.';
 
   return (
     <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 pb-16">
-      <PageHeader title="Controle de documentos"
-        subtitle="Documentação da MarTech com dono, ciclo de revisão e alerta quando passa do prazo."
-        actions={actions} />
+      <PageHeader title="Documentos" subtitle={subtitle} actions={actions} />
 
       {error && <p role="alert" className="mb-4 text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-4 py-3">{error}</p>}
-
-      {data && !canEdit && rows.length > 0 && (
-        <p className="mb-4 text-xs text-omni-muted">Somente consulta. O cadastro e as revisões são registrados pelo responsável pelo OMNI.</p>
-      )}
 
       {data && rows.length === 0 && (
         <div className="bg-white border border-omni-line rounded-2xl p-12 text-center">
           <FileText className="w-10 h-10 mx-auto text-omni-muted opacity-40" aria-hidden="true" />
-          <p className="mt-3 text-sm font-semibold text-omni-ink">Nenhum documento cadastrado ainda.</p>
+          <p className="mt-3 text-sm font-semibold text-omni-ink">Nenhum documento ainda.</p>
           <p className="mt-1 text-sm text-omni-muted max-w-md mx-auto">
             {canEdit
-              ? 'Cadastre as documentações da MarTech com dono e ciclo de revisão. O OMNI avisa quando cada uma passar do prazo.'
+              ? 'Importe as páginas do Confluence com o Extrator OMNI. O cadastro sai preenchido e o conteúdo vai para Padrões e Trilhas.'
               : 'O cadastro é feito pelo responsável pelo OMNI, na máquina do servidor.'}
           </p>
           {canEdit && (
-            <button type="button" onClick={() => setEditing('novo')}
-              className="mt-5 h-10 px-4 rounded-lg text-sm font-semibold bg-omni-rubi text-white hover:bg-omni-bordo inline-flex items-center gap-1.5">
-              <Plus className="w-4 h-4" />Adicionar documento
-            </button>
+            <button type="button" onClick={() => setImporting('varios')} className={`${btnPrimary} h-10 px-4 text-sm mt-5`}><Upload className="w-4 h-4" />Importar do Confluence</button>
           )}
         </div>
       )}
 
       {rows.length > 0 && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-            <div className="bg-white border border-omni-line rounded-2xl px-5 py-4">
-              <div className="text-xs text-omni-muted">Saúde da documentação</div>
-              <div className="flex items-center gap-3 mt-2">
-                <div className="w-[54px] h-[54px] rounded-full flex items-center justify-center"
-                  style={{ background: `conic-gradient(#1F8A55 0 ${health * 3.6}deg, #EEF0F3 ${health * 3.6}deg 360deg)` }}>
-                  <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center text-xs font-bold">{health}%</div>
-                </div>
-                <div className="text-xs text-omni-ink-secondary">{count('em_dia')} de {rows.length} em dia</div>
-              </div>
-            </div>
-            {[
-              { label: 'Vencidos', value: count('vencido'), color: '#E5484D', fg: '#C21D33' },
-              { label: `Vencem em até ${AVISO_DIAS} dias`, value: count('em_breve'), color: '#F5A524', fg: '#8A4B00' },
-              { label: 'Sem dono definido', value: semDono, color: '#8B8FA3', fg: undefined },
-            ].map((c) => (
-              <div key={c.label} className="bg-white border border-omni-line rounded-2xl px-5 py-4" style={{ borderTop: `4px solid ${c.color}` }}>
-                <div className="text-xs text-omni-muted">{c.label}</div>
-                <div className="text-3xl font-bold mt-1" style={{ color: c.fg }}>{c.value}</div>
-              </div>
-            ))}
+          <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar documentos">
+            {chips.map((c) => {
+              const on = filtro === c.id;
+              return (
+                <button key={c.id} type="button" onClick={() => setFiltro(c.id)} aria-pressed={on}
+                  style={on ? { background: '#1A1D24', color: '#fff' } : { background: c.id === 'todos' ? '#fff' : c.bg, color: c.id === 'todos' ? '#1A1D24' : c.fg }}
+                  className={`h-8 px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border ${on ? 'border-transparent' : 'border-omni-line'}`}>
+                  {c.label}<span className="opacity-70 tabular-nums">{c.n}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {view === 'lista' ? (
-            <div className="space-y-3">
-              {groups.map((g) => {
-                const s = DOC_STATUS[g.key];
-                const open = !closed[g.key];
-                return (
-                  <section key={g.key} className="bg-white border border-omni-line rounded-2xl overflow-hidden">
-                    <div className="px-4 py-3" style={{ borderLeft: `5px solid ${s.color}` }}>
-                      <button type="button" onClick={() => setClosed({ ...closed, [g.key]: open })} aria-expanded={open}
-                        className="inline-flex items-center gap-2.5 text-sm font-semibold text-omni-ink">
-                        <ChevronRight className={`w-4 h-4 text-omni-muted transition-transform ${open ? 'rotate-90' : ''}`} aria-hidden="true" />
-                        <span className="px-2.5 py-0.5 rounded-md text-white text-xs" style={{ background: s.color }}>{s.label}</span>
-                        <span className="text-omni-muted font-medium">{g.rows.length} {g.rows.length === 1 ? 'documento' : 'documentos'}</span>
-                      </button>
-                    </div>
-                    {open && g.rows.length > 0 && (
-                      <div className="overflow-x-auto">
-                        <div className="min-w-[1060px]">
-                          <div className={`${GRID} h-9 bg-[#FAFBFC] border-t border-omni-line-subtle text-[11px] font-semibold text-omni-muted [&>div]:px-3`}>
-                            <div>Documento</div><div>Responsável</div><div>Status</div><div>Prioridade</div><div>Próxima revisão</div><div>Ciclo</div><div>Tipo</div><div>Revisado</div><div />
-                          </div>
-                          {g.rows.map((r) => {
-                            const ty = DOC_TYPE_COLORS[r.tipo] || DOC_TYPE_COLORS['Guia'];
-                            const ar = DOC_AREA_COLORS[r.area] || DOC_AREA_COLORS['MarTech'];
-                            return (
-                              <div key={r.id} className={`${GRID} min-h-[54px] border-t border-omni-line-subtle text-sm [&>div]:px-3`}>
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <span className="w-2.5 h-2.5 rounded-[3px] shrink-0" style={{ background: ty.dot }} />
-                                  <div className="min-w-0">
-                                    <DocTitle row={r} className="max-w-full" />
-                                    <div className="mt-0.5"><Chip bg={ar.bg} fg={ar.fg}>{r.area}</Chip></div>
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <Avatar name={r.dono} />
-                                  <span className={`text-xs truncate ${r.dono ? 'text-omni-ink' : 'text-[#8A909C]'}`}>{r.dono || 'Sem dono'}</span>
-                                </div>
-                                <div><StatusPill k={r.key} /></div>
-                                <div><PriorityFlag p={r.prioridade} /></div>
-                                <div>
-                                  <div className="font-semibold" style={{ color: dueColor(r.key) }}>{formatShortDate(r.nextReview)}</div>
-                                  <div className="text-[11px] text-omni-muted">{dueHint(r)}</div>
-                                </div>
-                                <div><CycleBar row={r} /></div>
-                                <div><Chip bg={ty.bg} fg={ty.fg}>{r.tipo}</Chip></div>
-                                <div>
-                                  <button type="button" disabled={!canEdit} onClick={() => setReviewing(r)}
-                                    aria-label={`Marcar "${r.titulo}" como revisado`}
-                                    title={canEdit ? `Última revisão: ${formatShortDate(r.ultima_revisao)}${r.revisado_por ? ` por ${r.revisado_por}` : ''}` : 'Somente consulta'}
-                                    className="w-6 h-6 rounded-md border-2 border-[#C3C8D1] bg-white flex items-center justify-center enabled:hover:border-[#1F8A55] enabled:cursor-pointer disabled:opacity-50">
-                                    <Check className="w-3.5 h-3.5 text-[#1F8A55] opacity-0 hover:opacity-100" aria-hidden="true" />
-                                  </button>
-                                </div>
-                                <div>
-                                  {canEdit && (
-                                    <button type="button" onClick={() => setEditing(r)} aria-label={`Editar "${r.titulo}"`}
-                                      className="w-8 h-8 rounded-lg flex items-center justify-center text-omni-muted hover:bg-omni-mist hover:text-omni-ink">
-                                      <Pencil className="w-4 h-4" />
-                                    </button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
-              {groups.map((g) => {
-                const s = DOC_STATUS[g.key];
-                return (
-                  <div key={g.key} className="bg-[#ECEEF2] rounded-2xl p-3 space-y-2.5" style={{ borderTop: `4px solid ${s.color}` }}>
-                    <div className="flex items-center gap-2 px-1">
-                      <span className="px-2.5 py-0.5 rounded-md text-white text-xs font-semibold" style={{ background: s.color }}>{s.label}</span>
-                      <span className="text-sm text-omni-muted">{g.rows.length}</span>
-                    </div>
-                    {g.rows.map((r) => {
-                      const ty = DOC_TYPE_COLORS[r.tipo] || DOC_TYPE_COLORS['Guia'];
-                      const ar = DOC_AREA_COLORS[r.area] || DOC_AREA_COLORS['MarTech'];
-                      return (
-                        <div key={r.id} className="bg-white rounded-xl border border-omni-line p-3 space-y-2.5">
-                          <div className="flex gap-1.5 flex-wrap"><Chip bg={ty.bg} fg={ty.fg}>{r.tipo}</Chip><Chip bg={ar.bg} fg={ar.fg}>{r.area}</Chip></div>
-                          <DocTitle row={r} className="text-sm" />
-                          <div className="h-1.5 rounded-full bg-[#EEF0F3] overflow-hidden">
-                            <div className="h-full" style={{ width: `${r.pct}%`, background: s.color }} />
-                          </div>
-                          <div className="flex items-center gap-2 text-xs">
-                            <Avatar name={r.dono} size={24} />
-                            <span className="font-semibold" style={{ color: dueColor(r.key) }}>{formatShortDate(r.nextReview)}</span>
-                            <div className="flex-1" />
-                            <PriorityFlag p={r.prioridade} />
-                            {canEdit && (
-                              <button type="button" onClick={() => setReviewing(r)} aria-label={`Marcar "${r.titulo}" como revisado`}
-                                className="w-7 h-7 rounded-md border border-omni-line flex items-center justify-center text-[#1F8A55] hover:bg-[#E3F3EA]">
-                                <Check className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {g.rows.length === 0 && <p className="text-xs text-omni-muted px-1 py-2">Nenhum documento.</p>}
-                  </div>
-                );
-              })}
-            </div>
+          {!canEdit && (
+            <p className="mb-3 text-xs text-omni-muted">Somente consulta. Cadastro, importação e revisões são feitos pelo responsável pelo OMNI.</p>
           )}
 
+          <div className="bg-white border border-omni-line rounded-2xl">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-sm">
+                <thead>
+                  <tr className="text-left text-[11px] font-semibold text-omni-muted bg-[#FAFBFC] border-b border-omni-line">
+                    <th className="px-4 py-2.5 rounded-tl-2xl w-[32%]">Documento</th>
+                    <th className="px-3 py-2.5">Tipo</th>
+                    <th className="px-3 py-2.5">Dono</th>
+                    <th className="px-3 py-2.5">Revisão</th>
+                    <th className="px-3 py-2.5">Conteúdo</th>
+                    <th className="px-3 py-2.5">Trilha</th>
+                    <th className="px-4 py-2.5 rounded-tr-2xl"><span className="sr-only">Ações</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((r) => {
+                    const ty = DOC_TYPE_COLORS[r.tipo] || DOC_TYPE_COLORS['Guia'];
+                    const st = DOC_STATUS[r.key];
+                    const pos = posicaoNaTrilha(trilhas, r.id);
+                    const isFresh = fresh[r.id];
+                    return (
+                      <tr key={r.id} className={`border-b border-omni-line-subtle last:border-0 align-middle ${isFresh ? 'bg-[#F3FBF7]' : ''}`}>
+                        <td className="px-4 py-3">
+                          <button type="button" onClick={() => setDrawer(r)} className="text-left font-semibold text-omni-ink hover:text-omni-rubi cursor-pointer" title="Abrir cadastro">
+                            {r.titulo}
+                          </button>
+                          <div className="text-[11px] text-omni-muted mt-0.5">
+                            {fresh[r.id] === 'revisado' ? `Revisado hoje${r.revisado_por ? ` por ${r.revisado_por}` : ''}` : `Revisado ${formatShortDate(r.ultima_revisao)}${r.revisado_por ? ` por ${r.revisado_por}` : ''}`}
+                          </div>
+                        </td>
+                        <td className="px-3 py-3"><Pill bg={ty.bg} fg={ty.fg}>{r.tipo}</Pill></td>
+                        <td className="px-3 py-3">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Avatar name={r.dono} />
+                            <span className={`text-xs truncate max-w-[110px] ${r.dono ? 'text-omni-ink' : 'text-[#8A909C]'}`}>{r.dono || 'Sem dono'}</span>
+                          </div>
+                        </td>
+                        <td className="px-3 py-3" title={`Próxima revisão: ${formatShortDate(r.nextReview)}`}>
+                          <Pill bg={st.bg} fg={st.fg} dot={st.color}>{fresh[r.id] === 'revisado' ? 'em dia · revisado hoje' : revisaoLabel(r)}</Pill>
+                        </td>
+                        <td className="px-3 py-3">
+                          {r.conteudo_id
+                            ? <Pill bg="#E3F3EA" fg="#14623D">{fresh[r.id] === 'importado' ? 'importado agora' : `importado ${r.conteudo_em ? new Date(r.conteudo_em).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : ''}`}</Pill>
+                            : <Pill bg="#EEF0F3" fg="#5B616E">sem conteúdo</Pill>}
+                        </td>
+                        <td className="px-3 py-3 text-xs whitespace-nowrap">
+                          <span className={trilhaAutomatica(r) ? 'text-omni-muted' : 'text-omni-ink'} title={trilhaAutomatica(r) ? 'Trilha automática pelo tipo' : undefined}>
+                            {trilhaDoDoc(r)}{pos ? ` · ${pos.index + 1}` : ''}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-2 relative">
+                            {r.conteudo_id ? (
+                              <button type="button" onClick={() => ler(r)} className={btnGhost} title="Ler na trilha"><BookOpen className="w-3.5 h-3.5" />Ler</button>
+                            ) : canEdit ? (
+                              <button type="button" onClick={() => setImporting(r)} className={btnGhost} title="Subir o arquivo do extrator deste documento"><Upload className="w-3.5 h-3.5" />Subir</button>
+                            ) : null}
+                            {canEdit && (
+                              <button type="button" onClick={() => setReviewing(reviewing === r.id ? null : r.id)} aria-expanded={reviewing === r.id}
+                                className={fresh[r.id] === 'revisado' ? `${btn} border border-[#A7E3C7] bg-[#E3F3EA] text-[#14623D]` : btnGhost}>
+                                {fresh[r.id] === 'revisado' ? <CheckCheck className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}Revisado
+                              </button>
+                            )}
+                            {reviewing === r.id && (
+                              <ReviewPopover doc={r} onClose={() => setReviewing(null)}
+                                onDone={(d) => done(`Revisão registrada. Próxima em ${formatShortDate(docDeadline(d).nextReview)}`, [d.id], 'revisado')} />
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {visible.length === 0 && (
+                    <tr><td colSpan={7} className="px-4 py-10 text-center text-sm text-omni-muted">Nenhum documento neste filtro.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <p className="mt-4 text-xs text-omni-muted">
-            Editar uma página no Confluence não conta como revisão: a revisão é registrada aqui, com quem revisou e quando.
+            Editar a página no Confluence não conta como revisão: a revisão é registrada aqui ou vem do quadro de controle da página, quando o arquivo é importado.
           </p>
         </>
       )}
 
-      {editing && data && (
-        <DocumentForm doc={editing === 'novo' ? null : editing} opcoes={data.opcoes} onSaved={afterSave} onClose={() => setEditing(null)} />
+      {drawer && data && (
+        <DocDrawer key={drawer === 'novo' ? 'novo' : drawer.id} doc={drawer === 'novo' ? null : drawer} opcoes={data.opcoes}
+          trilhas={trilhas.map((t) => t.nome).filter((n) => n !== 'Outros documentos')} canEdit={canEdit}
+          onClose={() => setDrawer(null)} onSaved={(msg) => done(msg)}
+          onUpload={(d) => { setDrawer(null); setImporting(d); }} />
       )}
-      {reviewing && <ReviewForm doc={reviewing} onSaved={afterSave} onClose={() => setReviewing(null)} />}
+      {importing && (
+        <ImportDialog alvo={importing === 'varios' ? null : importing} onClose={() => setImporting(null)}
+          onDone={(msg, ids) => done(msg, ids, 'importado')} />
+      )}
+      {toast && <Toast text={toast} onDone={() => setToast(null)} />}
     </div>
   );
 };

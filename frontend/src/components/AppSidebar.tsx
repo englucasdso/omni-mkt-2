@@ -15,7 +15,6 @@ import {
   Search,
   Database,
   BookOpen,
-  BookMarked,
   HeartPulse,
   FileCheck2,
   Tags,
@@ -103,7 +102,6 @@ export const NAV_AREAS: NavArea[] = [
         title: 'Regras',
         items: [
           { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Database },
-          { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookMarked },
           { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
         ],
       },
@@ -129,8 +127,8 @@ export const NAV_AREAS: NavArea[] = [
     icon: BookOpen,
     groups: [{
       items: [
+        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: GraduationCap },
         { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
-        { id: 'em_breve_trilhas', label: 'Trilhas', path: '', icon: GraduationCap, soon: true },
       ],
     }],
   },

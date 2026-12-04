@@ -65,6 +65,26 @@ export const updateDocument = (id: string, doc: Record<string, unknown>) =>
   documentsCall(`/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(doc) });
 export const reviewDocument = (id: string, review: { por: string; data: string }) =>
   documentsCall(`/${encodeURIComponent(id)}/revisao`, { method: 'POST', body: JSON.stringify(review) });
+/** Resultado de cada arquivo na importação (o que o OMNI fez ou faria) */
+export interface ImportPlanItem {
+  arquivo: string;
+  titulo?: string;
+  acao: 'criar' | 'atualizar' | 'erro';
+  motivo?: string;
+  documento_id?: string;
+  documento_titulo?: string;
+  tipo?: string;
+  revisao?: string;
+  revisado_por?: string;
+  status?: string;
+  substitui?: string;
+}
+/** Importa arquivos do extrator. `alvo` = só aquele documento; `simular` = não grava. */
+export const importDocuments = (arquivos: unknown[], opts: { alvo?: string; simular?: boolean } = {}) =>
+  documentsCall('/importar', { method: 'POST', body: JSON.stringify({ arquivos, ...opts }) }) as Promise<{
+    plano: ImportPlanItem[];
+    documentos: import('../domain/documentos/status').ControlledDoc[];
+  }>;
 export const deleteDocument = (id: string) =>
   documentsCall(`/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
