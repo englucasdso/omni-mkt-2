@@ -1592,7 +1592,7 @@ export default function App() {
               <Search className="w-3.5 h-3.5 text-omni-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none shrink-0" />
               <input
                 type="text"
-                placeholder="Buscar no guia: parâmetro, evento..."
+                placeholder="Buscar nas trilhas: parâmetro, evento..."
                 value={guideQuery}
                 onChange={(e) => setGuideQuery(e.target.value)}
                 className="w-full pl-8 pr-7 h-8 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink placeholder:text-omni-muted focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi transition-all truncate"
@@ -1786,17 +1786,17 @@ export default function App() {
               <StandardsBaseView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 onDrillDown={handleInsightDrillDown}
-                onOpenGuide={() => setAppState("guia")}
+                onOpenDocuments={() => setAppState("documentos")}
               />
             </ErrorBoundary>
           )}
           {appState === "guia" && (
-            <ErrorBoundary area="o Guia de tagueamento" resetKey={appState}>
+            <ErrorBoundary area="as Trilhas" resetKey={appState}>
               <TaggingGuideView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 query={guideQuery}
                 onQueryChange={setGuideQuery}
-                onOpenStandardsBase={() => setAppState("padroes")}
+                onOpenDocuments={() => setAppState("documentos")}
                 onDrillDown={handleInsightDrillDown}
               />
             </ErrorBoundary>

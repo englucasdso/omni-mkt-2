@@ -46,10 +46,14 @@ function cleanBlock(b) {
 
 /** Documentos de padrões importados pelo extrator (bookmarklet). Fora do Git. */
 export class StandardsRepository {
+  constructor(filePath = STANDARDS_PATH) {
+    this.filePath = filePath;
+  }
+
   list() {
-    if (!fs.existsSync(STANDARDS_PATH)) return [];
+    if (!fs.existsSync(this.filePath)) return [];
     try {
-      const data = JSON.parse(fs.readFileSync(STANDARDS_PATH, 'utf-8'));
+      const data = JSON.parse(fs.readFileSync(this.filePath, 'utf-8'));
       return Array.isArray(data) ? data : [];
     } catch (e) {
       console.error('[StandardsRepository] Falha ao ler padroes.json:', e.message);
@@ -114,9 +118,10 @@ export class StandardsRepository {
   }
 
   save(docs) {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    const tempPath = `${STANDARDS_PATH}.tmp.${Date.now()}`;
+    const dir = path.dirname(this.filePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const tempPath = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
     fs.writeFileSync(tempPath, JSON.stringify(docs, null, 2), 'utf-8');
-    fs.renameSync(tempPath, STANDARDS_PATH);
+    fs.renameSync(tempPath, this.filePath);
   }
 }

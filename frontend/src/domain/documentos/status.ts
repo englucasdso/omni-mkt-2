@@ -14,6 +14,57 @@ export interface ControlledDoc {
   ultima_revisao: string; // AAAA-MM-DD
   revisado_por: string;
   historico?: { data: string; por: string }[];
+  /** Trilha de leitura; vazio = automática pelo tipo */
+  trilha?: string;
+  posicao?: number | null;
+  /** Conteúdo importado do Confluence (id em padroes.json); vazio = sem conteúdo */
+  conteudo_id?: string;
+  conteudo_em?: string;
+  status_confluence?: string;
+}
+
+/* ---------- Trilhas de leitura ---------- */
+const TRILHA_POR_TIPO: Record<string, string> = {
+  'Padrão': 'Padrões', 'Guia': 'Guias', 'Processo': 'Processos', 'Integração': 'Integrações', 'Painel': 'Painéis',
+};
+const ORDEM_TRILHAS = ['Padrões', 'Guias', 'Processos', 'Integrações', 'Painéis'];
+
+/** Trilha do documento: a escolhida no cadastro ou, sem escolha, a do tipo. */
+export const trilhaDoDoc = (d: Pick<ControlledDoc, 'trilha' | 'tipo'>) =>
+  (d.trilha || '').trim() || TRILHA_POR_TIPO[d.tipo] || 'Outros documentos';
+export const trilhaAutomatica = (d: Pick<ControlledDoc, 'trilha'>) => !(d.trilha || '').trim();
+
+export interface Trilha { nome: string; docs: ControlledDoc[] }
+
+/** Trilhas na ordem de leitura: as criadas por você primeiro, depois as automáticas por tipo. */
+export function montarTrilhas(docs: ControlledDoc[]): Trilha[] {
+  const map = new Map<string, ControlledDoc[]>();
+  for (const d of docs) {
+    const t = trilhaDoDoc(d);
+    if (!map.has(t)) map.set(t, []);
+    map.get(t)!.push(d);
+  }
+  const rank = (n: string) => { const i = ORDEM_TRILHAS.indexOf(n); return i < 0 ? -1 : i; };
+  return Array.from(map.entries())
+    .sort(([a], [b]) => {
+      if (a === 'Outros documentos') return 1;
+      if (b === 'Outros documentos') return -1;
+      return rank(a) - rank(b) || a.localeCompare(b, 'pt-BR');
+    })
+    .map(([nome, list]) => ({
+      nome,
+      docs: [...list].sort((a, b) =>
+        (a.posicao ?? 9999) - (b.posicao ?? 9999) || a.titulo.localeCompare(b.titulo, 'pt-BR')),
+    }));
+}
+
+/** Posição do documento na trilha (1, 2, 3...), contando só a ordem final. */
+export function posicaoNaTrilha(trilhas: Trilha[], id: string): { trilha: Trilha; index: number } | null {
+  for (const t of trilhas) {
+    const index = t.docs.findIndex((d) => d.id === id);
+    if (index >= 0) return { trilha: t, index };
+  }
+  return null;
 }
 
 export type DocStatusKey = 'vencido' | 'em_breve' | 'em_dia';

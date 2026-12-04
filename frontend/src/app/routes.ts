@@ -27,7 +27,7 @@ export const ROUTES: Record<AppView, string> = {
   graph: '/conexoes',
   journeys: '/jornadas',
   padroes: '/base-de-padroes',
-  guia: '/guia-de-tagueamento',
+  guia: '/trilhas',
   saude: '/saude-da-documentacao',
   documentos: '/controle-de-documentos',
   acessos: '/acessos',
@@ -49,6 +49,7 @@ export function legacyRedirect(pathname: string): string | null {
   if (p === '/home' || p === '/overview' || p === '/hub-de-eventos') return ROUTES.initial;
   if (p === '/insights/resumo-executivo' || p === '/insights-operacionais') return ROUTES.insights;
   if (p === '/hub-de-artefatos') return ROUTES.initial;
+  if (p === '/guia-de-tagueamento') return ROUTES.guia;
   if (p.startsWith('/hub-de-artefatos/')) {
     const rest = p.slice('/hub-de-artefatos'.length);
     if (rest === '/insights/resumo-executivo' || rest === '/insights-operacionais') return ROUTES.insights;

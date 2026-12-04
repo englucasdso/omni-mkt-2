@@ -15,7 +15,6 @@ import {
   Search,
   Database,
   BookOpen,
-  BookMarked,
   HeartPulse,
   FileCheck2,
   Tags,
@@ -30,9 +29,7 @@ import {
   BarChart3,
   Plug,
   Activity,
-  Flame,
   Settings,
-  ChevronsLeft,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
@@ -103,7 +100,6 @@ export const NAV_AREAS: NavArea[] = [
         title: 'Regras',
         items: [
           { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Database },
-          { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookMarked },
           { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
         ],
       },
@@ -118,7 +114,6 @@ export const NAV_AREAS: NavArea[] = [
       items: [
         { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true },
         { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
-        { id: 'em_breve_firebase', label: 'Firebase', path: '', icon: Flame, soon: true },
       ],
     }],
   },
@@ -129,8 +124,8 @@ export const NAV_AREAS: NavArea[] = [
     icon: BookOpen,
     groups: [{
       items: [
+        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: GraduationCap },
         { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
-        { id: 'em_breve_trilhas', label: 'Trilhas', path: '', icon: GraduationCap, soon: true },
       ],
     }],
   },
@@ -171,10 +166,11 @@ interface AppSidebarProps {
 
 const RAIL_PX = 72;
 const PANEL_PX = 232;
-const PANEL_KEY = 'omni_menu_painel';
+const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa o trilho
+const CLOSE_DELAY_MS = 200; // evita fechar ao escorregar um pouco para fora
 
 /** Nome que aparece ao lado do ícone do trilho ao passar o mouse. */
-const RailTip: React.FC<{ label: string; hint?: string }> = ({ label, hint }) => (
+const RailTip: React.FC<{ label: string; hint?: string; hidden?: boolean }> = ({ label, hint, hidden }) => hidden ? null : (
   <span
     role="tooltip"
     className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 whitespace-nowrap rounded-md bg-omni-ink px-2.5 py-1.5 text-xs font-ui font-medium text-white shadow-lg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-100"
@@ -208,42 +204,35 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const areas = NAV_AREAS;
   const showSettings = isLocal;
 
-  // Painel da área: aberto ou recolhido (fica guardado neste navegador)
-  const [panelOpen, setPanelOpen] = useState<boolean>(() => {
-    try { return localStorage.getItem(PANEL_KEY) !== 'fechado'; } catch { return true; }
-  });
+  // Painel da área: abre ao passar o mouse no menu e fecha sozinho quando o mouse sai.
+  // Mostra a área da tela aberta; passar o mouse nos ícones só destaca, trocar de área é no clique.
+  const [hoverOpen, setHoverOpen] = useState(false);
   const [panelArea, setPanelArea] = useState<string>(() => areaOfRoute(currentRouteId) || 'mapas');
   const routeArea = areaOfRoute(currentRouteId);
+  const timerRef = useRef<number | null>(null);
 
   // A tela aberta decide qual área o painel mostra
   useEffect(() => {
     if (routeArea) setPanelArea(routeArea);
   }, [routeArea]);
 
-  const savePanel = (open: boolean) => {
-    setPanelOpen(open);
-    try { localStorage.setItem(PANEL_KEY, open ? 'aberto' : 'fechado'); } catch { /* segue */ }
+  const schedule = (open: boolean) => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      setHoverOpen(open);
+      // Ao fechar, volta para a área da tela aberta
+      if (!open && routeArea) setPanelArea(routeArea);
+    }, open ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
   };
-
-  const onAreaClick = (id: string) => {
-    if (panelOpen && panelArea === id && !isMobileOpen) savePanel(false);
-    else { setPanelArea(id); if (!panelOpen) savePanel(true); }
-  };
+  useEffect(() => () => { if (timerRef.current) window.clearTimeout(timerRef.current); }, []);
 
   // No celular o menu é uma gaveta com trilho + painel sempre abertos
-  const showPanel = panelOpen || isMobileOpen;
+  const showPanel = hoverOpen || isMobileOpen;
 
-  // A página recua o trilho e, com o painel aberto, o painel também
+  // A página recua só o trilho: o painel abre por cima do conteúdo
   useEffect(() => {
-    const apply = () => {
-      const desktop = window.matchMedia('(min-width: 768px)').matches;
-      const w = desktop && panelOpen ? RAIL_PX + PANEL_PX : RAIL_PX;
-      document.documentElement.style.setProperty('--sidebar-width', `${w}px`);
-    };
-    apply();
-    window.addEventListener('resize', apply);
-    return () => window.removeEventListener('resize', apply);
-  }, [panelOpen]);
+    document.documentElement.style.setProperty('--sidebar-width', `${RAIL_PX}px`);
+  }, []);
 
   // Lista de espaços
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
@@ -289,14 +278,14 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       <button
         key={a.id}
         type="button"
-        onClick={() => onAreaClick(a.id)}
+        onClick={() => { setPanelArea(a.id); setHoverOpen(true); }}
         aria-label={a.title}
         aria-pressed={isShown}
         className={railBtn(isRouteArea || isShown)}
       >
         {isRouteArea && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
         <Icon className="w-5 h-5" />
-        <RailTip label={a.title} />
+        <RailTip label={a.title} hidden={showPanel} />
       </button>
     );
   };
@@ -312,6 +301,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       )}
 
       <aside
+        onMouseEnter={() => schedule(true)}
+        onMouseLeave={() => schedule(false)}
+        onFocus={() => schedule(true)}
+        onBlur={(e) => {
+          // Teclado: fecha quando o foco sai do menu
+          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) schedule(false);
+        }}
         className={`fixed top-0 left-0 h-screen z-40 flex select-none transition-transform duration-200
           ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
         aria-label="Navegação principal"
@@ -325,7 +321,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             className="group relative w-11 h-11 flex items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-1"
           >
             <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 object-contain opacity-95 group-hover:opacity-100" />
-            <RailTip label="OMNI" hint="Beta" />
+            <RailTip label="OMNI" hint="Beta" hidden={showPanel} />
           </button>
 
           {activeWorkspace && (
@@ -343,7 +339,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                   {activeWorkspace.shortName || '?'}
                 </span>
                 {!isWorkspaceMenuOpen && (
-                  <RailTip label={activeWorkspace.name} hint={workspaceSwitchLocked ? 'aguarde a sincronização' : 'trocar'} />
+                  <RailTip label={activeWorkspace.name} hint={workspaceSwitchLocked ? 'aguarde a sincronização' : 'trocar'} hidden={showPanel} />
                 )}
               </button>
               {isWorkspaceMenuOpen && (
@@ -396,7 +392,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             className={railBtn(false)}
           >
             <Search className="w-5 h-5" />
-            <RailTip label="Nova busca" hint="/" />
+            <RailTip label="Nova busca" hint="/" hidden={showPanel} />
           </button>
 
           <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
@@ -416,7 +412,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               className={railBtn(false)}
             >
               <RefreshCw className="w-5 h-5" />
-              <RailTip label="Atualizar do Confluence" hint={syncLabel} />
+              <RailTip label="Atualizar do Confluence" hint={syncLabel} hidden={showPanel} />
             </button>
           ) : (
             <div
@@ -425,7 +421,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               className="group relative w-11 h-11 rounded-xl flex items-center justify-center text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
               <Clock className="w-5 h-5" />
-              <RailTip label="Dados atualizados em" hint={syncLabel} />
+              <RailTip label="Dados atualizados em" hint={syncLabel} hidden={showPanel} />
             </div>
           )}
 
@@ -434,7 +430,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           {auth.info && !auth.info.local && auth.info.email && (
             <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>
               <LogOut className="w-5 h-5" />
-              <RailTip label="Sair" hint={auth.info.email} />
+              <RailTip label="Sair" hint={auth.info.email} hidden={showPanel} />
             </button>
           )}
         </div>
@@ -442,7 +438,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         {/* Painel da área: páginas agrupadas */}
         <div
           className={`h-full bg-white border-r border-omni-line overflow-hidden transition-[width] duration-200 ease-out
-            ${showPanel ? 'w-[232px]' : 'w-0 border-r-0'}`}
+            ${showPanel ? 'w-[232px] shadow-2xl' : 'w-0 border-r-0'}`}
           aria-hidden={!showPanel}
         >
           <div className="w-[232px] h-full flex flex-col">
@@ -451,20 +447,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 <h2 className="text-[15px] font-heading font-bold text-omni-ink leading-tight">{area.title}</h2>
                 <p className="text-[11.5px] text-omni-muted font-ui mt-0.5 leading-snug">{area.description}</p>
               </div>
-              {isMobileOpen ? (
+              {isMobileOpen && (
                 <button type="button" onClick={onCloseMobile} aria-label="Fechar menu" className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist">
                   <X className="w-4 h-4" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => savePanel(false)}
-                  tabIndex={showPanel ? 0 : -1}
-                  aria-label="Recolher painel"
-                  title="Recolher painel"
-                  className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist cursor-pointer"
-                >
-                  <ChevronsLeft className="w-4 h-4" />
                 </button>
               )}
             </div>

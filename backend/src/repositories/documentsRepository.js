@@ -21,6 +21,13 @@ const MAX_HISTORY = 50;
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 const today = () => new Date().toISOString().slice(0, 10);
 
+function posicao(v) {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 999) throw new Error('Posição na trilha: use um número inteiro de 1 a 999.');
+  return n;
+}
+
 function validDate(value, field) {
   const v = String(value ?? '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) {
@@ -77,6 +84,13 @@ export class DocumentsRepository {
       ultima_revisao: validDate(input?.ultima_revisao ?? previous?.ultima_revisao ?? today(), 'Última revisão'),
       revisado_por: text(input?.revisado_por ?? previous?.revisado_por, 80),
       historico: Array.isArray(previous?.historico) ? previous.historico : [],
+      // Leitura: em qual trilha aparece e em que posição (vazio = trilha automática pelo tipo)
+      trilha: text(input?.trilha ?? previous?.trilha, 60),
+      posicao: posicao(input?.posicao ?? previous?.posicao),
+      // Conteúdo importado do Confluence (fica em padroes.json); o cadastro só guarda a ligação
+      conteudo_id: previous?.conteudo_id || '',
+      conteudo_em: previous?.conteudo_em || '',
+      status_confluence: previous?.status_confluence || '',
       criado_em: previous?.criado_em || new Date().toISOString(),
       atualizado_em: new Date().toISOString(),
     };
@@ -123,6 +137,11 @@ export class DocumentsRepository {
     const next = docs.filter((d) => d.id !== id);
     if (next.length === docs.length) throw new Error('Documento não encontrado.');
     this.save(next);
+  }
+
+  /** Grava a lista inteira (usado pela importação, que já validou cada documento). */
+  saveAll(docs) {
+    this.save(docs);
   }
 
   /** Gravação atômica: escreve num arquivo temporário e renomeia. */
