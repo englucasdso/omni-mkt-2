@@ -7,7 +7,7 @@ import { getActiveWorkspaceId, setActiveWorkspaceId, FALLBACK_WORKSPACES } from 
 import { getMapStatusMetrics, getStatusStyle } from '../../domain/status';
 import { resolveMeasurementClass, getMeasurementLabel } from '../../domain/measurement/measurementResolver';
 import {
-  buildMapContract, mapHeader, snippetObject, toYaml, downloadText, fileSlug, screenImageUrl,
+  buildMapContract, mapHeader, snippetObject, toYaml, downloadText, fileSlug, screenImageUrl, localPrintUrl,
 } from '../../domain/export/mapContract';
 import { formatUltimaSincronizacao } from '../../utils/helpers';
 
@@ -48,30 +48,34 @@ const OsBlocks: React.FC<{ screen: ScreenItem }> = ({ screen }) => {
   );
 };
 
-const ScreenPrint: React.FC<{ url: string | null; index: number }> = ({ url, index }) => {
+/** Print da tela: vem do OMNI (baixado na sincronização); clicar abre o original no Confluence. */
+const ScreenPrint: React.FC<{ imageName?: string; index: number }> = ({ imageName, index }) => {
   const [failed, setFailed] = useState(false);
-  if (!url) {
+  const local = localPrintUrl(imageName);
+  const original = screenImageUrl(imageName);
+  if (!local && !original) {
     return (
       <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center gap-2 text-omni-muted text-xs">
         <ImageOff className="w-6 h-6 opacity-50" aria-hidden="true" />Sem print nesta tela
       </div>
     );
   }
-  if (failed) {
+  if (failed || !local) {
     return (
       <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center gap-2 text-center px-4 text-xs text-omni-muted">
         <ImageOff className="w-6 h-6 opacity-50" aria-hidden="true" />
-        O print não carregou. Entre no Confluence neste navegador e recarregue.
-        <a href={url} target="_blank" rel="noreferrer" className="font-semibold text-omni-bordo hover:underline">Ver print no Confluence</a>
+        O print ainda não foi baixado para o OMNI. Ele chega na próxima atualização do Confluence.
+        {original && <a href={original} target="_blank" rel="noreferrer" className="font-semibold text-omni-bordo hover:underline">Ver print no Confluence</a>}
       </div>
     );
   }
-  return (
-    <a href={url} target="_blank" rel="noreferrer" title="Abrir o print em tamanho real">
-      <img src={url} alt={`Tela ${index}`} loading="lazy" onError={() => setFailed(true)}
-        className="max-h-[420px] w-auto mx-auto rounded-lg shadow-sm print:max-h-[300px]" />
-    </a>
+  const img = (
+    <img src={local} alt={`Tela ${index}`} loading="lazy" onError={() => setFailed(true)}
+      className="max-h-[420px] w-auto mx-auto rounded-lg shadow-sm print:max-h-[300px]" />
   );
+  return original
+    ? <a href={original} target="_blank" rel="noreferrer" title="Abrir o original no Confluence">{img}</a>
+    : img;
 };
 
 const SnippetCode: React.FC<{ snippet: SnippetItem }> = ({ snippet }) => {
@@ -265,7 +269,6 @@ export const MapSheetPage: React.FC = () => {
           )}
           {screens.map((s, i) => {
             const startsSection = hasSections && (i === 0 || s.section !== screens[i - 1].section);
-            const imgUrl = screenImageUrl(s.image_name);
             return (
               <React.Fragment key={s.screen_id || i}>
                 {startsSection && (
@@ -278,7 +281,7 @@ export const MapSheetPage: React.FC = () => {
                   </div>
                   <div className="p-5 flex flex-wrap gap-5">
                     <div className="flex-[0_0_260px] max-w-full bg-omni-mist rounded-xl p-3 flex items-start justify-center self-start print:flex-[0_0_200px]">
-                      <ScreenPrint url={imgUrl} index={s.screen_index + 1} />
+                      <ScreenPrint imageName={s.image_name} index={s.screen_index + 1} />
                     </div>
                     <div className="flex-[999_1_320px] min-w-0 space-y-4">
                       {(s.snippets || []).map((sn, k) => (

@@ -2,6 +2,7 @@ import { ConfluenceSession, setSyncSessionStatus, resetSyncSessionStatus } from 
 import { ConfluenceTransport } from './confluenceTransport.js';
 import { TreeCrawler } from './treeCrawler.js';
 import { MapReader } from './mapReader.js';
+import { collectPrintPaths, downloadPrints } from './printStore.js';
 import { SyncMetricsAggregator, isTransientError, classifySyncErrorCategory } from './syncMetrics.js';
 import { MeasurementClassifier } from '../../services/classification/measurementClassifier.js';
 import { classifyTree } from '../../services/classification/treeClassifier.js';
@@ -61,6 +62,39 @@ export class ConfluenceOrchestrator {
    * Executa a leitura detalhada do mapa com retry apenas para falhas transitórias
    * (timeout, conexão/rede, HTTP 429, HTTP 5xx). Erros determinísticos não são repetidos.
    */
+  /** Baixa os prints que faltam. Nunca interrompe a sincronização. */
+  async downloadScreenPrints(rows) {
+    const page = this.transport && this.transport.page;
+    const paths = collectPrintPaths(rows);
+    if (!page || paths.length === 0) return;
+    const last = this.metrics.getSnapshot ? this.metrics.getSnapshot() : null;
+    console.log(`[PRINTS] ${paths.length} prints nos mapas. Baixando os que faltam...`);
+    let lastLog = 0;
+    try {
+      const r = await downloadPrints(page, paths, {
+        isCancelled: () => this.isCancelled || Boolean(this.transport && this.transport.isCancelled),
+        onProgress: (p) => {
+          setSyncSessionStatus({
+            active: true,
+            phase: 'downloading_prints',
+            step: 4,
+            message: `Baixando prints das telas (${p.done} de ${p.pending})...`,
+            ...(last ? { processed: last.processed, total: last.total, percentage: last.percentage } : {}),
+            currentItem: ''
+          });
+          if (p.done - lastLog >= 120 || p.done === p.pending) {
+            lastLog = p.done;
+            console.log(`[PRINTS] ${p.done}/${p.pending} | novos ${p.downloaded} | falhas ${p.failed}`);
+          }
+        }
+      });
+      console.log(`[PRINTS] Resumo: ${r.total} prints | já tinha ${r.existing} | baixados ${r.downloaded} | falhas ${r.failed}`);
+      if (r.failures.length) console.log(`[PRINTS] Amostra de falhas:\n  ${r.failures.join('\n  ')}`);
+    } catch (e) {
+      console.error('[PRINTS] Não foi possível baixar os prints:', e && e.message ? e.message : e);
+    }
+  }
+
   async readMapDetailsWithRetry(mapReader, pageId, produto, subproduto, maxAttempts = 3, baseDelayMs = 250) {
     let lastError = null;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
@@ -481,6 +515,10 @@ export class ConfluenceOrchestrator {
       }
 
       this.repository.saveSafely(finalRows);
+
+      // 5b. Prints das telas: baixados de dentro do Confluence (com o login da sessão)
+      // e guardados no OMNI. O inventário já está salvo; falha aqui não desfaz nada.
+      await this.downloadScreenPrints(finalRows);
 
       // 6. Somente após classificar e salvar com segurança definir 100%
       const finalSnapshot = this.metrics.markSaved();

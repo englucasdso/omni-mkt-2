@@ -18,6 +18,15 @@ export function screenImageUrl(imageName?: string): string | null {
   return null;
 }
 
+/** Print guardado no OMNI (baixado na sincronização); null se não houver caminho de anexo. */
+export function localPrintUrl(imageName?: string): string | null {
+  let v = String(imageName || '').trim();
+  const abs = v.match(/^https?:\/\/[^/]+(\/.*)$/i);
+  if (abs) v = abs[1];
+  if (!/^\/download\/(attachments|thumbnails)\//i.test(v)) return null;
+  return `/api/prints?caminho=${encodeURIComponent(v)}`;
+}
+
 const headerValue = (a: Artifact, key: string, legacy?: string): string => {
   const v = a.header?.[key]?.value ?? (legacy ? (a as any)[legacy] : '') ?? '';
   const s = String(v).trim();
