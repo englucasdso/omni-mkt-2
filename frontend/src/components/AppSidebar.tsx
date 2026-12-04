@@ -29,7 +29,6 @@ import {
   BarChart3,
   Plug,
   Activity,
-  Flame,
   Settings,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
@@ -115,7 +114,6 @@ export const NAV_AREAS: NavArea[] = [
       items: [
         { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true },
         { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
-        { id: 'em_breve_firebase', label: 'Firebase', path: '', icon: Flame, soon: true },
       ],
     }],
   },

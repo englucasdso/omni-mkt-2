@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
   BookOpen, Check, CheckCheck, ChevronDown, ChevronUp, CircleCheck, ExternalLink, FileText, Link2, Plus, Trash2, Upload, X,
@@ -191,14 +192,35 @@ const ImportDialog: React.FC<{ alvo: ControlledDoc | null; onClose: () => void; 
 };
 
 /* ---------- Balão: marcar como revisado ---------- */
-const ReviewPopover: React.FC<{ doc: ControlledDoc; onClose: () => void; onDone: (doc: ControlledDoc) => void }> = ({ doc, onClose, onDone }) => {
+/** Balão de revisão: abre por cima da página (não é cortado pela tabela) e vira para cima perto do fim da tela. */
+const ReviewPopover: React.FC<{ doc: ControlledDoc; anchor: HTMLElement | null; onClose: () => void; onDone: (doc: ControlledDoc) => void }> = ({ doc, anchor, onClose, onDone }) => {
   const [por, setPor] = useState(() => { try { return localStorage.getItem(REVIEWER_KEY) || ''; } catch { return ''; } });
   const [data, setData] = useState(todayIso());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      if (!anchor || !ref.current) return;
+      const a = anchor.getBoundingClientRect();
+      const w = ref.current.offsetWidth;
+      const h = ref.current.offsetHeight;
+      const left = Math.max(8, Math.min(a.right - w, window.innerWidth - w - 8));
+      const below = a.bottom + 8;
+      const top = below + h > window.innerHeight - 8 ? Math.max(8, a.top - h - 8) : below;
+      setPos({ top, left });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [anchor]);
   useEffect(() => {
-    const onDown = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (ref.current && !ref.current.contains(t) && !(anchor && anchor.contains(t))) onClose();
+    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     document.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
@@ -213,9 +235,10 @@ const ReviewPopover: React.FC<{ doc: ControlledDoc; onClose: () => void; onDone:
       onDone(r.documento);
     } catch (err: any) { setError(err.message); setBusy(false); }
   };
-  return (
+  return createPortal(
     <form ref={ref} onSubmit={submit} role="dialog" aria-label={`Marcar "${doc.titulo}" como revisado`}
-      className="absolute right-0 top-full mt-2 z-30 w-72 bg-white rounded-xl border border-omni-line shadow-2xl p-4 text-left">
+      style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
+      className="fixed z-[65] w-72 bg-white rounded-xl border border-omni-line shadow-2xl p-4 text-left">
       <div className="text-sm font-bold text-omni-ink mb-3">Marcar como revisado</div>
       <label className={labelCls} htmlFor={`rev-por-${doc.id}`}>Quem revisou</label>
       <input id={`rev-por-${doc.id}`} className={`${inputCls} mb-3`} value={por} onChange={(e) => setPor(e.target.value)} required maxLength={80} autoFocus />
@@ -226,7 +249,8 @@ const ReviewPopover: React.FC<{ doc: ControlledDoc; onClose: () => void; onDone:
         <button type="button" onClick={onClose} className={btnGhost}>Cancelar</button>
         <button type="submit" disabled={busy} className={btnPrimary}><Check className="w-4 h-4" />{busy ? 'Salvando…' : 'Confirmar'}</button>
       </div>
-    </form>
+    </form>,
+    document.body,
   );
 };
 
@@ -378,6 +402,7 @@ export const DocumentControlView: React.FC = () => {
   const [drawer, setDrawer] = useState<ControlledDoc | 'novo' | null>(null);
   const [importing, setImporting] = useState<ControlledDoc | 'varios' | null>(null);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const [reviewAnchor, setReviewAnchor] = useState<HTMLElement | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [fresh, setFresh] = useState<Record<string, 'revisado' | 'importado'>>({});
 
@@ -523,13 +548,15 @@ export const DocumentControlView: React.FC = () => {
                               <button type="button" onClick={() => setImporting(r)} className={btnGhost} title="Subir o arquivo do extrator deste documento"><Upload className="w-3.5 h-3.5" />Subir</button>
                             ) : null}
                             {canEdit && (
-                              <button type="button" onClick={() => setReviewing(reviewing === r.id ? null : r.id)} aria-expanded={reviewing === r.id}
-                                className={fresh[r.id] === 'revisado' ? `${btn} border border-[#A7E3C7] bg-[#E3F3EA] text-[#14623D]` : btnGhost}>
-                                {fresh[r.id] === 'revisado' ? <CheckCheck className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}Revisado
+                              <button type="button" aria-expanded={reviewing === r.id}
+                                onClick={(e) => { setReviewAnchor(e.currentTarget); setReviewing(reviewing === r.id ? null : r.id); }}
+                                title={r.key === 'em_dia' ? `Revisado em ${formatShortDate(r.ultima_revisao)}. Clique para registrar uma nova revisão.` : 'Registrar a revisão deste documento'}
+                                className={r.key === 'em_dia' ? `${btn} border border-[#A7E3C7] bg-[#E3F3EA] text-[#14623D] hover:bg-[#D3EEDF]` : btnGhost}>
+                                {r.key === 'em_dia' ? <><CheckCheck className="w-3.5 h-3.5" />Revisado</> : <><Check className="w-3.5 h-3.5" />Revisar</>}
                               </button>
                             )}
                             {reviewing === r.id && (
-                              <ReviewPopover doc={r} onClose={() => setReviewing(null)}
+                              <ReviewPopover doc={r} anchor={reviewAnchor} onClose={() => setReviewing(null)}
                                 onDone={(d) => done(`Revisão registrada. Próxima em ${formatShortDate(docDeadline(d).nextReview)}`, [d.id], 'revisado')} />
                             )}
                           </div>
