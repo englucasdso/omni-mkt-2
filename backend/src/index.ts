@@ -14,6 +14,7 @@ import searchRoutes from "./routes/search.routes";
 import usersRoutes from "./routes/users.routes";
 import padroesRoutes from "./routes/padroes.routes";
 import documentosRoutes from "./routes/documentos.routes";
+import printsRoutes from "./routes/prints.routes";
 import { authRouter, accessRouter, accessRepo } from "./routes/auth.routes";
 // @ts-ignore - middleware em JavaScript
 import { requireLogin } from "./auth/authMiddleware.js";
@@ -38,6 +39,7 @@ async function startServer() {
   app.use("/api/users", usersRoutes);
   app.use("/api/padroes", padroesRoutes);
   app.use("/api/documentos", documentosRoutes);
+  app.use("/api/prints", printsRoutes);
 
 
   // Integração e Servimento do Frontend (Visão do Usuário)
