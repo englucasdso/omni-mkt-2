@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ROUTES } from '../app/routes';
 import { useAuth } from '../auth/AuthGate';
-import { 
-  LayoutList, 
-  Landmark, 
-  Layers, 
-  Tag, 
-  Sparkles, 
-  Network, 
+import {
+  LayoutList,
+  Table2,
+  Layers,
+  Tag,
+  Sparkles,
+  Network,
   RefreshCw,
   Clock,
   X,
@@ -15,9 +15,9 @@ import {
   Search,
   Database,
   BookOpen,
+  BookMarked,
   HeartPulse,
   FileCheck2,
-  Target,
   Tags,
   ShieldCheck,
   BookA,
@@ -25,9 +25,14 @@ import {
   GraduationCap,
   UserCheck,
   LogOut,
-  ChevronsUpDown,
-  ChevronDown,
-  Check
+  Check,
+  Map as MapIcon,
+  BarChart3,
+  Plug,
+  Activity,
+  Flame,
+  Settings,
+  ChevronsLeft,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
@@ -37,53 +42,117 @@ export interface NavItem {
   label: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
-  /** Módulo do roadmap: aparece em cinza com "Em breve" e não abre tela. */
+  /** Módulo do roadmap: aparece em cinza com "breve" e não abre tela. */
   soon?: boolean;
   /** Só aparece na máquina do servidor. */
   localOnly?: boolean;
 }
 
-export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
+/** Área do menu: um ícone no trilho e, no painel, as páginas dela. */
+interface NavArea {
+  id: string;
+  title: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  groups: { title?: string; items: NavItem[] }[];
+  localOnly?: boolean;
+}
+
+export const NAV_AREAS: NavArea[] = [
   {
-    title: 'Explorar',
-    items: [
-      { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList },
-      { id: 'inventory_table', label: 'Inventário', path: ROUTES.inventory_table, icon: Landmark },
-      { id: 'graph', label: 'Conexões', path: ROUTES.graph, icon: Network },
-      { id: 'journeys', label: 'Jornadas', path: ROUTES.journeys, icon: Route },
-    ]
+    id: 'mapas',
+    title: 'Mapas',
+    description: 'Os mapas do Confluence e como se ligam',
+    icon: MapIcon,
+    groups: [{
+      items: [
+        { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList },
+        { id: 'inventory_table', label: 'Tabela', path: ROUTES.inventory_table, icon: Table2 },
+        { id: 'graph', label: 'Árvore', path: ROUTES.graph, icon: Network },
+        { id: 'journeys', label: 'Jornadas', path: ROUTES.journeys, icon: Route },
+      ],
+    }],
   },
   {
-    title: 'Analisar',
-    items: [
-      { id: 'produtos_analise', label: 'Por produto', path: ROUTES.produtos_analise, icon: Layers },
-      { id: 'parametros_analise', label: 'Por parâmetro', path: ROUTES.parametros_analise, icon: Tag },
-      { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
-      { id: 'em_breve_eventos', label: 'Eventos de sucesso', path: '', icon: Target, soon: true },
-      { id: 'em_breve_gtm', label: 'GTM', path: '', icon: Tags, soon: true },
-    ]
+    id: 'analises',
+    title: 'Análises',
+    description: 'Números e padrões da mensuração',
+    icon: BarChart3,
+    groups: [{
+      items: [
+        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Layers },
+        { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag },
+        { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
+      ],
+    }],
   },
   {
-    title: 'Governar',
-    items: [
-      { id: 'padroes', label: 'Base de padrões', path: ROUTES.padroes, icon: Database },
-      { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookOpen },
-      { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
-      { id: 'documentos', label: 'Controle de documentos', path: ROUTES.documentos, icon: FileCheck2 },
-      { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
-      { id: 'em_breve_health', label: 'Health Check', path: '', icon: ShieldCheck, soon: true },
-      { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
-      { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
-    ]
+    id: 'governanca',
+    title: 'Governança',
+    description: 'Qualidade e regras da mensuração',
+    icon: ShieldCheck,
+    groups: [
+      {
+        title: 'Acompanhar',
+        items: [
+          { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
+          { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2 },
+        ],
+      },
+      {
+        title: 'Regras',
+        items: [
+          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Database },
+          { id: 'guia', label: 'Guia de tagueamento', path: ROUTES.guia, icon: BookMarked },
+          { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
+        ],
+      },
+    ],
   },
   {
-    title: 'Aprender',
-    items: [
-      { id: 'em_breve_trilhas', label: 'Trilhas', path: '', icon: GraduationCap, soon: true },
-    ]
-  }
+    id: 'integracoes',
+    title: 'Integrações',
+    description: 'Ferramentas ligadas à mensuração',
+    icon: Plug,
+    groups: [{
+      items: [
+        { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true },
+        { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
+        { id: 'em_breve_firebase', label: 'Firebase', path: '', icon: Flame, soon: true },
+      ],
+    }],
+  },
+  {
+    id: 'conhecimento',
+    title: 'Conhecimento',
+    description: 'Para consultar e aprender',
+    icon: BookOpen,
+    groups: [{
+      items: [
+        { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
+        { id: 'em_breve_trilhas', label: 'Trilhas', path: '', icon: GraduationCap, soon: true },
+      ],
+    }],
+  },
 ];
 
+/** Configurações fica no rodapé do trilho e só existe na máquina do servidor. */
+const SETTINGS_AREA: NavArea = {
+  id: 'configuracoes',
+  title: 'Configurações',
+  description: 'Só nesta máquina',
+  icon: Settings,
+  localOnly: true,
+  groups: [{
+    items: [
+      { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
+    ],
+  }],
+};
+
+const ALL_AREAS = [...NAV_AREAS, SETTINGS_AREA];
+const areaOfRoute = (routeId: string) =>
+  ALL_AREAS.find((a) => a.groups.some((g) => g.items.some((i) => i.id === routeId)))?.id;
 
 interface AppSidebarProps {
   currentRouteId: string;
@@ -100,22 +169,25 @@ interface AppSidebarProps {
   workspaceSwitchLocked?: boolean;
 }
 
-/** Selo com a sigla do espaço (SP, BE): aparece mesmo com o menu fechado. */
-const WorkspaceBadge: React.FC<{ ws?: Workspace; active?: boolean }> = ({ ws, active = true }) => (
+const RAIL_PX = 72;
+const PANEL_PX = 232;
+const PANEL_KEY = 'omni_menu_painel';
+
+/** Nome que aparece ao lado do ícone do trilho ao passar o mouse. */
+const RailTip: React.FC<{ label: string; hint?: string }> = ({ label, hint }) => (
   <span
-    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 text-[11px] font-heading font-bold tracking-wide
-      ${active ? 'bg-white text-bradesco-red' : 'bg-white/10 text-white border border-white/20'}`}
-    aria-hidden="true"
+    role="tooltip"
+    className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 whitespace-nowrap rounded-md bg-omni-ink px-2.5 py-1.5 text-xs font-ui font-medium text-white shadow-lg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-100"
   >
-    {ws?.shortName || '?'}
+    {label}
+    {hint && <span className="ml-2 text-white/55">{hint}</span>}
   </span>
 );
 
-// Menu que abre ao passar o mouse (expand on hover): fica como faixa de ícones
-// e abre por cima do conteúdo, sem empurrar a página.
-const RAIL_WIDTH = '72px';
-const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa a faixa
-const CLOSE_DELAY_MS = 180; // evita fechar ao escorregar um pouco para fora
+const railBtn = (active: boolean) =>
+  `group relative w-11 h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer
+   focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70
+   ${active ? 'bg-white/[0.16] text-white' : 'text-white/75 hover:bg-white/[0.08] hover:text-white'}`;
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   currentRouteId,
@@ -132,27 +204,50 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   workspaceSwitchLocked = false,
 }) => {
   const auth = useAuth();
-  const [isExpanded, setIsExpanded] = useState(false);
-  // Grupos do menu que abrem e fecham; a escolha fica guardada neste navegador
-  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>(() => {
-    try {
-      const saved = localStorage.getItem('omni_menu_grupos');
-      if (saved) return JSON.parse(saved);
-    } catch { /* sem armazenamento: usa o padrão */ }
-    return { Analisar: true, Aprender: true };
+  const isLocal = !!auth.info?.local;
+  const areas = NAV_AREAS;
+  const showSettings = isLocal;
+
+  // Painel da área: aberto ou recolhido (fica guardado neste navegador)
+  const [panelOpen, setPanelOpen] = useState<boolean>(() => {
+    try { return localStorage.getItem(PANEL_KEY) !== 'fechado'; } catch { return true; }
   });
-  const toggleGroup = (title: string) => {
-    setClosedGroups((cur) => {
-      const next = { ...cur, [title]: !cur[title] };
-      try { localStorage.setItem('omni_menu_grupos', JSON.stringify(next)); } catch { /* segue */ }
-      return next;
-    });
+  const [panelArea, setPanelArea] = useState<string>(() => areaOfRoute(currentRouteId) || 'mapas');
+  const routeArea = areaOfRoute(currentRouteId);
+
+  // A tela aberta decide qual área o painel mostra
+  useEffect(() => {
+    if (routeArea) setPanelArea(routeArea);
+  }, [routeArea]);
+
+  const savePanel = (open: boolean) => {
+    setPanelOpen(open);
+    try { localStorage.setItem(PANEL_KEY, open ? 'aberto' : 'fechado'); } catch { /* segue */ }
   };
-  const timerRef = useRef<number | null>(null);
-  // Lista de espaços (abre para cima, como a troca de conta)
+
+  const onAreaClick = (id: string) => {
+    if (panelOpen && panelArea === id && !isMobileOpen) savePanel(false);
+    else { setPanelArea(id); if (!panelOpen) savePanel(true); }
+  };
+
+  // No celular o menu é uma gaveta com trilho + painel sempre abertos
+  const showPanel = panelOpen || isMobileOpen;
+
+  // A página recua o trilho e, com o painel aberto, o painel também
+  useEffect(() => {
+    const apply = () => {
+      const desktop = window.matchMedia('(min-width: 768px)').matches;
+      const w = desktop && panelOpen ? RAIL_PX + PANEL_PX : RAIL_PX;
+      document.documentElement.style.setProperty('--sidebar-width', `${w}px`);
+    };
+    apply();
+    window.addEventListener('resize', apply);
+    return () => window.removeEventListener('resize', apply);
+  }, [panelOpen]);
+
+  // Lista de espaços
   const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
   const workspaceMenuRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
     if (!isWorkspaceMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
@@ -160,9 +255,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         setIsWorkspaceMenuOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsWorkspaceMenuOpen(false);
-    };
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsWorkspaceMenuOpen(false); };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     return () => {
@@ -171,346 +264,265 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     };
   }, [isWorkspaceMenuOpen]);
 
-  // O menu recolhido fecha também a lista de espaços
-  useEffect(() => {
-    if (!isExpanded && !isMobileOpen) setIsWorkspaceMenuOpen(false);
-  }, [isExpanded, isMobileOpen]);
-
-  const schedule = (open: boolean) => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-    timerRef.current = window.setTimeout(() => setIsExpanded(open), open ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
-  };
-
-  useEffect(() => () => {
-    if (timerRef.current) window.clearTimeout(timerRef.current);
-  }, []);
-
-  // No computador o menu vive como faixa de ícones; no celular abre pelo botão de menu
-  const isCollapsed = !isExpanded;
-
-  // A página sempre reserva só a faixa de ícones: o menu aberto passa por cima
-  useEffect(() => {
-    document.documentElement.style.setProperty('--sidebar-width', RAIL_WIDTH);
-  }, []);
-
-  // Tecla Escape para fechar mobile
+  // Escape fecha a gaveta no celular
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isMobileOpen && onCloseMobile) {
-        onCloseMobile();
-      }
+      if (e.key === 'Escape' && isMobileOpen && onCloseMobile) onCloseMobile();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMobileOpen, onCloseMobile]);
 
-  // Textos sempre presentes: só aparecem/somem, para nada mudar de lugar ao abrir
-  const showLabels = !isCollapsed || isMobileOpen;
-  const labelFade = `transition-opacity duration-150 ${showLabels ? 'opacity-100 delay-75' : 'opacity-0 pointer-events-none'}`;
+  const area = ALL_AREAS.find((a) => a.id === panelArea) || areas[0];
+  const syncLabel = formatUltimaSincronizacao(lastSync);
 
-  const sidebarWidthClass = isCollapsed ? 'md:w-[72px]' : 'md:w-[248px] md:shadow-2xl';
+  const go = (item: NavItem) => {
+    onNavigate(item);
+    if (onCloseMobile) onCloseMobile();
+  };
+
+  const renderAreaButton = (a: NavArea) => {
+    const isRouteArea = routeArea === a.id;
+    const isShown = showPanel && panelArea === a.id;
+    const Icon = a.icon;
+    return (
+      <button
+        key={a.id}
+        type="button"
+        onClick={() => onAreaClick(a.id)}
+        aria-label={a.title}
+        aria-pressed={isShown}
+        className={railBtn(isRouteArea || isShown)}
+      >
+        {isRouteArea && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
+        <Icon className="w-5 h-5" />
+        <RailTip label={a.title} />
+      </button>
+    );
+  };
 
   return (
     <>
-      {/* Mobile Backdrop */}
       {isMobileOpen && (
-        <div 
+        <div
           onClick={onCloseMobile}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden transition-opacity duration-200"
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-40 md:hidden"
           aria-hidden="true"
         />
       )}
 
-      {/* Main Sidebar: fundo omni-gradient, texto branco, largura 248px ou 72px */}
       <aside
-        onMouseEnter={() => schedule(true)}
-        onMouseLeave={() => schedule(false)}
-        onFocus={() => schedule(true)}
-        onBlur={(e) => {
-          // Teclado: fecha quando o foco sai do menu
-          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) schedule(false);
-        }}
-        className={`fixed top-0 left-0 h-screen z-40 bg-omni-gradient text-white transition-[width,transform,box-shadow] duration-200 ease-in-out flex flex-col select-none shadow-xl overflow-x-hidden
-          ${isMobileOpen ? 'translate-x-0 w-[248px]' : '-translate-x-full md:translate-x-0'}
-          ${sidebarWidthClass}
-        `}
+        className={`fixed top-0 left-0 h-screen z-40 flex select-none transition-transform duration-200
+          ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
         aria-label="Navegação principal"
       >
-        {/* 1. Topo (64px): logo fixo; nome aparece ao abrir */}
-        <div className="h-16 flex items-center shrink-0 border-b border-white/10 pl-[18px] pr-3">
+        {/* Trilho: sempre com todos os ícones */}
+        <div className="w-[72px] h-full bg-omni-gradient text-white flex flex-col items-center py-3 gap-1 shrink-0 shadow-xl">
           <button
-            onClick={() => {
-              onHomeClick();
-              if (onCloseMobile) onCloseMobile();
-            }}
-            className="flex items-center gap-3 text-left cursor-pointer focus:outline-none group min-w-0 flex-1"
-            title="OMNI - Governança de mensuração"
+            type="button"
+            onClick={() => { onHomeClick(); if (onCloseMobile) onCloseMobile(); }}
             aria-label="OMNI - Página inicial"
+            className="group relative w-11 h-11 flex items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-1"
           >
-            {/* Só o símbolo branco: o fundo do menu já é vermelho */}
-            <img
-              src="/omni-logo-branco.png"
-              alt="OMNI"
-              className="w-9 h-9 object-contain shrink-0 opacity-95 group-hover:opacity-100 transition-opacity"
-            />
-            <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`} aria-hidden={!showLabels}>
-              <span className="flex items-center gap-2 leading-tight">
-                <span className="font-heading font-bold text-white text-base tracking-[0.08em]">OMNI</span>
-                <span
-                  className="px-1.5 py-px rounded border border-white/35 text-[9.5px] font-ui font-semibold text-white/85 tracking-wide"
-                  title="Primeira versão, em avaliação"
-                >
-                  Beta
-                </span>
-              </span>
-              <span className="text-[11px] text-white/65 font-ui truncate leading-tight mt-0.5">
-                Governança de mensuração
-              </span>
-            </div>
+            <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 object-contain opacity-95 group-hover:opacity-100" />
+            <RailTip label="OMNI" hint="Beta" />
           </button>
 
-          {/* Botão fechar apenas no mobile */}
-          {isMobileOpen && (
-            <button
-              onClick={onCloseMobile}
-              className="md:hidden p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 ml-auto"
-              aria-label="Fechar menu"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-
-        {/* 2. Espaço ativo (Salla / BE): logo abaixo do logo, como a troca de área de trabalho */}
-        {activeWorkspace && (
-          <div className="px-2 pt-3 shrink-0">
-            {activeWorkspace && (
-              <div className="relative" ref={workspaceMenuRef}>
-                {isWorkspaceMenuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Trocar de espaço"
-                    className="absolute top-full left-0 right-0 mt-2 rounded-xl bg-white text-omni-ink shadow-2xl border border-omni-line p-1.5 z-50"
-                  >
-                    <div className="px-2.5 pt-1.5 pb-2 text-[11px] text-omni-muted font-ui">Trocar de espaço</div>
-                    {workspaces.map((ws) => {
-                      const isCurrent = ws.id === activeWorkspace.id;
-                      return (
-                        <button
-                          key={ws.id}
-                          type="button"
-                          role="menuitemradio"
-                          aria-checked={isCurrent}
-                          onClick={() => {
-                            setIsWorkspaceMenuOpen(false);
-                            if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id);
-                          }}
-                          className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs font-ui transition-colors cursor-pointer
-                            ${isCurrent ? 'bg-omni-mist font-semibold' : 'hover:bg-omni-mist/70 font-medium'}`}
-                        >
-                          <span
-                            className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
-                              ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`}
-                            aria-hidden="true"
-                          >
-                            {ws.shortName}
-                          </span>
-                          <span className="flex-1 min-w-0 truncate">{ws.name}</span>
-                          {isCurrent && <Check className="w-4 h-4 shrink-0 text-bradesco-red" aria-hidden="true" />}
-                        </button>
-                      );
-                    })}
-                  </div>
+          {activeWorkspace && (
+            <div className="relative" ref={workspaceMenuRef}>
+              <button
+                type="button"
+                onClick={() => { if (!workspaceSwitchLocked) setIsWorkspaceMenuOpen((o) => !o); }}
+                aria-haspopup="menu"
+                aria-expanded={isWorkspaceMenuOpen}
+                aria-label={`Espaço: ${activeWorkspace.name}. Trocar de espaço`}
+                className={`group relative w-11 h-11 rounded-xl flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70
+                  ${workspaceSwitchLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/[0.08] cursor-pointer'}`}
+              >
+                <span className="w-8 h-8 rounded-lg bg-white text-bradesco-red flex items-center justify-center text-[11px] font-heading font-bold tracking-wide" aria-hidden="true">
+                  {activeWorkspace.shortName || '?'}
+                </span>
+                {!isWorkspaceMenuOpen && (
+                  <RailTip label={activeWorkspace.name} hint={workspaceSwitchLocked ? 'aguarde a sincronização' : 'trocar'} />
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (workspaceSwitchLocked) return;
-                    setIsWorkspaceMenuOpen((open) => !open);
-                  }}
-                  aria-haspopup="menu"
-                  aria-expanded={isWorkspaceMenuOpen}
-                  aria-label={`Espaço: ${activeWorkspace.name}. Trocar de espaço`}
-                  title={workspaceSwitchLocked
-                    ? 'Aguarde a sincronização terminar para trocar de espaço'
-                    : `Espaço: ${activeWorkspace.name}`}
-                  className={`w-full h-11 rounded-lg text-left transition-colors flex items-center pl-[14px] pr-3 gap-3
-                    ${workspaceSwitchLocked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/[0.07] cursor-pointer'}`}
+              </button>
+              {isWorkspaceMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Trocar de espaço"
+                  className="absolute left-full top-0 ml-3 w-64 rounded-xl bg-white text-omni-ink shadow-2xl border border-omni-line p-1.5 z-50"
                 >
-                  <WorkspaceBadge ws={activeWorkspace} />
-                  <div className={`flex flex-col min-w-0 flex-1 whitespace-nowrap ${labelFade}`}>
-                    <span className="text-[10px] text-white/50 font-ui leading-tight">Espaço</span>
-                    <span className="text-xs font-ui font-semibold text-white leading-tight truncate mt-0.5">
-                      {activeWorkspace.name}
-                    </span>
-                  </div>
-                  {workspaces.length > 1 && (
-                    <ChevronsUpDown className={`w-4 h-4 shrink-0 text-white/60 ${labelFade}`} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+                  <div className="px-2.5 pt-1.5 pb-2 text-[11px] text-omni-muted font-ui">Trocar de espaço</div>
+                  {workspaces.map((ws) => {
+                    const isCurrent = ws.id === activeWorkspace.id;
+                    return (
+                      <button
+                        key={ws.id}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={isCurrent}
+                        onClick={() => {
+                          setIsWorkspaceMenuOpen(false);
+                          if (!isCurrent && onSwitchWorkspace) onSwitchWorkspace(ws.id);
+                        }}
+                        className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2 text-left text-xs font-ui transition-colors cursor-pointer
+                          ${isCurrent ? 'bg-omni-mist font-semibold' : 'hover:bg-omni-mist/70 font-medium'}`}
+                      >
+                        <span
+                          className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-[10.5px] font-heading font-bold
+                            ${isCurrent ? 'bg-bradesco-red text-white' : 'bg-omni-mist text-omni-ink border border-omni-line'}`}
+                          aria-hidden="true"
+                        >
+                          {ws.shortName}
+                        </span>
+                        <span className="flex-1 min-w-0 truncate">{ws.name}</span>
+                        {isCurrent && <Check className="w-4 h-4 shrink-0 text-bradesco-red" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
-        {/* 3. Nova busca */}
-        <div className="px-2 pt-2 pb-1 shrink-0">
           <button
             id="sidebar-nova-busca"
             type="button"
             onClick={() => {
-              if (onNewSearch) onNewSearch();
-              else onHomeClick();
+              if (onNewSearch) onNewSearch(); else onHomeClick();
               if (onCloseMobile) onCloseMobile();
             }}
             aria-label="Nova busca"
-            className="relative w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 transition-colors duration-150 cursor-pointer text-left text-white/85 hover:bg-white/[0.07] hover:text-white font-medium"
+            className={railBtn(false)}
           >
-            <Search className="w-[18px] h-[18px] shrink-0" />
-            <span className={`text-xs font-ui truncate whitespace-nowrap leading-none flex-1 ${labelFade}`}>Nova busca</span>
-            <kbd
-              className={`px-1.5 py-0.5 text-[10px] font-mono text-white/55 rounded border border-white/20 leading-none ${labelFade}`}
-              title="Atalho: tecla /"
-            >
-              /
-            </kbd>
+            <Search className="w-5 h-5" />
+            <RailTip label="Nova busca" hint="/" />
           </button>
-        </div>
 
-        {/* 4. Navegação por grupos que abrem e fecham */}
-        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 space-y-4 custom-scrollbar" aria-label="Navegação principal">
-          {NAV_GROUPS.map((group) => {
-            const visibleItems = group.items.filter((item) => !item.localOnly || auth.info?.local);
-            const hasActive = visibleItems.some((item) => item.id === currentRouteId);
-            // O grupo da tela aberta fica sempre aberto
-            const isOpen = hasActive || !closedGroups[group.title];
-            const groupId = `menu-grupo-${group.title.toLowerCase()}`;
-            return (
-            <div key={group.title} className="space-y-1">
-              <button
-                type="button"
-                onClick={() => !hasActive && toggleGroup(group.title)}
-                aria-expanded={isOpen}
-                aria-controls={groupId}
-                tabIndex={showLabels ? 0 : -1}
-                title={hasActive ? undefined : isOpen ? `Recolher ${group.title}` : `Abrir ${group.title}`}
-                className={`w-full h-7 flex items-center gap-1.5 rounded-md text-[11px] text-white/55 hover:text-white/85 font-ui font-semibold px-3 whitespace-nowrap ${hasActive ? 'cursor-default' : 'cursor-pointer'} ${labelFade}`}
-              >
-                <span className="flex-1 text-left">{group.title}</span>
-                {!hasActive && (
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
-                )}
-              </button>
+          <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
 
-              <div id={groupId} className={isOpen ? 'space-y-1' : 'hidden'}>
-              {visibleItems.map((item) => {
-                const isActive = currentRouteId === item.id;
-                const Icon = item.icon;
+          <nav aria-label="Áreas" className="flex flex-col items-center gap-1">
+            {areas.map(renderAreaButton)}
+          </nav>
 
-                if (item.soon) {
-                  return (
-                    <div
-                      key={item.id}
-                      aria-disabled="true"
-                      title={`${item.label}: em breve`}
-                      className="relative w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/40 cursor-default select-none"
-                    >
-                      <Icon className="w-[18px] h-[18px] shrink-0" />
-                      <span className={`text-xs font-ui truncate whitespace-nowrap leading-none flex-1 ${labelFade}`}>
-                        {item.label}
-                      </span>
-                      <span className={`text-[10px] font-ui font-semibold px-1.5 py-0.5 rounded-full bg-white/10 text-white/60 whitespace-nowrap ${labelFade}`}>
-                        Em breve
-                      </span>
-                    </div>
-                  );
-                }
+          <div className="flex-1" />
+          <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
 
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => {
-                      onNavigate(item);
-                      if (onCloseMobile) onCloseMobile();
-                    }}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={item.label}
-                    className={`relative w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 transition-colors duration-150 cursor-pointer text-left
-                      ${isActive
-                        ? 'bg-white/[0.14] text-white font-semibold'
-                        : 'text-white/75 hover:bg-white/[0.07] hover:text-white font-medium'
-                      }
-                    `}
-                  >
-                    {/* Barra branca de 3px à esquerda quando ativo */}
-                    {isActive && (
-                      <span className="absolute left-0 inset-y-1.5 w-[3px] bg-white rounded-r" aria-hidden="true" />
-                    )}
-
-                    <Icon className="w-[18px] h-[18px] shrink-0" />
-
-                    <span className={`text-xs font-ui truncate whitespace-nowrap leading-none ${labelFade}`}>
-                      {item.label}
-                    </span>
-                  </button>
-                );
-              })}
-              </div>
-            </div>
-            );
-          })}
-        </nav>
-
-        {/* 5. Rodapé: atualização dos dados e, por último, Sair */}
-        <div className="shrink-0 border-t border-white/10 p-2 space-y-1">
           {onSyncClick ? (
             <button
               type="button"
-              onClick={() => {
-                if (onSyncClick) onSyncClick();
-                if (onCloseMobile) onCloseMobile();
-              }}
-              title={`Atualizar ${activeWorkspace ? activeWorkspace.name : ''} do Confluence (Última: ${formatUltimaSincronizacao(lastSync)})`}
-              className="w-full h-11 rounded-lg text-left text-white/75 hover:bg-white/[0.07] hover:text-white transition-colors cursor-pointer flex items-center pl-5 pr-3 gap-3"
+              onClick={() => { onSyncClick(); if (onCloseMobile) onCloseMobile(); }}
+              aria-label={`Atualizar do Confluence. Última: ${syncLabel}`}
+              className={railBtn(false)}
             >
-              <RefreshCw className="w-4 h-4 shrink-0 text-white/75" />
-              <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`}>
-                <span className="text-xs font-ui font-medium leading-tight truncate">
-                  Atualizar do Confluence
-                </span>
-                <span className="text-[10px] text-white/50 font-ui leading-tight truncate mt-0.5">
-                  {formatUltimaSincronizacao(lastSync)}
-                </span>
-              </div>
+              <RefreshCw className="w-5 h-5" />
+              <RailTip label="Atualizar do Confluence" hint={syncLabel} />
             </button>
           ) : (
             <div
-              title={`Dados de ${activeWorkspace ? activeWorkspace.name : 'este espaço'} atualizados em: ${formatUltimaSincronizacao(lastSync)}. A atualização do Confluence é feita pelo responsável pelo OMNI.`}
-              className="w-full h-11 rounded-lg text-left text-white/60 flex items-center pl-5 pr-3 gap-3"
+              tabIndex={0}
+              aria-label={`Dados atualizados em ${syncLabel}`}
+              className="group relative w-11 h-11 rounded-xl flex items-center justify-center text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
-              <Clock className="w-4 h-4 shrink-0 text-white/60" aria-hidden="true" />
-              <div className={`flex flex-col min-w-0 whitespace-nowrap ${labelFade}`}>
-                <span className="text-xs font-ui font-medium leading-tight truncate">
-                  Dados atualizados em
-                </span>
-                <span className="text-[10px] text-white/50 font-ui leading-tight truncate mt-0.5">
-                  {formatUltimaSincronizacao(lastSync)}
-                </span>
-              </div>
+              <Clock className="w-5 h-5" />
+              <RailTip label="Dados atualizados em" hint={syncLabel} />
             </div>
           )}
+
+          {showSettings && renderAreaButton(SETTINGS_AREA)}
+
           {auth.info && !auth.info.local && auth.info.email && (
-            <button
-              type="button"
-              onClick={auth.logout}
-              title={`Conectado como ${auth.info.email}. Clique para sair.`}
-              className="w-full h-9 rounded-lg flex items-center pl-[19px] pr-3 gap-3 text-white/70 hover:bg-white/[0.07] hover:text-white cursor-pointer text-left"
-            >
-              <LogOut className="w-[18px] h-[18px] shrink-0" />
-              <span className={`text-xs font-ui truncate whitespace-nowrap leading-none ${labelFade}`}>Sair ({auth.info.email})</span>
+            <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>
+              <LogOut className="w-5 h-5" />
+              <RailTip label="Sair" hint={auth.info.email} />
             </button>
           )}
+        </div>
+
+        {/* Painel da área: páginas agrupadas */}
+        <div
+          className={`h-full bg-white border-r border-omni-line overflow-hidden transition-[width] duration-200 ease-out
+            ${showPanel ? 'w-[232px]' : 'w-0 border-r-0'}`}
+          aria-hidden={!showPanel}
+        >
+          <div className="w-[232px] h-full flex flex-col">
+            <div className="flex items-start gap-2 px-4 pt-5 pb-3">
+              <div className="flex-1 min-w-0">
+                <h2 className="text-[15px] font-heading font-bold text-omni-ink leading-tight">{area.title}</h2>
+                <p className="text-[11.5px] text-omni-muted font-ui mt-0.5 leading-snug">{area.description}</p>
+              </div>
+              {isMobileOpen ? (
+                <button type="button" onClick={onCloseMobile} aria-label="Fechar menu" className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist">
+                  <X className="w-4 h-4" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => savePanel(false)}
+                  tabIndex={showPanel ? 0 : -1}
+                  aria-label="Recolher painel"
+                  title="Recolher painel"
+                  className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist cursor-pointer"
+                >
+                  <ChevronsLeft className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <nav aria-label={area.title} className="flex-1 overflow-y-auto px-2.5 pb-4 custom-scrollbar">
+              {area.groups.map((group, gi) => {
+                const items = group.items.filter((i) => !i.localOnly || isLocal);
+                if (items.length === 0) return null;
+                return (
+                  <div key={group.title || gi} className={gi > 0 ? 'mt-3' : ''}>
+                    {group.title && (
+                      <div className="px-2 pb-1 pt-1 text-[11px] font-ui font-semibold text-omni-muted">{group.title}</div>
+                    )}
+                    <ul className="space-y-0.5">
+                      {items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = currentRouteId === item.id;
+                        if (item.soon) {
+                          return (
+                            <li key={item.id}>
+                              <div aria-disabled="true" className="flex items-center gap-2.5 h-9 px-2 rounded-lg text-[13px] font-ui text-omni-muted/80 cursor-default">
+                                <Icon className="w-4 h-4 shrink-0" />
+                                <span className="flex-1 truncate">{item.label}</span>
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-omni-mist text-omni-muted">breve</span>
+                              </div>
+                            </li>
+                          );
+                        }
+                        return (
+                          <li key={item.id}>
+                            <button
+                              type="button"
+                              onClick={() => go(item)}
+                              tabIndex={showPanel ? 0 : -1}
+                              aria-current={isActive ? 'page' : undefined}
+                              className={`w-full flex items-center gap-2.5 h-9 px-2 rounded-lg text-[13px] font-ui text-left transition-colors cursor-pointer
+                                focus:outline-none focus-visible:ring-2 focus-visible:ring-omni-rubi/40
+                                ${isActive ? 'bg-[#FBE9EC] text-[#A3122E] font-semibold' : 'text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink font-medium'}`}
+                            >
+                              <Icon className="w-4 h-4 shrink-0" />
+                              <span className="flex-1 truncate">{item.label}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })}
+            </nav>
+
+            {activeWorkspace && (
+              <div className="border-t border-omni-line px-4 py-3 text-[11px] font-ui text-omni-muted leading-snug">
+                <div className="font-semibold text-omni-ink-secondary truncate">{activeWorkspace.name}</div>
+                Dados de {syncLabel}
+              </div>
+            )}
+          </div>
         </div>
       </aside>
     </>

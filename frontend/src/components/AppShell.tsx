@@ -83,7 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         workspaceSwitchLocked={workspaceSwitchLocked}
       />
 
-      {/* Área Principal: recua só a faixa de ícones (72px); o menu aberto passa por cima */}
+      {/* Área Principal: recua o trilho (72px) e, com o painel aberto, o painel também */}
       <div 
         className="flex flex-col flex-1 min-w-0 w-full min-h-screen transition-[padding] duration-200"
         style={{ paddingLeft: 'var(--sidebar-width, 72px)' }}
