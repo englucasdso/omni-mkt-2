@@ -138,7 +138,7 @@ interface EtapaIndice {
   title: string;
   firstIndex: number;
   count: number;
-  grupos: { evento: string; telas: { n: number; rotulo: string }[] }[];
+  grupos: { evento: string; telas: { n: number; rotulo: string; status?: string | null }[] }[];
 }
 
 /** Etapas na ordem do mapa; dentro de cada uma, as telas separadas por evento (Screen_Data, Event_Data...). */
@@ -152,7 +152,7 @@ function montarIndice(screens: ScreenItem[]): EtapaIndice[] {
     for (const { evento, rotulo } of eventosDaTela(s)) {
       let g = etapa.grupos.find((x) => x.evento === evento);
       if (!g) { g = { evento, telas: [] }; etapa.grupos.push(g); }
-      g.telas.push({ n: s.screen_index + 1, rotulo });
+      g.telas.push({ n: s.screen_index + 1, rotulo, status: s.status });
     }
   });
   const rank = (ev: string) => (ev === 'Sem evento' ? 3 : isScreenEvent(ev) ? 0 : /event_?data/i.test(ev) ? 1 : 2);
@@ -174,13 +174,11 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
             {e.grupos.map((g) => {
               const key = `${e.firstIndex}:${g.evento}`;
               const open = !!abertos[key];
-              const tone = isScreenEvent(g.evento) ? 'bg-sky-500' : /event_?data/i.test(g.evento) ? 'bg-violet-500' : 'bg-slate-400';
               return (
                 <li key={key}>
                   <button type="button" onClick={() => toggle(key)} aria-expanded={open}
                     className="w-full flex items-center gap-1.5 px-1.5 py-1 rounded-md text-left text-[12px] text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink cursor-pointer">
                     <ChevronRight className={`w-3 h-3 shrink-0 transition-transform print:hidden ${open ? 'rotate-90' : ''}`} />
-                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${tone}`} aria-hidden="true" />
                     <span className="flex-1 font-mono truncate">{g.evento}</span>
                     <span className="text-omni-muted">{g.telas.length}</span>
                   </button>
@@ -189,7 +187,9 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
                       {g.telas.map((t) => (
                         <li key={t.n}>
                           <a href={`#tela-${t.n}`} title={t.rotulo || undefined}
-                            className="flex gap-1.5 px-1.5 py-0.5 rounded text-[12px] text-omni-ink-secondary hover:text-omni-bordo hover:bg-omni-mist">
+                            className="flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[12px] text-omni-ink-secondary hover:text-omni-bordo hover:bg-omni-mist">
+                            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: getStatusStyle(t.status).hex }}
+                              title={getStatusStyle(t.status).label} aria-label={getStatusStyle(t.status).label} />
                             <span className="shrink-0 font-semibold">Tela {t.n}</span>
                             {t.rotulo && <span className="truncate text-omni-muted">{t.rotulo}</span>}
                           </a>
