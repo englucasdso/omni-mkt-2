@@ -116,7 +116,7 @@ const ConexoesSkeleton: React.FC = () => (
   </Panel>
 );
 
-export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes';
+export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4';
 
 const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   cards: { title: 'Artefatos', subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
@@ -126,6 +126,48 @@ const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   parametro: { title: 'Por parâmetro', subtitle: 'Onde cada parâmetro aparece, com quais valores e em quantos mapas.' },
   saude: { title: 'Saúde dos mapas', subtitle: 'Mapas que pararam no meio do caminho: sem atualização há muito tempo e com telas que ainda não foram validadas.' },
   conexoes: { title: 'Conexões', subtitle: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos.' },
+  jornadas: { title: 'Jornadas', subtitle: '' },
+  documentos: { title: 'Documentos', subtitle: '' },
+  padroes: { title: 'Padrões', subtitle: '' },
+  trilhas: { title: 'Trilhas', subtitle: '' },
+  acessos: { title: 'Acessos', subtitle: 'Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail.' },
+  ga4: { title: 'GA4 · teste da API', subtitle: '' },
+};
+
+/** Telas sem cabeçalho padrão: o esqueleto mostra só o formato do conteúdo. */
+const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas'];
+
+/** Jornadas: os três seletores no topo e a área do quadro. */
+const JornadasSkeleton: React.FC = () => (
+  <div className="space-y-6 pt-2">
+    <div className="flex justify-center gap-6">
+      {['w-56', 'w-64', 'w-[440px]'].map((w) => (
+        <div key={w} className="space-y-2"><Skeleton className="h-3 w-16" /><Skeleton className={`h-10 ${w} rounded-lg`} /></div>
+      ))}
+    </div>
+    <Panel className="h-[60vh]" />
+  </div>
+);
+
+/** Lista de blocos (Padrões, Trilhas, Acessos, GA4). */
+const BlocosSkeleton: React.FC<{ n: number; altura: string }> = ({ n, altura }) => (
+  <div className="space-y-3 pt-2">
+    {range(n).map((i) => <Panel key={i} className={`p-5 space-y-3 ${altura}`}><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-2/3" /></Panel>)}
+  </div>
+);
+
+/** Qual esqueleto mostrar para cada endereço do OMNI. */
+const KIND_BY_PATH: Record<string, ViewSkeletonKind> = {
+  '/cards': 'cards', '/inventario': 'inventario', '/insights': 'insights', '/por-produto': 'produto',
+  '/por-parametro': 'parametro', '/saude-da-documentacao': 'saude', '/conexoes': 'conexoes', '/jornadas': 'jornadas',
+  '/controle-de-documentos': 'documentos', '/base-de-padroes': 'padroes', '/trilhas': 'trilhas',
+  '/acessos': 'acessos', '/integracoes/ga4': 'ga4',
+};
+
+/** Esqueleto da tela que está abrindo, pelo endereço. Sem correspondência, não mostra nada. */
+export const RouteSkeleton: React.FC<{ pathname: string }> = ({ pathname }) => {
+  const kind = KIND_BY_PATH[pathname.replace(/\/+$/, '') || '/'];
+  return kind ? <ViewSkeleton kind={kind} /> : null;
 };
 
 /**
@@ -138,7 +180,9 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
   return (
     <div role="status" aria-live="polite" className="pb-20">
       <span className="sr-only">Carregando {h.title.toLowerCase()}…</span>
-      {showHeader && kind !== 'saude' && <PageHeader title={h.title} subtitle={h.subtitle} />}
+      {showHeader && kind !== 'saude' && !SEM_CABECALHO.includes(kind) && (kind === 'padroes' || kind === 'ga4'
+        ? <h2 className="text-xl font-heading font-bold text-omni-ink mb-6">{h.title}</h2>
+        : <PageHeader title={h.title} subtitle={h.subtitle || undefined} />)}
       {showHeader && kind === 'saude' && (
         <div className="max-w-3xl mb-6">
           <h2 className="text-xl font-heading font-bold text-omni-ink">{h.title}</h2>
@@ -152,6 +196,11 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
       {kind === 'parametro' && <ListDetailSkeleton rows={8} rowHeight="" leftCols="lg:col-span-5" />}
       {kind === 'saude' && <SaudeSkeleton />}
       {kind === 'conexoes' && <ConexoesSkeleton />}
+      {kind === 'jornadas' && <JornadasSkeleton />}
+      {kind === 'documentos' && <TableSkeleton />}
+      {(kind === 'padroes' || kind === 'trilhas') && <BlocosSkeleton n={4} altura="min-h-[96px]" />}
+      {kind === 'acessos' && <BlocosSkeleton n={2} altura="min-h-[180px]" />}
+      {kind === 'ga4' && <BlocosSkeleton n={4} altura="min-h-[88px]" />}
     </div>
   );
 };

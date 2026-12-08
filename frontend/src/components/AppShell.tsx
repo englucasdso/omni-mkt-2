@@ -1,5 +1,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { Menu } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
+import { RouteSkeleton } from './Skeleton';
 import { AppSidebar, NavItem } from './AppSidebar';
 import type { Workspace } from '../services/workspace';
 
@@ -34,6 +36,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onSwitchWorkspace,
   workspaceSwitchLocked,
 }) => {
+  const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Rotas que exibem a barra de filtros
@@ -145,8 +148,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         {/* Conteúdo Principal */}
         <main className="flex-1 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-2">
-          {/* Telas carregadas sob demanda: o pedaço da tela chega em milissegundos; o esqueleto de cada tela cuida da espera pelos dados */}
-          <Suspense fallback={null}>
+          {/* Telas carregadas sob demanda: enquanto o código da tela chega, aparece o esqueleto dela */}
+          <Suspense fallback={<RouteSkeleton pathname={location.pathname} />}>
             {children}
           </Suspense>
         </main>

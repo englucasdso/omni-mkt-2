@@ -547,7 +547,18 @@ export default function App() {
   // A base já chegou do servidor ao menos uma vez (mesmo vazia)
   const [inventoryLoaded, setInventoryLoaded] = useState(false);
   // A base ainda não chegou: cada tela mostra o próprio esqueleto, no lugar do conteúdo
-  const baseLoading = loading && results.length === 0 && fullInventory.length === 0;
+  const dataLoading = loading && results.length === 0 && fullInventory.length === 0;
+  // Troca de tela: pinta o esqueleto da tela nova primeiro e só depois monta a tela,
+  // para a espera de telas pesadas (Insights, Inventário...) aparecer no lugar certo
+  // em vez de a tela congelar sem sinal.
+  const [paintedView, setPaintedView] = useState(appState);
+  useEffect(() => {
+    if (paintedView === appState) return;
+    let f2 = 0;
+    const f1 = requestAnimationFrame(() => { f2 = requestAnimationFrame(() => setPaintedView(appState)); });
+    return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
+  }, [appState, paintedView]);
+  const baseLoading = dataLoading || paintedView !== appState;
 
   useEffect(() => {
     if ((appState === "journeys" || appState === "initial") && fullInventory.length === 0 && !dataError) {
@@ -1974,11 +1985,11 @@ export default function App() {
             )}
 
           {/* Cards carregando: esqueleto no formato da tela, em vez de tela vazia */}
-          {appState === "results" && loading && <ViewSkeleton kind="cards" />}
+          {appState === "results" && (loading || baseLoading) && <ViewSkeleton kind="cards" />}
 
           {/* Results Area (Tela de Cards) */}
           <ErrorBoundary area="os Cards" resetKey={appState}>
-          <section className={`results space-y-6 ${appState === "results" && !loading ? "" : "!hidden"}`}>
+          <section className={`results space-y-6 ${appState === "results" && !loading && !baseLoading ? "" : "!hidden"}`}>
             <PageHeader
               title="Artefatos"
               subtitle={
