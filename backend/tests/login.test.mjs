@@ -122,3 +122,52 @@ test('SMTP relay: recusa vira erro claro', async () => {
   server.close();
 });
 
+
+test('E-mail do código: assunto com o código, texto e HTML com o mesmo código', async () => {
+  const { buildMessage } = await import('../src/auth/mailer.js');
+  const m = buildMessage('123456');
+  assert.equal(m.subject, 'OMNI | Seu código de acesso: 123456');
+  assert.match(m.body, /123456/);
+  assert.match(m.html, /123456/);
+  assert.match(m.html, /MarTech Bradesco/);
+  assert.doesNotMatch(m.html, /<script/i);
+});
+
+test('SMTP relay: com HTML, envia texto e HTML juntos (multipart/alternative)', async () => {
+  const received = [];
+  const server = net.createServer((sock) => {
+    let inData = false; let buf = '';
+    sock.write('220 teste\r\n');
+    sock.on('data', (d) => {
+      buf += d.toString();
+      let idx;
+      while ((idx = buf.indexOf('\r\n')) !== -1) {
+        const line = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        if (inData) {
+          if (line === '.') { inData = false; sock.write('250 ok\r\n'); } else received.push(line);
+          continue;
+        }
+        if (line.startsWith('EHLO')) sock.write('250-teste\r\n250 OK\r\n');
+        else if (line.startsWith('MAIL') || line.startsWith('RCPT')) sock.write('250 ok\r\n');
+        else if (line === 'DATA') { inData = true; sock.write('354 go\r\n'); }
+        else if (line === 'QUIT') { sock.write('221 bye\r\n'); sock.end(); }
+      }
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  await sendViaSmtp({ host: '127.0.0.1', port: server.address().port, from: 'omni@bradesco.com.br', to: 'a@bradesco.com.br', subject: 'OMNI | código', body: 'Código: 654321', html: '<p>Código: <b>654321</b></p>' });
+  server.close();
+  const typeLine = received.find((l) => l.startsWith('Content-Type: multipart/alternative'));
+  assert.ok(typeLine, 'sem multipart/alternative');
+  const boundary = typeLine.match(/boundary="([^"]+)"/)[1];
+  assert.ok(received.includes(`--${boundary}--`), 'sem fechamento do multipart');
+  assert.ok(received.includes('Content-Type: text/plain; charset=UTF-8'));
+  assert.ok(received.includes('Content-Type: text/html; charset=UTF-8'));
+  // Decodifica cada parte e confere o conteúdo
+  const parts = received.join('\n').split(`--${boundary}`).slice(1, 3).map((p) => {
+    const b64 = p.split('\n\n')[1] || '';
+    return Buffer.from(b64.replace(/\n/g, ''), 'base64').toString('utf-8');
+  });
+  assert.match(parts[0], /654321/);
+  assert.match(parts[1], /<b>654321<\/b>/);
+});
