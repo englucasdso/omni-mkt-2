@@ -1,4 +1,3 @@
-import { Skeleton } from './Skeleton';
 import React, { useState, useEffect, Suspense } from 'react';
 import { Menu } from 'lucide-react';
 import { AppSidebar, NavItem } from './AppSidebar';
@@ -146,8 +145,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         {/* Conteúdo Principal */}
         <main className="flex-1 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-2">
-          {/* Telas carregadas sob demanda: esqueleto só no primeiro acesso, sem texto */}
-          <Suspense fallback={<div aria-hidden="true" className="pt-6 space-y-3"><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-1/2" /><Skeleton className="h-40 w-full rounded-xl" /></div>}>
+          {/* Telas carregadas sob demanda: o pedaço da tela chega em milissegundos; o esqueleto de cada tela cuida da espera pelos dados */}
+          <Suspense fallback={null}>
             {children}
           </Suspense>
         </main>
