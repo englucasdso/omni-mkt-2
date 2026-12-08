@@ -11,8 +11,8 @@ export const COOKIE_NAME = 'omni_sessao';
 const KEY_PATH = path.resolve(process.cwd(), 'backend/data/sessao.key');
 
 export function sessionHours() {
-  const h = Number(process.env.OMNI_SESSAO_HORAS || 10);
-  return Number.isFinite(h) && h > 0 && h <= 72 ? h : 10;
+  const h = Number(process.env.OMNI_SESSAO_HORAS || 4);
+  return Number.isFinite(h) && h > 0 && h <= 72 ? h : 4;
 }
 
 let cachedKey = null;

@@ -171,3 +171,13 @@ test('SMTP relay: com HTML, envia texto e HTML juntos (multipart/alternative)', 
   assert.match(parts[0], /654321/);
   assert.match(parts[1], /<b>654321<\/b>/);
 });
+
+test('Sessão: vale 4 horas por padrão', async () => {
+  const { createToken, readToken: read, sessionHours } = await import('../src/auth/session.js');
+  if (process.env.OMNI_SESSAO_HORAS) return; // configurado à mão: não é o padrão
+  assert.equal(sessionHours(), 4);
+  const now = Date.now();
+  const token = createToken('a@bradesco.com.br', now);
+  assert.equal(read(token, now + 3.9 * 3600_000), 'a@bradesco.com.br');
+  assert.equal(read(token, now + 4.1 * 3600_000), null);
+});
