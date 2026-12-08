@@ -23,8 +23,8 @@ const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', 
  * HTML de e-mail: tabelas e estilos inline, que é o que o Outlook respeita.
  */
 export function buildMessage(code) {
-  const subject = `OMNI | Seu código de acesso: ${code}`;
-  const preview = 'Válido por 10 minutos. Use para entrar no OMNI.';
+  const subject = `Seu código de acesso: ${code}`;
+  const preview = 'Válido por 10 minutos.';
   const body = [
     `Seu código de acesso ao OMNI é: ${code}`,
     '',

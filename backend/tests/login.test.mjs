@@ -126,7 +126,7 @@ test('SMTP relay: recusa vira erro claro', async () => {
 test('E-mail do código: assunto com o código, texto e HTML com o mesmo código', async () => {
   const { buildMessage } = await import('../src/auth/mailer.js');
   const m = buildMessage('123456');
-  assert.equal(m.subject, 'OMNI | Seu código de acesso: 123456');
+  assert.equal(m.subject, 'Seu código de acesso: 123456');
   assert.match(m.body, /123456/);
   assert.match(m.html, /123456/);
   assert.match(m.html, /MarTech Bradesco/);
