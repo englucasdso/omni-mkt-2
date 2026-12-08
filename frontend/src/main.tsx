@@ -9,6 +9,7 @@ import '@fontsource-variable/rethink-sans';
 import './styles/index.css';
 import { installActivityTracker } from './services/activity';
 import { TopLoadingBar } from './components/TopLoadingBar';
+import { BootScreen } from './components/BootScreen';
 
 installActivityTracker();
 
@@ -18,6 +19,7 @@ createRoot(document.getElementById('root')!).render(
       <AuthGate>
         <BrowserRouter>
           <TopLoadingBar />
+          <BootScreen />
           <Routes>
             {/* Visão do mapa para leitura e exportação, com link próprio */}
             <Route path="/mapa/:id" element={<MapSheetPage />} />

@@ -125,3 +125,31 @@ export function getStatusStyle(raw: string | null | undefined): StatusStyleConfi
   };
 }
 
+
+/** Ordem de leitura das contagens de status (o mais importante primeiro). */
+export const STATUS_CONTAGEM_ORDEM: ReadonlyArray<OfficialStatus | 'SEM STATUS'> = [
+  'VALIDADO', 'CORREÇÃO', 'NOVO', 'EXCLUIR', 'DESCONTINUAR', 'SEM STATUS',
+];
+
+/** "3 validadas", "1 em correção", "2 novas"... para contar telas por status. */
+export function rotuloContagemStatus(status: OfficialStatus | 'SEM STATUS' | string, n: number): string {
+  const um = n === 1;
+  switch (status) {
+    case 'VALIDADO': return `${n} ${um ? 'validada' : 'validadas'}`;
+    case 'CORREÇÃO': return `${n} em correção`;
+    case 'NOVO': return `${n} ${um ? 'nova' : 'novas'}`;
+    case 'EXCLUIR': return `${n} a excluir`;
+    case 'DESCONTINUAR': return `${n} a descontinuar`;
+    default: return `${n} sem status`;
+  }
+}
+
+/** Conta telas por status oficial; o que não for reconhecido vai para "SEM STATUS". */
+export function contarStatus(statuses: Array<string | null | undefined>): Record<string, number> {
+  const out: Record<string, number> = {};
+  statuses.forEach((s) => {
+    const k = normalizarStatus(s) || 'SEM STATUS';
+    out[k] = (out[k] || 0) + 1;
+  });
+  return out;
+}

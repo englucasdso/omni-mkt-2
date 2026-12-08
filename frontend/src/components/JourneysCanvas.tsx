@@ -16,6 +16,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { Artifact } from '../types';
 import { StatusBadge } from './badges/StatusBadge';
+import { StatusCounts } from './badges/StatusCounts';
+import { contarStatus } from '../utils/statusUtils';
 import { buildLocalJourney } from '../domain/journey/localJourney';
 import {
   BrainCircuit,
@@ -34,7 +36,7 @@ const HIDDEN_HANDLE = '!w-px !h-px !min-w-0 !min-h-0 !bg-transparent !border-0 !
 const CARD_WIDTH = 300;
 const CARD_HEIGHT = 214;
 const CARD_HEIGHT_WITH_CODE = 340;
-const STAGE_HEADER = 44;
+const STAGE_HEADER = 78; // nome da etapa + contagem por status + descrição
 const STAGE_PADDING = 20;
 
 // --- Nós ---------------------------------------------------------------------
@@ -191,7 +193,8 @@ const StageNode = React.memo(({ data }: any) => {
           {data.count} {data.count === 1 ? 'tela' : 'telas'}
         </span>
       </div>
-      {data.description && <p className="px-4 text-[11px] text-omni-ink-secondary truncate">{data.description}</p>}
+      {data.status && <StatusCounts status={data.status} className="px-4 mt-1" />}
+      {data.description && <p className="px-4 mt-0.5 text-[11px] text-omni-muted truncate">{data.description}</p>}
     </div>
   );
 });
@@ -274,7 +277,13 @@ function layoutJourney(nodes: any[], stages: StageInfo[], cardHeight: number) {
       type: 'stage',
       position: { x: frameX, y: 0 },
       style: { width, height },
-      data: { name: col.stage.name, kind: col.stage.kind, description: col.stage.description, count: col.members.length },
+      data: {
+        name: col.stage.name,
+        kind: col.stage.kind,
+        description: col.stage.description,
+        count: col.members.length,
+        status: contarStatus(col.members.map((m: any) => m.data?.screen?.status)),
+      },
       draggable: false,
       selectable: false,
       focusable: false,

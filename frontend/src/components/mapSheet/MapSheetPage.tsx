@@ -10,7 +10,8 @@ import {
   buildMapContract, mapHeader, snippetObject, toYaml, downloadText, fileSlug, screenImageUrl, localPrintUrl,
 } from '../../domain/export/mapContract';
 import { formatUltimaSincronizacao } from '../../utils/helpers';
-import { normalizarStatus } from '../../utils/statusUtils';
+import { normalizarStatus, rotuloContagemStatus } from '../../utils/statusUtils';
+import { StatusCounts } from '../badges/StatusCounts';
 
 /**
  * Visão do mapa para leitura e exportação: página própria (/mapa/:id), com link
@@ -167,7 +168,7 @@ function montarIndice(screens: ScreenItem[]): EtapaIndice[] {
 
 const STATUS_ORDEM = ['VALIDADO', 'CORREÇÃO', 'NOVO', 'EXCLUIR', 'DESCONTINUAR', 'SEM STATUS'];
 
-/** Barra de status da etapa (mesmas cores da barra do topo), com os números. */
+/** Barra de status da etapa (mesmas cores da barra do topo), com a contagem escrita por extenso. */
 const BarraEtapa: React.FC<{ status: Record<string, number>; total: number }> = ({ status, total }) => {
   const partes = STATUS_ORDEM.filter((k) => status[k]).map((k) => ({ k, n: status[k], cor: k === 'SEM STATUS' ? '#CBD5E1' : getStatusStyle(k).hex }));
   return (
@@ -175,9 +176,7 @@ const BarraEtapa: React.FC<{ status: Record<string, number>; total: number }> = 
       <div className="flex h-2 w-28 rounded-full overflow-hidden gap-[2px] bg-omni-mist">
         {partes.map((p) => <div key={p.k} style={{ flex: p.n / Math.max(1, total), background: p.cor }} />)}
       </div>
-      <div className="flex gap-1.5 w-20 text-[10px] font-semibold tabular-nums">
-        {partes.map((p) => <span key={p.k} style={{ color: p.cor }}>{p.n}</span>)}
-      </div>
+      <StatusCounts status={status} />
     </div>
   );
 };
@@ -202,6 +201,7 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
                 className={`w-full flex gap-2 px-2 py-1.5 rounded-lg text-left font-semibold hover:bg-omni-mist cursor-pointer ${etapaAberta ? 'text-omni-bordo' : 'text-omni-ink'}`}>
                 <span className="flex-1">{nomeEtapa(e, unica)}</span><span className="text-omni-muted font-normal">{e.count}</span>
               </button>
+              <StatusCounts status={e.status} className="px-2 pb-1.5 -mt-0.5" />
               {etapaAberta && (
                 <ul className="ml-2 mb-1 space-y-0.5">
                   {e.grupos.map((g) => {
@@ -366,7 +366,7 @@ export const MapSheetPage: React.FC = () => {
               <div className="flex flex-wrap justify-between gap-2 text-sm mb-2">
                 <span className="font-semibold text-omni-ink">{metrics.totalScreens} telas</span>
                 <span className="text-omni-muted">
-                  <b className="text-emerald-700">{metrics.validated} validadas</b> · <b className="text-rose-700">{metrics.correction} em correção</b> · <b className="text-yellow-700">{metrics.new} novas</b>
+                  <b className="text-emerald-700">{rotuloContagemStatus('VALIDADO', metrics.validated)}</b> · <b className="text-rose-700">{rotuloContagemStatus('CORREÇÃO', metrics.correction)}</b> · <b className="text-yellow-700">{rotuloContagemStatus('NOVO', metrics.new)}</b>
                   {metrics.exclude + metrics.discontinue > 0 && <> · {metrics.exclude + metrics.discontinue} excluir/descontinuar</>}
                   {metrics.unrecognized > 0 && <> · {metrics.unrecognized} sem status</>}
                 </span>
