@@ -1,3 +1,4 @@
+import { Skeleton } from './Skeleton';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, ChevronDown, Code2, Search, Check } from 'lucide-react';
 import { Artifact } from '../types';
@@ -192,7 +193,7 @@ export const JourneyMapPicker: React.FC<PickerProps> = ({
   }, [mapTaxonomies, selectedProduct, selectedSubproduct]);
 
   if (isLoading) {
-    return <p className="text-xs text-omni-muted text-center">Carregando mapas...</p>;
+    return <div role="status" className="space-y-2"><span className="sr-only">Carregando mapas…</span><Skeleton className="h-8 w-full rounded-lg" /><Skeleton className="h-8 w-full rounded-lg" /></div>;
   }
   if (mapTaxonomies.length === 0) {
     return <p className="text-xs text-omni-muted text-center">Nenhum mapa com telas disponível.</p>;

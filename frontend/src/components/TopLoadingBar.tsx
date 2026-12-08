@@ -1,65 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import { subscribeActivity } from '../services/activity';
 
 /**
- * Barra fina vermelha no topo: corre a cada troca de tela e enquanto houver
- * dado carregando da API. Espera curta antes de aparecer, para carregamentos
- * instantâneos não piscarem.
+ * Barra fina vermelha no topo enquanto o OMNI busca um dado novo.
+ * Troca de tela sozinha não mostra a barra; ela só aparece se a espera
+ * passar de 300 ms, para carregamentos rápidos não piscarem.
  */
 export const TopLoadingBar: React.FC = () => {
-  const location = useLocation();
   const [width, setWidth] = useState(0);
   const [visible, setVisible] = useState(false);
-  const pendingRef = useRef(0);
-  const routeBusyRef = useRef(false);
   const timers = useRef<number[]>([]);
 
   const clear = () => { timers.current.forEach((t) => window.clearTimeout(t)); timers.current = []; };
   const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
 
-  const start = () => {
-    clear();
-    setVisible(true);
-    setWidth((w) => (w > 0 && w < 100 ? w : 8));
-    later(() => setWidth(45), 60);
-    later(() => setWidth(70), 500);
-    later(() => setWidth(85), 1500);
-  };
-  const finish = () => {
-    clear();
-    setWidth(100);
-    later(() => { setVisible(false); setWidth(0); }, 260);
-  };
-  const sync = () => {
-    if (pendingRef.current > 0 || routeBusyRef.current) start();
-    else finish();
-  };
-
-  // Troca de tela: mostra a barra por um instante, mesmo sem dado para buscar
   useEffect(() => {
-    routeBusyRef.current = true;
-    start();
-    const t = window.setTimeout(() => { routeBusyRef.current = false; sync(); }, 350);
-    return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.pathname]);
-
-  useEffect(() => {
+    let pending = 0;
     let showTimer: number | undefined;
+    let shown = false;
+    const start = () => {
+      clear();
+      shown = true;
+      setVisible(true);
+      setWidth(10);
+      later(() => setWidth(45), 60);
+      later(() => setWidth(70), 600);
+      later(() => setWidth(85), 1800);
+    };
+    const finish = () => {
+      clear();
+      if (!shown) return;
+      shown = false;
+      setWidth(100);
+      later(() => { setVisible(false); setWidth(0); }, 260);
+    };
     const unsub = subscribeActivity((n) => {
-      const before = pendingRef.current;
-      pendingRef.current = n;
+      const before = pending;
+      pending = n;
       if (n > 0 && before === 0) {
-        // Só aparece se demorar mais que um piscar de olhos
-        showTimer = window.setTimeout(() => { if (pendingRef.current > 0) start(); }, 120);
+        showTimer = window.setTimeout(() => { if (pending > 0) start(); }, 300);
       } else if (n === 0 && before > 0) {
         window.clearTimeout(showTimer);
-        if (!routeBusyRef.current) finish();
+        finish();
       }
     });
     return () => { unsub(); window.clearTimeout(showTimer); clear(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

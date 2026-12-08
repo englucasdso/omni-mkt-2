@@ -3,7 +3,8 @@ import { Search, Info } from 'lucide-react';
 import { Artifact } from '../types';
 import { StandardDoc } from '../domain/padroes/types';
 import { buildParameterCatalog, mapsByParameter } from '../domain/padroes/standardsCatalog';
-import { fetchStandards, describeError } from '../services/api';
+import { Skeleton } from './Skeleton';
+import { fetchStandards, peekStandards, describeError } from '../services/api';
 import { shortDocTitle } from '../domain/padroes/sanitize';
 
 interface Props {
@@ -31,8 +32,8 @@ const Panel: React.FC<{ title: string; right?: React.ReactNode; children: React.
 );
 
 export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onOpenDocuments }) => {
-  const [docs, setDocs] = useState<StandardDoc[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [docs, setDocs] = useState<StandardDoc[]>(() => peekStandards() || []);
+  const [loading, setLoading] = useState(() => !peekStandards());
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [docFilter, setDocFilter] = useState<string>('');
@@ -89,7 +90,7 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
       )}
 
       {loading ? (
-        <p className="text-sm text-omni-muted">Carregando padrões...</p>
+        <div role="status" className="space-y-3"><span className="sr-only">Carregando padrões…</span><Skeleton className="h-4 w-1/3" /><Skeleton className="h-24 w-full rounded-xl" /><Skeleton className="h-24 w-full rounded-xl" /></div>
       ) : !hasDocs ? (
         <Panel title="Nenhum padrão importado ainda">
           <p className="text-sm text-omni-ink-secondary">Importe as páginas de padrões do Confluence em {goDocs}. As tabelas de parâmetros aparecem aqui sozinhas.</p>

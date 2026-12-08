@@ -543,6 +543,8 @@ export default function App() {
   // Falha ao falar com o servidor: a tela continua com os últimos dados e mostra um aviso
   const [dataError, setDataError] = useState<string | null>(null);
   const [retryingData, setRetryingData] = useState(false);
+  // A base já chegou do servidor ao menos uma vez (mesmo vazia)
+  const [inventoryLoaded, setInventoryLoaded] = useState(false);
 
   useEffect(() => {
     if ((appState === "journeys" || appState === "initial") && fullInventory.length === 0 && !dataError) {
@@ -550,6 +552,7 @@ export default function App() {
       fetchInventory()
         .then((res) => {
           setFullInventory(res.resultados);
+          setInventoryLoaded(true);
           setDataError(null);
           if (results.length === 0) {
             setResults(res.resultados);
@@ -942,7 +945,7 @@ export default function App() {
       try {
         const refreshed = await fetchInventory();
         if (refreshed && Array.isArray(refreshed.resultados)) {
-          setFullInventory(refreshed.resultados);
+          setFullInventory(refreshed.resultados); setInventoryLoaded(true);
           setDataError(null);
           if (!activeSearch) {
             setResults(refreshed.resultados);
@@ -1096,7 +1099,7 @@ export default function App() {
       setResults(data.resultados);
       setDataError(null);
       if (isInventory) {
-        setFullInventory(data.resultados);
+        setFullInventory(data.resultados); setInventoryLoaded(true);
       }
 
       if (isInventory) {
@@ -1549,7 +1552,7 @@ export default function App() {
     setRetryingData(true);
     try {
       const data: SearchResponse = await fetchInventory();
-      setFullInventory(data.resultados);
+      setFullInventory(data.resultados); setInventoryLoaded(true);
       if (!activeSearch) setResults(data.resultados);
       setDataError(null);
     } catch (error) {
@@ -1751,7 +1754,7 @@ export default function App() {
             activeSearch={activeSearch}
             resetSignal={searchSessionId}
             onApplyToCards={handleApplyToCards}
-            isLoading={loading || (fullInventory.length === 0 && !dataError)}
+            isLoading={!inventoryLoaded && !dataError}
           />
           </ErrorBoundary>
         </section>

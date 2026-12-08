@@ -1,11 +1,15 @@
 /**
- * Atividade de rede do OMNI: conta as chamadas à API em andamento para a barra
- * de carregamento do topo. Consultas de acompanhamento (andamento da atualização)
- * ficam de fora, senão a barra não sairia da tela durante uma atualização.
+ * Atividade de rede do OMNI para a barra de carregamento do topo.
+ * Regra: a barra só aparece quando o usuário está de fato esperando um dado novo.
+ * - Consulta (GET) que já carregou uma vez nesta sessão não conta de novo: a tela
+ *   abre com o que já tem e atualiza em silêncio.
+ * - Ações (salvar, importar, atualizar) sempre contam.
+ * - Acompanhamento da atualização e prints ficam de fora.
  */
 type Listener = (pending: number) => void;
 
-const IGNORAR = ['/api/sync-status', '/api/prints'];
+const IGNORAR = ['/api/sync-status', '/api/prints', '/api/auth/me'];
+const jaCarregados = new Set<string>();
 let pending = 0;
 const listeners = new Set<Listener>();
 const notify = () => listeners.forEach((l) => l(pending));
@@ -24,13 +28,20 @@ export function installActivityTracker() {
   const original = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    const conta = url.includes('/api/') && !IGNORAR.some((p) => url.includes(p));
-    if (!conta) return original(input, init);
+    const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const isApi = url.includes('/api/') && !IGNORAR.some((p) => url.includes(p));
+    const consultaRepetida = method === 'GET' && jaCarregados.has(url);
+    if (!isApi || consultaRepetida) return original(input, init);
     pending += 1;
     notify();
-    return original(input, init).finally(() => {
-      pending = Math.max(0, pending - 1);
-      notify();
-    });
+    return original(input, init)
+      .then((res) => {
+        if (method === 'GET' && res.ok) jaCarregados.add(url);
+        return res;
+      })
+      .finally(() => {
+        pending = Math.max(0, pending - 1);
+        notify();
+      });
   };
 }
