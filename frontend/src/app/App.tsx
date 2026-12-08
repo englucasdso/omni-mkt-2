@@ -21,7 +21,7 @@ import { ErrorBoundary } from "../resilience/ErrorBoundary";
 import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
-import { CardListSkeleton } from "../components/Skeleton";
+import { ViewSkeleton } from "../components/Skeleton";
 import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
@@ -546,6 +546,19 @@ export default function App() {
   const [retryingData, setRetryingData] = useState(false);
   // A base já chegou do servidor ao menos uma vez (mesmo vazia)
   const [inventoryLoaded, setInventoryLoaded] = useState(false);
+  // A base ainda não chegou: cada tela mostra o próprio esqueleto, no lugar do conteúdo
+  const dataLoading = loading && results.length === 0 && fullInventory.length === 0;
+  // Troca de tela: pinta o esqueleto da tela nova primeiro e só depois monta a tela,
+  // para a espera de telas pesadas (Insights, Inventário...) aparecer no lugar certo
+  // em vez de a tela congelar sem sinal.
+  const [paintedView, setPaintedView] = useState(appState);
+  useEffect(() => {
+    if (paintedView === appState) return;
+    let f2 = 0;
+    const f1 = requestAnimationFrame(() => { f2 = requestAnimationFrame(() => setPaintedView(appState)); });
+    return () => { cancelAnimationFrame(f1); cancelAnimationFrame(f2); };
+  }, [appState, paintedView]);
+  const baseLoading = dataLoading || paintedView !== appState;
 
   useEffect(() => {
     if ((appState === "journeys" || appState === "initial") && fullInventory.length === 0 && !dataError) {
@@ -1822,7 +1835,8 @@ export default function App() {
               <DocumentControlView />
             </ErrorBoundary>
           )}
-          {appState === "saude" && (
+          {appState === "saude" && baseLoading && <ViewSkeleton kind="saude" />}
+          {appState === "saude" && !baseLoading && (
             <ErrorBoundary area="a Saúde dos mapas" resetKey={appState}>
               <DocumentationHealthView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
@@ -1841,7 +1855,8 @@ export default function App() {
           )}
 
           {/* Canonical Insights Dashboard */}
-          {appState === "insights" && (
+          {appState === "insights" && baseLoading && <ViewSkeleton kind="insights" />}
+          {appState === "insights" && !baseLoading && (
             <motion.section 
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1868,7 +1883,8 @@ export default function App() {
           )}
 
           {/* Análise por Produto */}
-          {appState === "produtos_analise" && (
+          {appState === "produtos_analise" && baseLoading && <ViewSkeleton kind="produto" />}
+          {appState === "produtos_analise" && !baseLoading && (
             <motion.section 
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1892,7 +1908,8 @@ export default function App() {
           )}
 
           {/* Análise por Parâmetro */}
-          {appState === "parametros_analise" && (
+          {appState === "parametros_analise" && baseLoading && <ViewSkeleton kind="parametro" />}
+          {appState === "parametros_analise" && !baseLoading && (
             <motion.section 
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
@@ -1910,7 +1927,8 @@ export default function App() {
           )}
 
           {/* Graph Visualization Section */}
-            {appState === "graph" && (
+            {appState === "graph" && baseLoading && <ViewSkeleton kind="conexoes" />}
+          {appState === "graph" && !baseLoading && (
               <motion.section 
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -1967,11 +1985,11 @@ export default function App() {
             )}
 
           {/* Cards carregando: esqueleto no formato da tela, em vez de tela vazia */}
-          {appState === "results" && loading && <CardListSkeleton />}
+          {appState === "results" && (loading || baseLoading) && <ViewSkeleton kind="cards" />}
 
           {/* Results Area (Tela de Cards) */}
           <ErrorBoundary area="os Cards" resetKey={appState}>
-          <section className={`results space-y-6 ${appState === "results" && !loading ? "" : "!hidden"}`}>
+          <section className={`results space-y-6 ${appState === "results" && !loading && !baseLoading ? "" : "!hidden"}`}>
             <PageHeader
               title="Artefatos"
               subtitle={
@@ -2138,7 +2156,8 @@ export default function App() {
 
           {/* Inventory Table View (Functional Explorer Interface) */}
           <ErrorBoundary area="o Inventário" resetKey={appState}>
-          {appState === "inventory_table" && (
+          {appState === "inventory_table" && baseLoading && <ViewSkeleton kind="inventario" />}
+          {appState === "inventory_table" && !baseLoading && (
             <motion.section 
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
