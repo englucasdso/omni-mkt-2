@@ -5,7 +5,8 @@ import { Artifact } from '../types';
 import { StandardBlock, StandardDoc } from '../domain/padroes/types';
 import { isParameterTable, mapsByParameter, parameterName } from '../domain/padroes/standardsCatalog';
 import { shortDocTitle } from '../domain/padroes/sanitize';
-import { fetchStandards, fetchDocuments, describeError } from '../services/api';
+import { fetchStandards, fetchDocuments, peekStandards, peekDocuments, describeError } from '../services/api';
+import { Skeleton } from './Skeleton';
 import { ControlledDoc, DOC_STATUS, docDeadline, formatShortDate, montarTrilhas } from '../domain/documentos/status';
 
 interface Props {
@@ -177,9 +178,9 @@ interface ReadingItem {
 /** Trilhas: leitura dos documentos importados, organizados em trilhas (como no Confluence) */
 export const TaggingGuideView: React.FC<Props> = ({ artifacts, query, onQueryChange, onOpenDocuments, onDrillDown }) => {
   const [params, setParams] = useSearchParams();
-  const [contents, setContents] = useState<StandardDoc[]>([]);
-  const [docs, setDocs] = useState<ControlledDoc[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [contents, setContents] = useState<StandardDoc[]>(() => peekStandards() || []);
+  const [docs, setDocs] = useState<ControlledDoc[]>(() => (peekDocuments()?.documentos as ControlledDoc[]) || []);
+  const [loading, setLoading] = useState(() => !(peekStandards() && peekDocuments()));
   const [error, setError] = useState<string | null>(null);
   const [focusBlock, setFocusBlock] = useState<number | null>(null);
   const articleRef = useRef<HTMLDivElement>(null);
@@ -269,7 +270,7 @@ export const TaggingGuideView: React.FC<Props> = ({ artifacts, query, onQueryCha
     if (query) onQueryChange('');
   };
 
-  if (loading) return <p className="text-sm text-omni-muted">Carregando as trilhas...</p>;
+  if (loading) return <div role="status" className="space-y-3"><span className="sr-only">Carregando as trilhas…</span><Skeleton className="h-6 w-48" /><Skeleton className="h-4 w-2/3" /><Skeleton className="h-32 w-full rounded-xl" /></div>;
   if (error)
     return (
       <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">

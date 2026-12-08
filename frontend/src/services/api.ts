@@ -41,7 +41,14 @@ export interface DocumentsResponse {
   opcoes: { areas: string[]; tipos: string[]; prioridades: string[] };
 }
 
+// Últimos dados carregados: a tela abre com eles na hora e atualiza em silêncio
+let documentsCache: DocumentsResponse | null = null;
+let standardsCache: StandardDoc[] | null = null;
+export const peekDocuments = () => documentsCache;
+export const peekStandards = () => standardsCache;
+
 async function documentsCall(path: string, init?: RequestInit) {
+  if (init?.method && init.method !== 'GET') documentsCache = null;
   const res = await safeFetch(`/api/documentos${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
@@ -57,6 +64,7 @@ export async function fetchDocuments(): Promise<DocumentsResponse> {
   if (!data || !Array.isArray(data.documentos)) {
     throw new Error('O servidor do OMNI não respondeu o controle de documentos. Confira se a parte do servidor foi atualizada e reinicie o OMNI.');
   }
+  documentsCache = data;
   return data;
 }
 export const createDocument = (doc: Record<string, unknown>) =>
@@ -209,7 +217,8 @@ export async function fetchStandards() {
     const res = await safeFetch('/api/padroes');
     if (!res.ok) throw new Error(`O servidor respondeu com erro ${res.status} ao carregar os padrões.`);
     const data = await res.json();
-    return cleanDocs(data?.documentos);
+    standardsCache = cleanDocs(data?.documentos);
+    return standardsCache;
   });
 }
 
@@ -219,6 +228,7 @@ const cleanDocs = (list: unknown): StandardDoc[] =>
 
 /** Envia os arquivos gerados pelo extrator. Devolve a lista atualizada e os avisos. */
 export async function importStandards(docs: unknown[]) {
+  standardsCache = null;
   const res = await safeFetch('/api/padroes', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -231,6 +241,7 @@ export async function importStandards(docs: unknown[]) {
 
 /** Troca um documento por um arquivo novo do extrator */
 export async function replaceStandard(id: string, doc: unknown) {
+  standardsCache = null;
   const res = await safeFetch(`/api/padroes/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -242,6 +253,7 @@ export async function replaceStandard(id: string, doc: unknown) {
 }
 
 export async function deleteStandard(id: string) {
+  standardsCache = null;
   const res = await safeFetch(`/api/padroes/${encodeURIComponent(id)}`, { method: 'DELETE' });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `O servidor respondeu com erro ${res.status} ao remover.`);

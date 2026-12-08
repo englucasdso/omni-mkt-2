@@ -23,6 +23,7 @@ import { searchWorkerClient } from '../../services/searchWorkerClient';
 import { safeFetch, describeError } from '../../services/api';
 import { getActiveWorkspaceId } from '../../services/workspace';
 import { guarded } from '../../resilience/circuitBreaker';
+import { Skeleton } from '../Skeleton';
 import {
   getContentMatchLabel,
   type ContentSearchResult,
@@ -55,6 +56,8 @@ export interface SearchCenterProps {
   onOpenSnippet?: (artifact: Artifact, screenId?: string, snippetIndex?: number) => void;
   onViewInTree?: (artifactId: string) => void;
   onOpenJourney?: (mapId: string) => void;
+  /** Base ainda carregando: mostra esqueleto no lugar de "0 artefatos" */
+  isLoading?: boolean;
 }
 
 
@@ -127,6 +130,7 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
   activeSearch,
   resetSignal,
   onApplyToCards,
+  isLoading = false,
 }) => {
   // Current Mode: 'conteudo' | 'parametros' | 'pergunta'
   const [mode, setMode] = useState<'conteudo' | 'parametros' | 'pergunta'>('conteudo');
@@ -535,7 +539,9 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
         <p className="text-sm text-omni-ink-secondary text-center max-w-xl font-sans mt-2">
           {stats.total > 0
             ? <>{stats.total} artefatos sincronizados do Confluence, dos quais {stats.mapas} são mapas com {stats.telas} telas documentadas.</>
-            : <>Este espaço ainda não tem dados. Use “Atualizar do Confluence”, no fim do menu, para fazer a primeira sincronização.</>}
+            : isLoading
+              ? <span role="status" className="flex flex-col items-center gap-2 pt-1"><span className="sr-only">Carregando a base…</span><Skeleton className="h-3.5 w-[380px] max-w-full" /><Skeleton className="h-3.5 w-40" /></span>
+              : <>Este espaço ainda não tem dados. Use “Atualizar do Confluence”, no fim do menu, para fazer a primeira sincronização.</>}
         </p>
       </div>
 

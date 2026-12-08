@@ -1,4 +1,8 @@
-import * as he from 'he';
+import { createRequire } from 'module';
+
+// `he` é CommonJS. Carregado com require para funcionar igual em qualquer Node/tsx
+// (import * as he e import he se comportam diferente entre versões).
+const he = createRequire(import.meta.url)('he');
 
 /**
  * Mapeamento reverso dos caracteres específicos da página de código Windows-1252 (0x80..0x9F)
