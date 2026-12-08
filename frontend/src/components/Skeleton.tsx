@@ -6,114 +6,146 @@ export const Skeleton: React.FC<{ className?: string; style?: React.CSSPropertie
   <span aria-hidden="true" className={`omni-skeleton block rounded-md ${className}`} style={style} />
 );
 
-/** Moldura branca igual aos painéis do OMNI, para o esqueleto ficar no mesmo lugar do conteúdo. */
+/** Moldura com a mesma classe dos painéis reais, para borda, raio e sombra baterem. */
 const Panel: React.FC<{ className?: string; children?: React.ReactNode }> = ({ className = '', children }) => (
-  <div className={`bg-white border border-omni-line rounded-xl ${className}`}>{children}</div>
+  <div className={`panel ${className}`}>{children}</div>
 );
 
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
-/** Lista de cards, no formato da tela de Cards (sem cabeçalho). */
+/*
+ * As medidas abaixo vêm das telas reais (1440 px de largura): altura de cada card,
+ * espaçamentos e colunas. O esqueleto ocupa exatamente o lugar do conteúdo,
+ * para a troca não "pular" quando os dados chegam.
+ */
+
+/** Cards: contador e cards de 183 px, com as quatro linhas de cada card. */
 export const CardListSkeleton: React.FC<{ count?: number }> = ({ count = 5 }) => (
-  <div className="flex flex-col gap-3">
-    {range(count).map((i) => (
-      <Panel key={i} className="p-5 space-y-3">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-4" style={{ width: `${42 - (i % 3) * 6}%` }} />
-        <div className="flex gap-2 pt-1">
-          <Skeleton className="h-5 w-12 rounded-full" />
-          <Skeleton className="h-5 w-24 rounded-full" />
-        </div>
-        <Skeleton className="h-3 w-24" />
-      </Panel>
-    ))}
-  </div>
+  <>
+    <div className="h-4 px-1"><Skeleton className="h-3.5 w-44" /></div>
+    <div className="flex flex-col gap-3">
+      {range(count).map((i) => (
+        <Panel key={i} className="p-6">
+          <div className="h-[19px] flex items-center justify-between"><Skeleton className="h-3 w-20" /><Skeleton className="h-3 w-28" /></div>
+          <div className="mt-3 h-[26px] flex items-center"><Skeleton className="h-5" style={{ width: `${34 - (i % 3) * 5}%` }} /></div>
+          <div className="mt-3 h-[25px] flex items-center gap-2"><Skeleton className="h-6 w-14 rounded-md" /><Skeleton className="h-6 w-36 rounded-md" /><Skeleton className="h-2 w-24 rounded-full" /></div>
+          <div className="mt-[14px] h-[25px] flex items-center justify-between"><Skeleton className="h-3.5 w-24" /><Skeleton className="h-3.5 w-48" /></div>
+        </Panel>
+      ))}
+    </div>
+  </>
 );
 
-/** Tabela do Inventário: cabeçalho fixo e linhas. */
+/** Inventário: contador, tabela de 642 px com cabeçalho de 41 px e linhas de 59 px. */
 const TableSkeleton: React.FC = () => (
-  <Panel className="overflow-hidden">
-    <div className="grid grid-cols-7 gap-4 px-4 py-3 border-b border-omni-line bg-omni-mist/60">
-      {range(7).map((i) => <Skeleton key={i} className="h-3 w-16" />)}
-    </div>
-    {range(12).map((r) => (
-      <div key={r} className="grid grid-cols-7 gap-4 px-4 py-3.5 border-b border-omni-line/60 last:border-0 items-center">
-        <Skeleton className="h-3.5 w-full" />
-        <Skeleton className="h-5 w-20 rounded-full" />
-        <Skeleton className="h-5 w-24 rounded-full" />
-        <Skeleton className="h-3.5 w-20" />
-        <Skeleton className="h-3.5 w-8" />
-        <Skeleton className="h-3.5 w-16" />
-        <Skeleton className="h-3.5 w-28" />
+  <>
+    <div className="h-[33px]"><Skeleton className="h-3.5 w-44" /></div>
+    <div className="mt-6 overflow-hidden rounded-xl border border-omni-line shadow-neu-card bg-white h-[642px]">
+      <div className="h-[41px] grid grid-cols-[2fr_1fr_1.4fr_1fr_1fr_1fr_1.2fr] gap-4 px-4 items-center bg-[#FAFAFB] border-b border-omni-line">
+        {range(7).map((i) => <Skeleton key={i} className="h-3 w-16" />)}
       </div>
-    ))}
-  </Panel>
+      {range(10).map((r) => (
+        <div key={r} className="h-[59px] grid grid-cols-[2fr_1fr_1.4fr_1fr_1fr_1fr_1.2fr] gap-4 px-4 items-center border-b border-omni-line-subtle">
+          <div className="space-y-1.5"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-20" /></div>
+          <Skeleton className="h-5 w-20 rounded-md" />
+          <Skeleton className="h-5 w-28 rounded-md" />
+          <Skeleton className="h-3.5 w-20" />
+          <Skeleton className="h-3.5 w-6" />
+          <Skeleton className="h-3.5 w-16" />
+          <Skeleton className="h-3.5 w-28" />
+        </div>
+      ))}
+    </div>
+  </>
 );
 
-/** Insights: quatro números, dois painéis, a faixa de status e os alertas. */
+const KpiTile: React.FC<{ className: string }> = ({ className }) => (
+  <Panel className={`p-5 ${className}`}><Skeleton className="h-3 w-20" /><Skeleton className="h-8 w-16 mt-3" /><Skeleton className="h-3 w-32 mt-3" /></Panel>
+);
+
+/** Insights: quatro números (121 px), dois painéis (311 px), status (146 px), alertas (139 px). */
 const InsightsSkeleton: React.FC = () => (
-  <div className="space-y-6">
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+  <>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{range(4).map((i) => <KpiTile key={i} className="h-[121px]" />)}</div>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <Panel className="lg:col-span-7 h-[311px] p-6 space-y-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-full rounded-full" /><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3 w-full rounded-full mt-8" /><Skeleton className="h-3 w-1/2" /></Panel>
+      <Panel className="lg:col-span-5 h-[311px] p-6 space-y-4"><Skeleton className="h-4 w-32" /><div className="flex items-center gap-4"><Skeleton className="h-[76px] w-[76px] rounded-full" /><div className="space-y-2 flex-1"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-48" /></div></div><Skeleton className="h-3 w-full rounded-full mt-6" /><Skeleton className="h-3 w-2/3" /></Panel>
+    </div>
+    <Panel className="h-[146px] p-6"><Skeleton className="h-4 w-32" /><div className="grid grid-cols-5 gap-3 mt-4">{range(5).map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div></Panel>
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">{range(5).map((i) => <Panel key={i} className="h-[139px] p-5"><Skeleton className="h-8 w-8 rounded-lg" /><Skeleton className="h-6 w-14 mt-3" /><Skeleton className="h-3 w-32 mt-2" /></Panel>)}</div>
+    <Panel className="h-[356px] p-6 space-y-4"><Skeleton className="h-4 w-48" />{range(6).map((i) => <Skeleton key={i} className="h-7 w-full rounded-lg" />)}</Panel>
+  </>
+);
+
+/** Por produto: cards de 143 px à esquerda e o detalhe à direita. */
+const ProdutoSkeleton: React.FC = () => (
+  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="lg:col-span-5 space-y-3">
       {range(4).map((i) => (
-        <Panel key={i} className="p-4 space-y-3"><Skeleton className="h-3 w-16" /><Skeleton className="h-7 w-20" /><Skeleton className="h-3 w-32" /></Panel>
+        <div key={i} className="p-5 rounded-2xl border border-omni-line bg-white h-[143px]">
+          <div className="flex justify-between"><Skeleton className="h-4 w-28" /><Skeleton className="h-5 w-20 rounded-full" /></div>
+          <Skeleton className="h-3 w-32 mt-2" />
+          <div className="grid grid-cols-3 gap-4 mt-5">{range(3).map((c) => <div key={c} className="space-y-1.5 flex flex-col items-center"><Skeleton className="h-2.5 w-12" /><Skeleton className="h-3.5 w-10" /></div>)}</div>
+        </div>
       ))}
     </div>
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {range(2).map((i) => (
-        <Panel key={i} className="p-5 space-y-4"><Skeleton className="h-4 w-40" /><Skeleton className="h-3 w-full rounded-full" /><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3 w-full rounded-full" /><Skeleton className="h-3 w-1/2" /></Panel>
-      ))}
-    </div>
-    <Panel className="p-5 space-y-4">
-      <Skeleton className="h-4 w-32" />
-      <div className="grid grid-cols-5 gap-3">{range(5).map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>
-    </Panel>
-    <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-      {range(5).map((i) => <Panel key={i} className="p-4 space-y-2"><Skeleton className="h-6 w-12" /><Skeleton className="h-3 w-24" /></Panel>)}
+    <div className="lg:col-span-7">
+      <Panel className="p-6 md:p-8 space-y-6 h-[640px]">
+        <div className="flex justify-between"><div className="space-y-2"><Skeleton className="h-3 w-36" /><Skeleton className="h-6 w-28" /></div><Skeleton className="h-8 w-32 rounded-lg" /></div>
+        <Skeleton className="h-3 w-56" />
+        <div className="grid grid-cols-5 gap-3">{range(5).map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>
+        <Skeleton className="h-16 w-full rounded-xl" />
+        <div className="grid grid-cols-4 gap-3">{range(4).map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
+      </Panel>
     </div>
   </div>
 );
 
-/** Lista à esquerda e detalhe à direita (Por produto e Por parâmetro). */
-const ListDetailSkeleton: React.FC<{ rows: number; rowHeight: string; leftCols: string }> = ({ rows, rowHeight, leftCols }) => (
+/** Por parâmetro: linhas de 79 px à esquerda e o detalhe (648 px) à direita. */
+const ParametroSkeleton: React.FC = () => (
   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-    <div className={`${leftCols} flex flex-col gap-3`}>
-      {range(rows).map((i) => (
-        <Panel key={i} className={`p-4 space-y-2 ${rowHeight}`}><Skeleton className="h-3.5 w-28" /><Skeleton className="h-3 w-40" /></Panel>
+    <div className="lg:col-span-5 flex flex-col gap-3">
+      {range(8).map((i) => (
+        <div key={i} className="p-4 rounded-2xl border border-omni-line bg-white h-[79px]">
+          <div className="flex justify-between"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-5 w-12 rounded-md" /></div>
+          <Skeleton className="h-3 w-52 mt-3" />
+        </div>
       ))}
     </div>
-    <Panel className="lg:col-span-7 p-6 space-y-5">
-      <Skeleton className="h-3 w-24" />
-      <Skeleton className="h-6 w-44" />
-      <div className="grid grid-cols-3 gap-3">{range(3).map((i) => <Skeleton key={i} className="h-16 rounded-lg" />)}</div>
-      <Skeleton className="h-3 w-full rounded-full" />
-      {range(3).map((i) => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
-    </Panel>
+    <div className="lg:col-span-7">
+      <Panel className="p-6 md:p-8 space-y-6 h-[648px]">
+        <div className="space-y-2"><Skeleton className="h-3 w-36" /><Skeleton className="h-6 w-28" /></div>
+        <div className="grid grid-cols-3 gap-3">{range(3).map((i) => <Skeleton key={i} className="h-[72px] rounded-xl" />)}</div>
+        <Skeleton className="h-3 w-48" />
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-3 w-48" />
+        {range(3).map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
+      </Panel>
+    </div>
   </div>
 );
 
-/** Saúde dos mapas: três situações, dois painéis e a lista para revisar. */
+/** Saúde dos mapas: três situações (136 px), a nota, dois painéis (258 px) e a lista. */
 const SaudeSkeleton: React.FC = () => (
-  <div className="space-y-6">
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-      {range(3).map((i) => <Panel key={i} className="p-4 space-y-3"><Skeleton className="h-3 w-20" /><Skeleton className="h-7 w-24" /><Skeleton className="h-3 w-full" /></Panel>)}
+  <>
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">{range(3).map((i) => <Panel key={i} className="p-5 h-[136px]"><Skeleton className="h-3 w-24" /><Skeleton className="h-8 w-28 mt-3" /><Skeleton className="h-3 w-full mt-3" /><Skeleton className="h-3 w-1/2 mt-1.5" /></Panel>)}</div>
+    <div className="h-4 -mt-2"><Skeleton className="h-3 w-80" /></div>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <Panel className="lg:col-span-7 h-[258px] p-6 space-y-4"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-2/3" />{range(4).map((i) => <Skeleton key={i} className="h-3 w-full" />)}</Panel>
+      <Panel className="lg:col-span-5 h-[258px] p-6 space-y-4"><Skeleton className="h-4 w-32" /><Skeleton className="h-3 w-2/3" />{range(4).map((i) => <Skeleton key={i} className="h-3 w-full" />)}</Panel>
     </div>
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {range(2).map((i) => (
-        <Panel key={i} className="p-5 space-y-3"><Skeleton className="h-4 w-36" />{range(4).map((r) => <Skeleton key={r} className="h-3 w-full" />)}</Panel>
-      ))}
-    </div>
-    <Panel className="p-5 space-y-3"><Skeleton className="h-4 w-32" />{range(6).map((r) => <Skeleton key={r} className="h-3.5 w-full" />)}</Panel>
-  </div>
+    <Panel className="h-[520px] p-6 space-y-4"><Skeleton className="h-4 w-36" /><div className="flex gap-2">{range(4).map((i) => <Skeleton key={i} className="h-7 w-24 rounded-lg" />)}</div>{range(8).map((i) => <Skeleton key={i} className="h-3.5 w-full" />)}</Panel>
+  </>
 );
 
-/** Conexões: a área do desenho da árvore. */
+/** Conexões: a moldura de 800 px da árvore. */
 const ConexoesSkeleton: React.FC = () => (
-  <Panel className="h-[60vh] p-6 flex items-center justify-center">
-    <div className="flex items-center gap-10">
-      <Skeleton className="h-10 w-24 rounded-lg" />
-      <div className="flex flex-col gap-4">{range(4).map((i) => <Skeleton key={i} className="h-8 w-28 rounded-lg" />)}</div>
+  <div className="h-[800px] rounded-[40px] border border-gray-100 bg-gray-50/30 flex items-center justify-center">
+    <div className="flex items-center gap-12">
+      <Skeleton className="h-12 w-32 rounded-xl" />
+      <div className="flex flex-col gap-4">{range(4).map((i) => <Skeleton key={i} className="h-12 w-40 rounded-xl" />)}</div>
     </div>
-  </Panel>
+  </div>
 );
 
 export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4';
@@ -178,22 +210,21 @@ export const RouteSkeleton: React.FC<{ pathname: string }> = ({ pathname }) => {
 export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boolean }> = ({ kind, showHeader = true }) => {
   const h = HEADERS[kind];
   return (
-    <div role="status" aria-live="polite" className="pb-20">
-      <span className="sr-only">Carregando {h.title.toLowerCase()}…</span>
+    <div role="status" aria-live="polite" className={kind === 'inventario' ? 'pb-20' : 'space-y-6 pb-20'}>
       {showHeader && kind !== 'saude' && !SEM_CABECALHO.includes(kind) && (kind === 'padroes' || kind === 'ga4'
-        ? <h2 className="text-xl font-heading font-bold text-omni-ink mb-6">{h.title}</h2>
+        ? <h2 className="text-xl font-heading font-bold text-omni-ink">{h.title}</h2>
         : <PageHeader title={h.title} subtitle={h.subtitle || undefined} />)}
       {showHeader && kind === 'saude' && (
-        <div className="max-w-3xl mb-6">
-          <h2 className="text-xl font-heading font-bold text-omni-ink">{h.title}</h2>
+        <div className="max-w-3xl">
+          <h2 className="text-xl font-heading font-bold text-omni-ink leading-7">{h.title}</h2>
           <p className="text-sm text-omni-ink-secondary mt-1 leading-relaxed">{h.subtitle}</p>
         </div>
       )}
       {kind === 'cards' && <CardListSkeleton />}
       {kind === 'inventario' && <TableSkeleton />}
       {kind === 'insights' && <InsightsSkeleton />}
-      {kind === 'produto' && <ListDetailSkeleton rows={4} rowHeight="min-h-[120px]" leftCols="lg:col-span-5" />}
-      {kind === 'parametro' && <ListDetailSkeleton rows={8} rowHeight="" leftCols="lg:col-span-5" />}
+      {kind === 'produto' && <ProdutoSkeleton />}
+      {kind === 'parametro' && <ParametroSkeleton />}
       {kind === 'saude' && <SaudeSkeleton />}
       {kind === 'conexoes' && <ConexoesSkeleton />}
       {kind === 'jornadas' && <JornadasSkeleton />}
@@ -201,6 +232,8 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
       {(kind === 'padroes' || kind === 'trilhas') && <BlocosSkeleton n={4} altura="min-h-[96px]" />}
       {kind === 'acessos' && <BlocosSkeleton n={2} altura="min-h-[180px]" />}
       {kind === 'ga4' && <BlocosSkeleton n={4} altura="min-h-[88px]" />}
+      {/* Por último, para não deslocar o espaçamento entre os blocos */}
+      <span className="sr-only">Carregando {h.title.toLowerCase()}…</span>
     </div>
   );
 };
