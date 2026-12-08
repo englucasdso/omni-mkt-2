@@ -13,23 +13,22 @@ import {
   X,
   Route,
   Search,
-  Database,
   BookOpen,
   HeartPulse,
   FileCheck2,
   Tags,
-  ShieldCheck,
   BookA,
   Lock,
   GraduationCap,
   UserCheck,
   LogOut,
   Check,
-  Map as MapIcon,
-  BarChart3,
-  Plug,
-  Activity,
   Settings,
+  Landmark,
+  ChartPie,
+  Scale,
+  ChartNoAxesCombined,
+  Boxes,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
@@ -62,7 +61,7 @@ export const NAV_AREAS: NavArea[] = [
     id: 'mapas',
     title: 'Mapas',
     description: 'Os mapas do Confluence e como se ligam',
-    icon: MapIcon,
+    icon: Layers,
     groups: [{
       items: [
         { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList },
@@ -76,10 +75,10 @@ export const NAV_AREAS: NavArea[] = [
     id: 'analises',
     title: 'Análises',
     description: 'Números e padrões da mensuração',
-    icon: BarChart3,
+    icon: ChartPie,
     groups: [{
       items: [
-        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Layers },
+        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Boxes },
         { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag },
         { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
       ],
@@ -88,11 +87,11 @@ export const NAV_AREAS: NavArea[] = [
   {
     id: 'governanca',
     title: 'Governança',
-    description: 'Qualidade e regras da mensuração',
-    icon: ShieldCheck,
+    description: 'Qualidade, regras e integrações',
+    icon: Landmark,
     groups: [
       {
-        title: 'Acompanhar',
+        title: 'Qualidade',
         items: [
           { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
           { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2 },
@@ -101,33 +100,28 @@ export const NAV_AREAS: NavArea[] = [
       {
         title: 'Regras',
         items: [
-          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Database },
+          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale },
           { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
+        ],
+      },
+      {
+        title: 'Integrações',
+        items: [
+          { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: ChartNoAxesCombined, localOnly: true },
+          { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: ChartNoAxesCombined, soon: true, remoteOnly: true },
+          { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
         ],
       },
     ],
   },
   {
-    id: 'integracoes',
-    title: 'Integrações',
-    description: 'Ferramentas ligadas à mensuração',
-    icon: Plug,
-    groups: [{
-      items: [
-        { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: Activity, localOnly: true },
-        { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true, remoteOnly: true },
-        { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
-      ],
-    }],
-  },
-  {
     id: 'conhecimento',
     title: 'Conhecimento',
     description: 'Para consultar e aprender',
-    icon: BookOpen,
+    icon: GraduationCap,
     groups: [{
       items: [
-        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: GraduationCap },
+        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: BookOpen },
         { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
       ],
     }],
@@ -167,26 +161,22 @@ interface AppSidebarProps {
   workspaceSwitchLocked?: boolean;
 }
 
-const RAIL_PX = 72;
+const RAIL_PX = 72; // trilho fechado (só ícones); a página recua só isso
+const RAIL_OPEN_PX = 188; // trilho aberto ao passar o mouse, com os nomes
 const PANEL_PX = 232;
 const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa o trilho
 const CLOSE_DELAY_MS = 200; // evita fechar ao escorregar um pouco para fora
 
-/** Nome que aparece ao lado do ícone do trilho ao passar o mouse. */
-const RailTip: React.FC<{ label: string; hint?: string; hidden?: boolean }> = ({ label, hint, hidden }) => hidden ? null : (
-  <span
-    role="tooltip"
-    className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 z-50 whitespace-nowrap rounded-md bg-omni-ink px-2.5 py-1.5 text-xs font-ui font-medium text-white shadow-lg opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-100"
-  >
-    {label}
-    {hint && <span className="ml-2 text-white/55">{hint}</span>}
-  </span>
-);
 
 const railBtn = (active: boolean) =>
-  `group relative w-11 h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer
+  `group relative w-full h-11 rounded-xl flex items-center gap-3 px-[18px] transition-colors duration-150 cursor-pointer overflow-hidden
    focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70
-   ${active ? 'bg-white/[0.16] text-white' : 'text-white/75 hover:bg-white/[0.08] hover:text-white'}`;
+   ${active ? 'bg-white/[0.16] text-white' : 'text-white/80 hover:bg-white/[0.08] hover:text-white'}`;
+
+/** Nome ao lado do ícone: aparece quando o trilho abre */
+const RailLabel: React.FC<{ show: boolean; children: React.ReactNode }> = ({ show, children }) => (
+  <span className={`text-[13.5px] font-ui font-medium whitespace-nowrap transition-opacity duration-150 ${show ? 'opacity-100' : 'opacity-0'}`}>{children}</span>
+);
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   currentRouteId,
@@ -206,9 +196,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   const isLocal = !!auth.info?.local;
   const areas = NAV_AREAS;
 
-  // Painel da área: abre ao passar o mouse no menu e fecha sozinho quando o mouse sai.
-  // Mostra a área da tela aberta; passar o mouse nos ícones só destaca, trocar de área é no clique.
+  // Passar o mouse no trilho abre os nomes ao lado dos ícones.
+  // O painel branco com as páginas abre só no clique numa área. Tirar o mouse fecha tudo.
   const [hoverOpen, setHoverOpen] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [panelArea, setPanelArea] = useState<string>(() => areaOfRoute(currentRouteId) || 'mapas');
   const routeArea = areaOfRoute(currentRouteId);
   const timerRef = useRef<number | null>(null);
@@ -222,14 +213,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
     if (timerRef.current) window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => {
       setHoverOpen(open);
-      // Ao fechar, volta para a área da tela aberta
-      if (!open && routeArea) setPanelArea(routeArea);
+      if (!open) {
+        setPanelOpen(false);
+        // Ao fechar, volta para a área da tela aberta
+        if (routeArea) setPanelArea(routeArea);
+      }
     }, open ? OPEN_DELAY_MS : CLOSE_DELAY_MS);
   };
   useEffect(() => () => { if (timerRef.current) window.clearTimeout(timerRef.current); }, []);
 
   // No celular o menu é uma gaveta com trilho + painel sempre abertos
-  const showPanel = hoverOpen || isMobileOpen;
+  const showPanel = panelOpen || isMobileOpen;
+  const railOpen = hoverOpen || showPanel;
 
   // A página recua só o trilho: o painel abre por cima do conteúdo
   useEffect(() => {
@@ -262,14 +257,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
       <button
         key={a.id}
         type="button"
-        onClick={() => { setPanelArea(a.id); setHoverOpen(true); }}
+        onClick={() => {
+          // Clicar na área aberta fecha o painel; em outra, troca
+          if (panelOpen && panelArea === a.id) setPanelOpen(false);
+          else { setPanelArea(a.id); setPanelOpen(true); }
+        }}
         aria-label={a.title}
         aria-pressed={isShown}
         className={railBtn(isRouteArea || isShown)}
       >
-        {(isRouteArea || isShown) && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
-        <Icon className="w-5 h-5" />
-        <RailTip label={a.title} hidden={showPanel} />
+        <Icon className="w-5 h-5 shrink-0" />
+        <RailLabel show={railOpen}>{a.title}</RailLabel>
       </button>
     );
   };
@@ -296,16 +294,19 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           ${isMobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
         aria-label="Navegação principal"
       >
-        {/* Trilho: sempre com todos os ícones */}
-        <div className="w-[72px] h-full bg-omni-gradient text-white flex flex-col items-center py-3 gap-1 shrink-0 shadow-xl">
+        {/* Trilho: só ícones; ao passar o mouse abre com os nomes ao lado, por cima da página */}
+        <div
+          className="h-full bg-omni-gradient text-white flex flex-col items-stretch px-2 py-3 gap-1 shrink-0 shadow-xl transition-[width] duration-200 ease-out"
+          style={{ width: railOpen ? RAIL_OPEN_PX : RAIL_PX }}
+        >
           <button
             type="button"
             onClick={() => { onHomeClick(); if (onCloseMobile) onCloseMobile(); }}
             aria-label="OMNI - Página inicial"
-            className="group relative w-11 h-11 flex items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-1"
+            className="group relative h-11 flex items-center gap-3 px-[10px] rounded-xl overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-4"
           >
-            <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 object-contain opacity-95 group-hover:opacity-100" />
-            <RailTip label="OMNI" hint="Beta" hidden={showPanel} />
+            <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 shrink-0 object-contain opacity-95 group-hover:opacity-100" />
+            <span className={`text-[17px] font-heading font-bold tracking-wide whitespace-nowrap transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>OMNI</span>
           </button>
 
           <button
@@ -318,18 +319,18 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             aria-label="Nova busca"
             className={railBtn(false)}
           >
-            <Search className="w-5 h-5" />
-            <RailTip label="Nova busca" hint="/" hidden={showPanel} />
+            <Search className="w-5 h-5 shrink-0" />
+            <RailLabel show={railOpen}>Buscar</RailLabel>
           </button>
 
-          <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
+          <div className="mx-3 h-px bg-white/15 my-2" aria-hidden="true" />
 
-          <nav aria-label="Áreas" className="flex flex-col items-center gap-1">
+          <nav aria-label="Áreas" className="flex flex-col gap-1">
             {areas.map(renderAreaButton)}
           </nav>
 
           <div className="flex-1" />
-          <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
+          <div className="mx-3 h-px bg-white/15 my-2" aria-hidden="true" />
 
           {onSyncClick ? (
             <button
@@ -338,17 +339,23 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               aria-label={`Atualizar do Confluence. Última: ${syncLabel}`}
               className={railBtn(false)}
             >
-              <RefreshCw className="w-5 h-5" />
-              <RailTip label="Atualizar do Confluence" hint={syncLabel} hidden={showPanel} />
+              <RefreshCw className="w-5 h-5 shrink-0" />
+              <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
+                <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizar</span>
+                <span className="text-[10.5px] text-white/60 whitespace-nowrap">{syncLabel}</span>
+              </span>
             </button>
           ) : (
             <div
               tabIndex={0}
               aria-label={`Dados atualizados em ${syncLabel}`}
-              className="group relative w-11 h-11 rounded-xl flex items-center justify-center text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="group relative w-full h-11 rounded-xl flex items-center gap-3 px-[18px] overflow-hidden text-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
-              <Clock className="w-5 h-5" />
-              <RailTip label="Dados atualizados em" hint={syncLabel} hidden={showPanel} />
+              <Clock className="w-5 h-5 shrink-0" />
+              <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
+                <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizado</span>
+                <span className="text-[10.5px] text-white/60 whitespace-nowrap">{syncLabel}</span>
+              </span>
             </div>
           )}
 
@@ -356,8 +363,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
           {auth.info && !auth.info.local && auth.info.email && (
             <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>
-              <LogOut className="w-5 h-5" />
-              <RailTip label="Sair" hint={auth.info.email} hidden={showPanel} />
+              <LogOut className="w-5 h-5 shrink-0" />
+              <RailLabel show={railOpen}>Sair</RailLabel>
             </button>
           )}
         </div>
