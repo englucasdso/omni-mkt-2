@@ -691,3 +691,13 @@ select:focus-visible {
 /* Rola sem mostrar a barra (índice da jornada na visão do mapa) */
 .omni-no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
 .omni-no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ESQUELETO DE CARREGAMENTO (padrão global) */
+.omni-skeleton {
+  background: linear-gradient(90deg, #E4E7EC 0%, #F1F3F6 50%, #E4E7EC 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .omni-skeleton { animation: none; }
+}

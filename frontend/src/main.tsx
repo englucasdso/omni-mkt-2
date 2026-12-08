@@ -7,12 +7,17 @@ import { AuthGate } from './auth/AuthGate';
 import { MapSheetPage } from './components/mapSheet/MapSheetPage';
 import '@fontsource-variable/rethink-sans';
 import './styles/index.css';
+import { installActivityTracker } from './services/activity';
+import { TopLoadingBar } from './components/TopLoadingBar';
+
+installActivityTracker();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <AppErrorBoundary>
       <AuthGate>
         <BrowserRouter>
+          <TopLoadingBar />
           <Routes>
             {/* Visão do mapa para leitura e exportação, com link próprio */}
             <Route path="/mapa/:id" element={<MapSheetPage />} />

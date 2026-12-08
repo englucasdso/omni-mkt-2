@@ -21,6 +21,7 @@ import { ErrorBoundary } from "../resilience/ErrorBoundary";
 import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
+import { CardListSkeleton } from "../components/Skeleton";
 import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
@@ -1750,6 +1751,7 @@ export default function App() {
             activeSearch={activeSearch}
             resetSignal={searchSessionId}
             onApplyToCards={handleApplyToCards}
+            isLoading={loading || (fullInventory.length === 0 && !dataError)}
           />
           </ErrorBoundary>
         </section>
@@ -1954,6 +1956,9 @@ export default function App() {
                 </ErrorBoundary>
               </motion.section>
             )}
+
+          {/* Cards carregando: esqueleto no formato da tela, em vez de tela vazia */}
+          {appState === "results" && loading && <CardListSkeleton />}
 
           {/* Results Area (Tela de Cards) */}
           <ErrorBoundary area="os Cards" resetKey={appState}>
