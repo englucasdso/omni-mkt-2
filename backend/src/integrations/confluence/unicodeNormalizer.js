@@ -1,4 +1,4 @@
-import * as he from 'he';
+import he from 'he';
 
 /**
  * Mapeamento reverso dos caracteres específicos da página de código Windows-1252 (0x80..0x9F)
