@@ -43,6 +43,8 @@ export interface NavItem {
   soon?: boolean;
   /** Só aparece na máquina do servidor. */
   localOnly?: boolean;
+  /** Só para quem acessa pelo IP (some na máquina do servidor) */
+  remoteOnly?: boolean;
 }
 
 /** Área do menu: um ícone no trilho e, no painel, as páginas dela. */
@@ -112,7 +114,8 @@ export const NAV_AREAS: NavArea[] = [
     icon: Plug,
     groups: [{
       items: [
-        { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true },
+        { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: Activity, localOnly: true },
+        { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true, remoteOnly: true },
         { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
       ],
     }],
@@ -413,7 +416,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 </div>
               )}
               {area.groups.map((group, gi) => {
-                const items = group.items.filter((i) => !i.localOnly || isLocal);
+                const items = group.items.filter((i) => (!i.localOnly || isLocal) && (!i.remoteOnly || !isLocal));
                 if (items.length === 0) return null;
                 return (
                   <div key={group.title || gi} className={gi > 0 ? 'mt-3' : ''}>

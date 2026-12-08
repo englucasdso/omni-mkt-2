@@ -50,6 +50,7 @@ const ExportDialog = lazyView(() => import("../components/export/ExportDialog").
 const DocumentationHealthView = lazyView(() => import("../components/DocumentationHealthView").then((m) => m.DocumentationHealthView));
 const DocumentControlView = lazyView(() => import("../components/DocumentControlView").then((m) => m.DocumentControlView));
 const AccessControlView = lazyView(() => import("../components/AccessControlView").then((m) => m.AccessControlView));
+const Ga4TestView = lazyView(() => import("../components/Ga4TestView").then((m) => m.Ga4TestView));
 const StandardsBaseView = lazyView(() => import("../components/StandardsBaseView").then((m) => m.StandardsBaseView));
 const TaggingGuideView = lazyView(() => import("../components/TaggingGuideView").then((m) => m.TaggingGuideView));
 const ConexoesCanvas = lazyView(() => import("../components/ConexoesCanvas").then((m) => m.ConexoesCanvas));
@@ -1809,6 +1810,11 @@ export default function App() {
           {appState === "acessos" && (
             <ErrorBoundary area="os Acessos" resetKey={appState}>
               <AccessControlView />
+            </ErrorBoundary>
+          )}
+          {appState === "ga4" && (
+            <ErrorBoundary area="o teste do GA4" resetKey={appState}>
+              <Ga4TestView />
             </ErrorBoundary>
           )}
           {appState === "documentos" && (
