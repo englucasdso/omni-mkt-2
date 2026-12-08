@@ -13,23 +13,22 @@ import {
   X,
   Route,
   Search,
-  Database,
   BookOpen,
   HeartPulse,
   FileCheck2,
   Tags,
-  ShieldCheck,
   BookA,
   Lock,
   GraduationCap,
   UserCheck,
   LogOut,
   Check,
-  Map as MapIcon,
-  BarChart3,
-  Plug,
-  Activity,
   Settings,
+  Landmark,
+  ChartPie,
+  Scale,
+  ChartNoAxesCombined,
+  Boxes,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
@@ -62,7 +61,7 @@ export const NAV_AREAS: NavArea[] = [
     id: 'mapas',
     title: 'Mapas',
     description: 'Os mapas do Confluence e como se ligam',
-    icon: MapIcon,
+    icon: Layers,
     groups: [{
       items: [
         { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList },
@@ -76,10 +75,10 @@ export const NAV_AREAS: NavArea[] = [
     id: 'analises',
     title: 'Análises',
     description: 'Números e padrões da mensuração',
-    icon: BarChart3,
+    icon: ChartPie,
     groups: [{
       items: [
-        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Layers },
+        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Boxes },
         { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag },
         { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
       ],
@@ -88,11 +87,11 @@ export const NAV_AREAS: NavArea[] = [
   {
     id: 'governanca',
     title: 'Governança',
-    description: 'Qualidade e regras da mensuração',
-    icon: ShieldCheck,
+    description: 'Qualidade, regras e integrações',
+    icon: Landmark,
     groups: [
       {
-        title: 'Acompanhar',
+        title: 'Qualidade',
         items: [
           { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
           { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2 },
@@ -101,33 +100,28 @@ export const NAV_AREAS: NavArea[] = [
       {
         title: 'Regras',
         items: [
-          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Database },
+          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale },
           { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
+        ],
+      },
+      {
+        title: 'Integrações',
+        items: [
+          { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: ChartNoAxesCombined, localOnly: true },
+          { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: ChartNoAxesCombined, soon: true, remoteOnly: true },
+          { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
         ],
       },
     ],
   },
   {
-    id: 'integracoes',
-    title: 'Integrações',
-    description: 'Ferramentas ligadas à mensuração',
-    icon: Plug,
-    groups: [{
-      items: [
-        { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: Activity, localOnly: true },
-        { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: Activity, soon: true, remoteOnly: true },
-        { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
-      ],
-    }],
-  },
-  {
     id: 'conhecimento',
     title: 'Conhecimento',
     description: 'Para consultar e aprender',
-    icon: BookOpen,
+    icon: GraduationCap,
     groups: [{
       items: [
-        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: GraduationCap },
+        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: BookOpen },
         { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
       ],
     }],
@@ -167,7 +161,7 @@ interface AppSidebarProps {
   workspaceSwitchLocked?: boolean;
 }
 
-const RAIL_PX = 72;
+const RAIL_PX = 86;
 const PANEL_PX = 232;
 const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa o trilho
 const CLOSE_DELAY_MS = 200; // evita fechar ao escorregar um pouco para fora
@@ -184,9 +178,17 @@ const RailTip: React.FC<{ label: string; hint?: string; hidden?: boolean }> = ({
 );
 
 const railBtn = (active: boolean) =>
-  `group relative w-11 h-11 rounded-xl flex items-center justify-center transition-colors duration-150 cursor-pointer
+  `group relative w-[76px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 transition-colors duration-150 cursor-pointer
    focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70
-   ${active ? 'bg-white/[0.16] text-white' : 'text-white/75 hover:bg-white/[0.08] hover:text-white'}`;
+   ${active ? 'bg-white/[0.16] text-white' : 'text-white/80 hover:bg-white/[0.08] hover:text-white'}`;
+
+/** Nome fixo embaixo do ícone do trilho */
+const RailLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <span className="text-[11px] font-ui font-medium leading-none tracking-[0.01em] whitespace-nowrap">{children}</span>
+);
+
+/** Nome curto no trilho (o título completo continua no painel) */
+const RAIL_LABEL: Record<string, string> = { configuracoes: 'Ajustes' };
 
 export const AppSidebar: React.FC<AppSidebarProps> = ({
   currentRouteId,
@@ -267,9 +269,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         aria-pressed={isShown}
         className={railBtn(isRouteArea || isShown)}
       >
-        {(isRouteArea || isShown) && <span className="absolute -left-[14px] inset-y-2 w-[3px] rounded-r bg-white" aria-hidden="true" />}
         <Icon className="w-5 h-5" />
-        <RailTip label={a.title} hidden={showPanel} />
+        <RailLabel>{RAIL_LABEL[a.id] || a.title}</RailLabel>
       </button>
     );
   };
@@ -297,12 +298,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         aria-label="Navegação principal"
       >
         {/* Trilho: sempre com todos os ícones */}
-        <div className="w-[72px] h-full bg-omni-gradient text-white flex flex-col items-center py-3 gap-1 shrink-0 shadow-xl">
+        <div className="w-[86px] h-full bg-omni-gradient text-white flex flex-col items-center py-3 gap-1 shrink-0 shadow-xl">
           <button
             type="button"
             onClick={() => { onHomeClick(); if (onCloseMobile) onCloseMobile(); }}
             aria-label="OMNI - Página inicial"
-            className="group relative w-11 h-11 flex items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-1"
+            className="group relative w-11 h-11 flex items-center justify-center rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70 mb-4"
           >
             <img src="/omni-logo-branco.png" alt="" className="w-9 h-9 object-contain opacity-95 group-hover:opacity-100" />
             <RailTip label="OMNI" hint="Beta" hidden={showPanel} />
@@ -319,7 +320,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             className={railBtn(false)}
           >
             <Search className="w-5 h-5" />
-            <RailTip label="Nova busca" hint="/" hidden={showPanel} />
+            <RailLabel>Buscar</RailLabel>
           </button>
 
           <div className="w-8 h-px bg-white/15 my-2" aria-hidden="true" />
@@ -339,15 +340,17 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               className={railBtn(false)}
             >
               <RefreshCw className="w-5 h-5" />
-              <RailTip label="Atualizar do Confluence" hint={syncLabel} hidden={showPanel} />
+              <RailLabel>Atualizar</RailLabel>
+              <RailTip label="Última atualização" hint={syncLabel} hidden={showPanel} />
             </button>
           ) : (
             <div
               tabIndex={0}
               aria-label={`Dados atualizados em ${syncLabel}`}
-              className="group relative w-11 h-11 rounded-xl flex items-center justify-center text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="group relative w-[76px] py-1.5 rounded-xl flex flex-col items-center justify-center gap-1 text-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
               <Clock className="w-5 h-5" />
+              <RailLabel>Atualizado</RailLabel>
               <RailTip label="Dados atualizados em" hint={syncLabel} hidden={showPanel} />
             </div>
           )}
@@ -357,6 +360,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           {auth.info && !auth.info.local && auth.info.email && (
             <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>
               <LogOut className="w-5 h-5" />
+              <RailLabel>Sair</RailLabel>
               <RailTip label="Sair" hint={auth.info.email} hidden={showPanel} />
             </button>
           )}

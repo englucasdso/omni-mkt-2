@@ -84,10 +84,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         workspaceSwitchLocked={workspaceSwitchLocked}
       />
 
-      {/* Área Principal: recua o trilho (72px) e, com o painel aberto, o painel também */}
+      {/* Área Principal: recua o trilho (86px) e, com o painel aberto, o painel também */}
       <div 
         className="flex flex-col flex-1 min-w-0 w-full min-h-screen transition-[padding] duration-200"
-        style={{ paddingLeft: 'var(--sidebar-width, 72px)' }}
+        style={{ paddingLeft: 'var(--sidebar-width, 86px)' }}
       >
         {/* Mobile Header Bar: 56px em degradê omni-gradient com hambúrguer e logo */}
         <div className="md:hidden flex items-center justify-between px-4 h-14 bg-omni-gradient text-white sticky top-0 z-30 shadow-md">
