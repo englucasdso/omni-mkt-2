@@ -4,7 +4,7 @@ import { subscribeActivity } from '../services/activity';
 
 /**
  * Tela de espera ao abrir o OMNI.
- * Cobre a tela inteira até os dados da primeira tela chegarem, para ninguém
+ * Só nas telas que dependem da base de mapas (lista abaixo). Cobre a tela inteira até os dados chegarem, para ninguém
  * tentar mexer antes da hora. Depois disso não volta mais nesta sessão:
  * trocas dentro de uma tela usam o esqueleto daquela tela.
  *
@@ -22,19 +22,37 @@ const MENSAGENS = [
   'Quase pronto',
 ];
 
+/**
+ * Telas que dependem da base inteira de mapas: só nelas a tela de espera aparece.
+ * A visão do mapa (/mapa/...), as Trilhas, os Padrões, os Documentos, os Acessos e o
+ * teste do GA4 abrem direto, cada uma com o próprio carregamento.
+ */
+const TELAS_COM_ESPERA = new Set([
+  '/', '/cards', '/inventario', '/por-produto', '/por-parametro',
+  '/insights', '/conexoes', '/jornadas', '/saude-da-documentacao',
+]);
+
+function precisaDeEspera(): boolean {
+  if (typeof window === 'undefined') return false;
+  const caminho = window.location.pathname.replace(/\/+$/, '') || '/';
+  return TELAS_COM_ESPERA.has(caminho);
+}
+
 const MINIMO_MS = 700;
 const CALMA_MS = 400;
 const MAXIMO_MS = 45000;
 const TROCA_MS = 2200;
 
 export const BootScreen: React.FC = () => {
-  const [visivel, setVisivel] = useState(true);
+  // Decidido uma vez, na abertura: navegar depois não traz a tela de espera de volta
+  const [visivel, setVisivel] = useState(precisaDeEspera);
   const [indice, setIndice] = useState(0);
   const [progresso, setProgresso] = useState(8);
   const inicio = useRef(Date.now());
 
   // Quando liberar
   useEffect(() => {
+    if (!visivel) return;
     let calma: number | undefined;
     let fim: number | undefined;
     const liberar = () => {
