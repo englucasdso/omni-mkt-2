@@ -81,17 +81,40 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
   const input = 'w-full h-11 px-3.5 rounded-lg border border-omni-line bg-white text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/25 focus:border-omni-rubi';
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: 'linear-gradient(160deg, #3D000B 0%, #7B0209 46%, #CC092F 100%)' }}>
-      <main className="w-full max-w-sm bg-white rounded-2xl shadow-2xl p-7">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ background: '#7B0209' }}>
+    <div className="min-h-screen flex bg-white">
+      {/* Painel da marca: fica de lado, o formulário em fundo claro (some em telas estreitas) */}
+      <aside className="hidden md:flex relative overflow-hidden w-[38%] max-w-[520px] min-w-[380px] flex-col justify-between p-14 text-white"
+        style={{ background: 'linear-gradient(165deg, #9E0723 0%, #CC092F 100%)' }}>
+        <span aria-hidden="true" className="absolute rounded-full border border-white/15" style={{ width: 520, height: 520, right: -260, top: -160 }} />
+        <span aria-hidden="true" className="absolute rounded-full border border-white/15" style={{ width: 340, height: 340, right: -170, top: -70 }} />
+        <div className="relative flex items-center gap-3 text-xl font-heading font-bold tracking-wide">
+          <img src="/omni-logo-branco.png" alt="" className="w-8 h-8 object-contain" />OMNI
+        </div>
+        <div className="relative">
+          <h2 className="text-[38px] leading-[1.15] font-heading font-semibold max-w-[360px]">Governança de mensuração em um só lugar</h2>
+          <p className="mt-4 text-[15px] leading-relaxed text-[#FFD9E0] max-w-[340px]">Mapas, padrões e documentos de tagueamento do Bradesco, organizados e atualizados.</p>
+        </div>
+        <p className="relative text-xs text-[#FFC2CD]">MarTech Bradesco</p>
+      </aside>
+
+      <main className="flex-1 flex items-center justify-center p-6 bg-[#FBFBFC]">
+        <div className="w-full max-w-[360px]">
+        {/* Marca só aparece aqui quando o painel lateral some */}
+        <div className="md:hidden flex items-center gap-3 mb-8">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-omni-rubi">
             <img src="/omni-logo-branco.png" alt="" className="w-6 h-6 object-contain" />
           </div>
           <div>
-            <h1 className="text-lg font-heading font-bold text-omni-ink leading-tight">OMNI</h1>
+            <p className="text-lg font-heading font-bold text-omni-ink leading-tight">OMNI</p>
             <p className="text-xs text-omni-muted">Governança de mensuração</p>
           </div>
         </div>
+        {step !== 'ok' && (
+          <div className="mb-7">
+            <h1 className="text-2xl font-heading font-bold text-omni-ink">Entrar</h1>
+            <p className="mt-1.5 text-sm text-omni-muted">{step === 'email' ? 'Use seu e-mail corporativo.' : (notice || 'Digite o código que chegou no seu e-mail.')}</p>
+          </div>
+        )}
 
         {step === 'ok' ? (
           <div className="py-6 flex flex-col items-center text-center" role="status" aria-live="polite">
@@ -121,7 +144,6 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
           </form>
         ) : (
           <form onSubmit={enter} className="space-y-4">
-            {notice && <p className="text-sm text-omni-ink-secondary">{notice}</p>}
             <div>
               <label htmlFor="login-codigo" className="block text-sm font-semibold text-omni-ink mb-1.5">Código</label>
               <input id="login-codigo" ref={codeRef} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required
@@ -146,6 +168,7 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
             </div>
           </form>
         )}
+        </div>
       </main>
     </div>
   );
