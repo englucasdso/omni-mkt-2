@@ -14,11 +14,18 @@ export interface GtmTag {
   eventoDinamico: boolean;
   pausada: boolean;
   acionadores: string[];
+  acionadoresDetalhe?: { nome: string; tipo: string }[];
+  bloqueios?: string[];
+  parametros?: { nome: string; valor: string }[];
+  medicao?: string;
+  observacao?: string;
+  /** Link da tag no Tag Manager */
+  link?: string;
   alteradaEm: string | null;
 }
 export interface GtmTags {
   conteiner: { contaId: string; id: string; publicId: string; nome: string };
-  versao: { id: string; nome: string; publicadaEm: string | null };
+  versao: { id: string; nome: string; publicadaEm: string | null; link?: string };
   tags: GtmTag[];
   guardadoEm: string;
 }

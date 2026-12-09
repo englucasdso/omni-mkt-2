@@ -134,6 +134,28 @@ export function conteineresGtm({ atualizar = false } = {}) {
 }
 
 const valorParametro = (params, chave) => (params || []).find((p) => p.key === chave)?.value ?? '';
+/** Parâmetros do evento da tag GA4 (tabela "Parâmetros do evento" do Tag Manager). */
+function parametrosDoEvento(params) {
+  const out = [];
+  for (const p of params || []) {
+    if (!['eventSettingsTable', 'eventParameters'].includes(p.key) || !Array.isArray(p.list)) continue;
+    for (const linha of p.list) {
+      const campos = new Map((linha.map || []).map((m) => [m.key, m.value]));
+      const nome = campos.get('parameter') ?? campos.get('name') ?? '';
+      if (nome) out.push({ nome: String(nome), valor: String(campos.get('parameterValue') ?? campos.get('value') ?? '') });
+    }
+  }
+  return out;
+}
+
+const TIPOS_ACIONADOR = {
+  pageview: 'Visualização de página', domReady: 'DOM pronto', windowLoaded: 'Janela carregada', customEvent: 'Evento personalizado',
+  click: 'Clique', linkClick: 'Clique em link', formSubmission: 'Envio de formulário', historyChange: 'Mudança de histórico',
+  timer: 'Temporizador', scrollDepth: 'Rolagem', elementVisibility: 'Visibilidade de elemento', youTubeVideo: 'Vídeo do YouTube',
+  jsError: 'Erro de JavaScript', triggerGroup: 'Grupo de acionadores', init: 'Inicialização', consentInit: 'Inicialização de consentimento',
+};
+const tipoAcionador = (t) => TIPOS_ACIONADOR[t] || t || '';
+
 const quando = (fingerprint) => {
   const n = Number(fingerprint);
   return Number.isFinite(n) && n > 1e12 ? new Date(n).toISOString() : null;
@@ -146,7 +168,8 @@ export function tagsGtm(contaId, conteinerId, { atualizar = false } = {}) {
   if (!a || !c) throw Object.assign(new Error('Escolha um contêiner do Tag Manager.'), { etapa: 'entrada', status: 400 });
   return guardado(`gtm:tags:${a}:${c}`, atualizar, async () => {
     const v = await googleApi(`${GTM}/accounts/${a}/containers/${c}/versions:live`);
-    const acionadores = new Map((v.trigger || []).map((t) => [t.triggerId, { nome: t.name || '', tipo: t.type || '' }]));
+    const acionadores = new Map((v.trigger || []).map((t) => [t.triggerId, { nome: t.name || '', tipo: tipoAcionador(t.type) }]));
+    const nomeAcionador = (id) => acionadores.get(id) || { nome: `Acionador ${id}`, tipo: '' };
     const tags = (v.tag || []).map((t) => {
       const ga4Evento = t.type === 'gaawe';
       const nomeEvento = ga4Evento ? String(valorParametro(t.parameter, 'eventName')) : '';
@@ -159,13 +182,19 @@ export function tagsGtm(contaId, conteinerId, { atualizar = false } = {}) {
         nomeEvento,
         eventoDinamico: /\{\{.+\}\}/.test(nomeEvento),
         pausada: Boolean(t.paused),
-        acionadores: ids.map((id) => acionadores.get(id)?.nome || `Acionador ${id}`),
+        acionadores: ids.map((id) => nomeAcionador(id).nome),
+        acionadoresDetalhe: ids.map((id) => nomeAcionador(id)),
+        bloqueios: (t.blockingTriggerId || []).map((id) => nomeAcionador(id).nome),
+        parametros: parametrosDoEvento(t.parameter),
+        medicao: String(valorParametro(t.parameter, 'measurementIdOverride') || valorParametro(t.parameter, 'measurementId') || ''),
+        observacao: t.notes || '',
+        link: t.tagManagerUrl || '',
         alteradaEm: quando(t.fingerprint),
       };
     });
     return {
       conteiner: { contaId: a, id: c, publicId: v.container?.publicId || '', nome: v.container?.name || '' },
-      versao: { id: v.containerVersionId || '', nome: v.name || '', publicadaEm: quando(v.fingerprint) },
+      versao: { id: v.containerVersionId || '', nome: v.name || '', publicadaEm: quando(v.fingerprint), link: v.tagManagerUrl || '' },
       tags,
     };
   });

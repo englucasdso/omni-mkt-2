@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, GitCompareArrows, History, Link2Off, Pause, Tags, TriangleAlert } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronRight, ExternalLink, GitCompareArrows, History, Link2Off, Pause, Tags, TriangleAlert } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, type OndeNoMapa } from '../../domain/governanca/cruzamento';
@@ -44,6 +44,7 @@ export const TagsTriggersView: React.FC<{
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState<Aba>('todas');
   const [busca, setBusca] = useState('');
+  const [aberta, setAberta] = useState<string | null>(null);
 
   const ler = useCallback((atualizar?: boolean) => {
     if (!conteiner) return;
@@ -158,6 +159,11 @@ export const TagsTriggersView: React.FC<{
             <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-3.5 mt-[18px]">
               <div className="bg-white border border-[#E6E9EE] rounded-xl px-[18px] py-4">
                 <p className="text-sm font-bold text-omni-ink flex items-center gap-2"><History className="w-4 h-4 text-omni-muted" /> Última publicação</p>
+                {dados.versao.link && (
+                  <a href={dados.versao.link} target="_blank" rel="noreferrer" className="float-right -mt-6 inline-flex items-center gap-1 text-[12.5px] font-semibold text-omni-bordo hover:underline">
+                    Ver no Tag Manager <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
                 <Linha2 rotulo={`Versão ${dados.versao.id || '—'}`} valor={dados.versao.publicadaEm ? new Date(dados.versao.publicadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} />
                 <Linha2 rotulo="Nome da versão" valor={dados.versao.nome || 'sem nome'} />
                 <Linha2 rotulo={`Alteradas nos últimos ${DIAS_RECENTES} dias`} valor={`${fmt(linhas.filter((l) => l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente).length)} tags`} />
@@ -204,21 +210,39 @@ export const TagsTriggersView: React.FC<{
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={6} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.map((l) => (
-                  <tr key={l.tag.id} className="border-b border-[#F1F3F6] last:border-0">
+                {visiveis.map((l) => {
+                  const expandida = aberta === l.tag.id;
+                  return (
+                  <React.Fragment key={l.tag.id}>
+                  <tr className={`border-b border-[#F1F3F6] cursor-pointer hover:bg-[#FBFBFC] ${expandida ? 'bg-[#FBFBFC]' : ''}`}
+                    onClick={() => setAberta(expandida ? null : l.tag.id)} aria-expanded={expandida}>
                     <td className="px-[18px] py-[11px]">
-                      <span className="font-mono text-[12.5px] text-omni-ink">{l.tag.nome}</span>
-                      {l.tag.ga4Evento && l.tag.nomeEvento && l.tag.nomeEvento !== l.tag.nome && (
-                        <span className="block text-[11.5px] text-omni-muted font-mono">evento: {l.tag.nomeEvento}</span>
-                      )}
+                      <div className="flex items-start gap-1.5">
+                        {expandida ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 text-omni-muted shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 text-omni-muted shrink-0" />}
+                        <div>
+                          <span className="font-mono text-[12.5px] text-omni-ink">{l.tag.nome}</span>
+                          {l.tag.ga4Evento && l.tag.nomeEvento && l.tag.nomeEvento !== l.tag.nome && (
+                            <span className="block text-[11.5px] text-omni-muted font-mono">evento: {l.tag.nomeEvento}</span>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{tipoTag(l.tag)}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.tag.acionadores.length ? l.tag.acionadores.join(', ') : <span className="text-[#A0A6B0]">—</span>}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary tabular-nums">{dataCurta(l.tag.alteradaEm)}</td>
-                    <td className="px-[18px] py-[11px]"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
+                    <td className="px-[18px] py-[11px]" onClick={(e) => e.stopPropagation()}><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
                     <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
-                ))}
+                  {expandida && (
+                    <tr className="border-b border-[#F1F3F6] bg-[#FBFBFC]">
+                      <td colSpan={6} className="px-[18px] pb-4 pt-1">
+                        <DetalheTag tag={l.tag} />
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
+                  );
+                })}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={6} className="px-[18px] py-8 text-center text-sm text-omni-muted">
                     {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda tag de evento tem acionador e mapa.' : aba === 'recentes' ? `Nenhuma tag alterada nos últimos ${DIAS_RECENTES} dias.` : 'Nenhuma tag na versão publicada.'}
@@ -235,6 +259,52 @@ export const TagsTriggersView: React.FC<{
     </div>
   );
 };
+
+/** Detalhe da tag: o que dá para ver sem sair do OMNI, e o link para o Tag Manager. */
+const DetalheTag: React.FC<{ tag: GtmTag }> = ({ tag }) => (
+  <div className="ml-5 grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-4 text-[12.5px]">
+    <div className="space-y-2">
+      {tag.ga4Evento && (
+        <Campo rotulo="Nome do evento"><span className="font-mono">{tag.nomeEvento || '—'}</span></Campo>
+      )}
+      {tag.medicao && <Campo rotulo="ID de medição"><span className="font-mono">{tag.medicao}</span></Campo>}
+      <Campo rotulo="Acionadores">
+        {tag.acionadoresDetalhe?.length
+          ? tag.acionadoresDetalhe.map((a) => <span key={a.nome} className="block">{a.nome}{a.tipo ? <span className="text-omni-muted"> · {a.tipo}</span> : null}</span>)
+          : <span className="text-[#B45309] font-semibold">Nenhum: a tag nunca dispara</span>}
+      </Campo>
+      {tag.bloqueios && tag.bloqueios.length > 0 && <Campo rotulo="Exceções">{tag.bloqueios.join(', ')}</Campo>}
+      <Campo rotulo="Situação no contêiner">{tag.pausada ? 'Pausada' : 'Ativa'}{tag.alteradaEm ? ` · alterada em ${new Date(tag.alteradaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}</Campo>
+      {tag.observacao && <Campo rotulo="Observação">{tag.observacao}</Campo>}
+      {tag.link ? (
+        <a href={tag.link} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}
+          className="inline-flex items-center gap-1.5 mt-1 font-semibold text-omni-bordo hover:underline">
+          Abrir no Tag Manager <ExternalLink className="w-3.5 h-3.5" />
+        </a>
+      ) : null}
+    </div>
+    <div>
+      <p className="text-[11.5px] font-semibold text-omni-muted mb-1.5">Parâmetros do evento</p>
+      {tag.parametros && tag.parametros.length > 0 ? (
+        <div className="rounded-lg border border-omni-line bg-white overflow-hidden">
+          {tag.parametros.map((p) => (
+            <div key={p.nome} className="grid grid-cols-[180px_1fr] gap-3 px-3 py-1.5 border-b border-omni-line-subtle last:border-0 font-mono text-[12px]">
+              <span className="text-omni-ink truncate" title={p.nome}>{p.nome}</span>
+              <span className="text-omni-ink-secondary break-all">{p.valor || '—'}</span>
+            </div>
+          ))}
+        </div>
+      ) : <p className="text-omni-muted">{tag.ga4Evento ? 'A tag não envia parâmetros próprios.' : 'Não é uma tag de evento GA4.'}</p>}
+    </div>
+  </div>
+);
+
+const Campo: React.FC<{ rotulo: string; children: React.ReactNode }> = ({ rotulo, children }) => (
+  <div className="grid grid-cols-[140px_1fr] gap-3">
+    <span className="text-omni-muted">{rotulo}</span>
+    <span className="text-omni-ink">{children}</span>
+  </div>
+);
 
 const Linha2: React.FC<{ rotulo: string; valor: string; alerta?: boolean; ultima?: boolean }> = ({ rotulo, valor, alerta, ultima }) => (
   <div className={`flex justify-between gap-3 text-[13px] py-[7px] text-omni-ink ${ultima ? '' : 'border-b border-dashed border-[#EEF0F3]'}`}>
