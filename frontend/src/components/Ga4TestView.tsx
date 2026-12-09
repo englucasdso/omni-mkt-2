@@ -12,6 +12,7 @@ interface Status {
   conectado: boolean;
   conectadoEm: string | null;
   tagManagerAutorizado?: boolean;
+  proxyPedeCredencial?: boolean;
   proxy: { url: string; autenticado: boolean };
 }
 interface TestResult {
@@ -70,7 +71,7 @@ export const Ga4TestView: React.FC = () => {
     setMsg(null);
     try {
       setSt(await call('/proxy', { url: proxyUrl, user: proxyUser, pass: proxyPass }));
-      setMsg({ tipo: 'ok', texto: 'Proxy guardado. A senha fica só na memória e some quando o OMNI reinicia.' });
+      setMsg({ tipo: 'ok', texto: 'Guardado. O endereço fica salvo; usuário e senha valem até o OMNI fechar.' });
     } catch (e: any) { setMsg({ tipo: 'erro', texto: e.message }); }
   };
 
@@ -108,14 +109,15 @@ export const Ga4TestView: React.FC = () => {
         <button type="button" onClick={load} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}><RefreshCw className="w-4 h-4" />Atualizar</button>
       </Step>
 
-      <Step ok={Boolean(st?.proxy.url)} icon={Network} title="2. Proxy do banco">
-        <p>O mesmo endereço usado no npm. A senha não é gravada em lugar nenhum.</p>
+      <Step ok={Boolean(st?.proxy.url && st?.proxy.autenticado)} icon={Network} title="2. Proxy do banco">
+        <p>O endereço fica guardado. Usuário e senha de rede valem até o OMNI fechar e nunca são gravados: depois de reiniciar, é só digitar os dois de novo.</p>
+        {st?.proxyPedeCredencial && <p className="text-[#B45309]">O OMNI foi reiniciado: informe seu usuário e senha de rede para voltar a ler o GA4 e o Tag Manager.</p>}
         <div className="grid sm:grid-cols-3 gap-2">
           <input className={input} placeholder="endereço:porta" value={proxyUrl} onChange={(e) => setProxyUrl(e.target.value)} aria-label="Endereço do proxy" />
           <input className={input} placeholder="usuário (se pedir)" value={proxyUser} onChange={(e) => setProxyUser(e.target.value)} aria-label="Usuário do proxy" autoComplete="off" />
           <input className={input} type="password" placeholder="senha (se pedir)" value={proxyPass} onChange={(e) => setProxyPass(e.target.value)} aria-label="Senha do proxy" autoComplete="off" />
         </div>
-        <button type="button" onClick={saveProxy} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Guardar proxy</button>
+        <button type="button" onClick={saveProxy} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Guardar</button>
       </Step>
 
       <Step ok={Boolean(st?.conectado)} icon={KeyRound} title="3. Conectar com o Google">

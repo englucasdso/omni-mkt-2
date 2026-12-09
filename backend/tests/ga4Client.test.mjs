@@ -59,3 +59,11 @@ test('Proxy aceita o túnel: o pedido segue pelo socket aberto', async () => {
 test('Teste sem login pede para conectar', async () => {
   await assert.rejects(ga4.runTest('151569123'), (e) => e.etapa === 'login');
 });
+
+test('Proxy: o endereço fica gravado sem usuário e senha; credenciais só na memória', () => {
+  ga4.setProxy({ url: 'http://fulano:minhasenha@proxy.banco:8080', user: 'fulano', pass: 'outrasenha' });
+  const gravado = fs.readFileSync(path.join(dir, 'ga4-proxy.json'), 'utf8');
+  assert.ok(gravado.includes('proxy.banco:8080'));
+  assert.ok(!gravado.includes('minhasenha') && !gravado.includes('outrasenha') && !gravado.includes('fulano'));
+  assert.equal(ga4.status().proxyPedeCredencial, false);
+});

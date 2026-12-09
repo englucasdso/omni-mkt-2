@@ -194,8 +194,8 @@ export const dataCurta = (iso: string | null | undefined) =>
 /** O que fazer quando a fonte falha, conforme a etapa. */
 export function dicaPorEtapa(etapa: string | null, ehServidor: boolean): string {
   if (etapa === 'proxy' || etapa === 'rede') return ehServidor
-    ? 'Na tela de teste do GA4 (Configurações › Integrações), informe o proxy do banco de novo. Ele fica só na memória e some quando o OMNI reinicia.'
-    : 'O proxy do banco precisa ser informado de novo na máquina do servidor. Avise quem cuida do OMNI.';
+    ? 'Em Configurações › Integrações, informe seu usuário e senha de rede no passo do proxy. O endereço já fica guardado; usuário e senha valem até o OMNI fechar.'
+    : 'O usuário e a senha do proxy precisam ser informados de novo na máquina do servidor. Avise quem cuida do OMNI.';
   if (etapa === 'login' || etapa === 'token' || etapa === 'credencial' || etapa === 'escopo') return ehServidor
     ? 'Abra Configurações › Integrações › GA4 e clique em Conectar com o Google.'
     : 'O login do Google precisa ser refeito na máquina do servidor. Avise quem cuida do OMNI.';

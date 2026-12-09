@@ -5,7 +5,7 @@
  * nunca irem para o Git nem para o zip.
  *   %USERPROFILE%\omni-secrets\ga4-oauth-client.json  (baixado do GCP, "Desktop app")
  *   %USERPROFILE%\omni-secrets\ga4-token.json         (criado pelo OMNI ao conectar)
- * A senha do proxy nunca é gravada: fica só na memória enquanto o OMNI está de pé.
+ * Do proxy, só o endereço é gravado (ga4-proxy.json). Usuário e senha ficam só na memória.
  */
 import fs from 'fs';
 import os from 'os';
@@ -23,13 +23,34 @@ const SCOPE_GTM = 'https://www.googleapis.com/auth/tagmanager.readonly';
 const SCOPE = `${SCOPE_GA4} ${SCOPE_GTM}`;
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
 
-/* ---------- proxy (endereço guardado em memória; senha nunca vai para disco) ---------- */
-const proxy = { url: process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || '', user: '', pass: '' };
+/* ---------- proxy ----------
+ * O endereço fica gravado em omni-secrets\ga4-proxy.json (sobrevive a reinício e deploy).
+ * Usuário e senha ficam só na memória: nunca vão para disco.
+ */
+const PROXY_FILE = path.join(SECRETS_DIR, 'ga4-proxy.json');
+
+/** Endereço gravado, sem nenhum usuário ou senha que alguém tenha colado junto. */
+function enderecoGravado() {
+  try {
+    const url = String(JSON.parse(fs.readFileSync(PROXY_FILE, 'utf8')).url || '');
+    return url.replace(/\/\/[^@/]*@/, '//');
+  } catch {
+    return '';
+  }
+}
+
+const proxy = { url: process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || enderecoGravado(), user: '', pass: '' };
 
 export function setProxy({ url, user, pass }) {
   proxy.url = String(url || '').trim();
   proxy.user = String(user || '');
   proxy.pass = String(pass || '');
+  // Grava só o endereço (sem credenciais), para não precisar digitar de novo
+  const semCredencial = proxy.url.replace(/\/\/[^@/]*@/, '//');
+  try {
+    fs.mkdirSync(SECRETS_DIR, { recursive: true });
+    fs.writeFileSync(PROXY_FILE, JSON.stringify({ url: semCredencial }, null, 2), { encoding: 'utf8', mode: 0o600 });
+  } catch { /* sem permissão de escrita: segue só em memória */ }
 }
 
 /** Endereço do proxy para mostrar na tela, sem usuário e senha */
@@ -129,6 +150,8 @@ export function status() {
     conectadoEm: token?.conectado_em || null,
     tagManagerAutorizado: Boolean(token?.scope && String(token.scope).includes('tagmanager')),
     proxy: proxyInfo(),
+    // Endereço gravado, mas usuário e senha ainda não informados desde que o OMNI abriu
+    proxyPedeCredencial: Boolean(proxy.url) && !proxy.user && !/\/\/[^@/]+@/.test(proxy.url),
   };
 }
 
