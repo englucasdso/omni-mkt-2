@@ -162,7 +162,8 @@ export const ConversionEventsView: React.FC<{
               </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'alerta', rotulo: 'Com alerta' }, { id: 'candidatos', rotulo: 'Candidatos' }]} />
             </div>
-            <table className="w-full text-[13px] border-collapse">
+            <table className="w-full table-fixed text-[13px] border-collapse">
+              <colgroup><col className="w-[32%]" /><col className="w-[170px]" /><col /><col className="w-[130px]" /><col className="w-[170px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
                   <th className="text-left px-[18px] py-2.5 pl-[36px]">Evento</th>
@@ -183,12 +184,12 @@ export const ConversionEventsView: React.FC<{
                   <tr className={`border-b border-[#F1F3F6] cursor-pointer hover:bg-[#FBFBFC] ${expandido ? 'bg-[#FBFBFC]' : ''}`}
                     onClick={() => setAberto(expandido ? null : l.evento.nome)} aria-expanded={expandido}>
                     <td className="px-[18px] py-[11px]">
-                      <span className="font-mono text-[12.5px] text-omni-ink inline-flex items-center">
+                      <span className="font-mono text-[12.5px] text-omni-ink flex items-center min-w-0">
                         {expandido ? <ChevronDown className="w-3.5 h-3.5 mr-1 text-omni-muted shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mr-1 text-omni-muted shrink-0" />}
                         {l.evento.conversao
                           ? <Star className="w-[15px] h-[15px] text-[#E0A100] mr-1.5 shrink-0" aria-label="Evento de conversão" />
                           : <span className="inline-block w-[21px]" />}
-                        {l.evento.nome}
+                        <span className="min-w-0 break-all">{l.evento.nome}</span>
                       </span>
                     </td>
                     <td className="px-[18px] py-[11px] text-right font-semibold tabular-nums whitespace-nowrap">

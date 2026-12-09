@@ -182,7 +182,8 @@ export const DimensionsView: React.FC<{
               </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'sem_registro', rotulo: 'Sem registro' }, { id: 'sem_uso', rotulo: 'Sem uso nos mapas' }]} />
             </div>
-            <table className="w-full text-[13px] border-collapse">
+            <table className="w-full table-fixed text-[13px] border-collapse">
+              <colgroup><col className="w-[22%]" /><col className="w-[20%]" /><col className="w-[90px]" /><col /><col className="w-[110px]" /><col className="w-[170px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
                   <th className="text-left px-[18px] py-2.5">Parâmetro</th>
@@ -199,7 +200,7 @@ export const DimensionsView: React.FC<{
                 ))}
                 {visiveis.map((l) => (
                   <tr key={l.chave} className="border-b border-[#F1F3F6] last:border-0">
-                    <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink">{l.parametro}</td>
+                    <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink break-all">{l.parametro}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.nomeGa4 || <span className="text-[#A0A6B0]">—</span>}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.escopo || <span className="text-[#A0A6B0]">—</span>}</td>
                     <td className="px-[18px] py-[11px]">

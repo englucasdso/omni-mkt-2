@@ -1,6 +1,6 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { Menu } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { RouteSkeleton } from './Skeleton';
 import { AppSidebar, NavItem } from './AppSidebar';
 import type { Workspace } from '../services/workspace';
@@ -158,6 +158,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         <footer className="mt-auto w-full border-t border-omni-line bg-white/70 backdrop-blur-sm py-3 px-6 lg:px-8 flex flex-col sm:flex-row justify-between items-center gap-2 text-[11.5px] font-ui text-omni-muted z-10">
           <p className="text-center sm:text-left">Primeira versão, em avaliação. Números e telas ainda podem mudar.</p>
           <div className="flex items-center gap-3">
+            <Link to="/contribuidores" className="text-omni-ink-secondary hover:text-omni-bordo hover:underline">Contribuidores</Link>
+            <span className="text-omni-line" aria-hidden="true">|</span>
             <a
               href="mailto:lucas.doliveira@bradesco.com.br?subject=OMNI%20Beta%20-%20Feedback"
               className="text-omni-ink-secondary hover:text-omni-bordo hover:underline"

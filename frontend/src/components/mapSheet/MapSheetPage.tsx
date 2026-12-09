@@ -12,6 +12,9 @@ import {
 import { formatUltimaSincronizacao } from '../../utils/helpers';
 import { normalizarStatus, rotuloContagemStatus } from '../../utils/statusUtils';
 import { StatusCounts } from '../badges/StatusCounts';
+import { useNoArDoMapa, type NoArDaTela } from '../../domain/governanca/mapaNoAr';
+import { chaveEvento } from '../../domain/governanca/cruzamento';
+import { CelulaGa4, CelulaGtm, FaixaNoAr, LinksNoAr, QuadroNoAr } from './NoAr';
 
 /**
  * Visão do mapa para leitura e exportação: página própria (/mapa/:id), com link
@@ -184,7 +187,7 @@ const BarraEtapa: React.FC<{ status: Record<string, number>; total: number }> = 
 const nomeEtapa = (e: EtapaIndice, unica: boolean) => e.title || (unica ? 'Todas as telas' : 'Sem etapa');
 
 /** Na tela: tudo recolhido; clicar na etapa mostra os eventos, clicar no evento mostra as telas. Só clicar na tela leva até ela. */
-const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
+const IndiceJornada: React.FC<{ etapas: EtapaIndice[]; noAr?: Map<number, NoArDaTela> | null }> = ({ etapas, noAr }) => {
   const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const toggle = (k: string) => setAbertos((cur) => ({ ...cur, [k]: !cur[k] }));
   const unica = etapas.length === 1;
@@ -224,6 +227,10 @@ const IndiceJornada: React.FC<{ etapas: EtapaIndice[] }> = ({ etapas }) => {
                                     title={getStatusStyle(t.status).label} aria-label={getStatusStyle(t.status).label} />
                                   <span className="shrink-0 font-semibold">Tela {t.n}</span>
                                   {t.rotulo && <span className="truncate text-omni-muted">{t.rotulo}</span>}
+                                  {noAr?.get(t.n - 1) && (
+                                    <span className={`ml-auto shrink-0 w-1.5 h-1.5 rounded-full ring-2 ${noAr.get(t.n - 1)!.chega ? 'bg-emerald-500 ring-emerald-100' : 'bg-slate-300 ring-slate-100'}`}
+                                      title={noAr.get(t.n - 1)!.chega ? 'Chega no GA4' : 'Sem disparo no GA4 em 30 dias'} />
+                                  )}
                                 </a>
                               </li>
                             ))}
@@ -259,9 +266,19 @@ export const MapSheetPage: React.FC = () => {
   const { id = '' } = useParams();
   const [search] = useSearchParams();
   const [map, setMap] = useState<Artifact | null>(null);
+  const [todos, setTodos] = useState<Artifact[]>([]);
   const [state, setState] = useState<'loading' | 'ok' | 'notfound' | 'error'>('loading');
   const [error, setError] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+
+  const noAr = useNoArDoMapa(map, todos);
+  const carregandoNoAr = noAr.estado === 'carregando';
+  const semDimensao = (tela: number, caminho: string) => {
+    const lista = noAr.porTela.get(tela)?.semDimensao;
+    if (!lista?.length) return false;
+    const k = chaveEvento(String(caminho).split('.').pop() || '');
+    return lista.some((n) => chaveEvento(n) === k);
+  };
 
   // O espaço vem do link (?espaco=be); sem ele, o espaço ativo
   const espaco = search.get('espaco');
@@ -272,6 +289,7 @@ export const MapSheetPage: React.FC = () => {
     fetchInventory()
       .then((d) => {
         const found = d.resultados.find((a: Artifact) => String(a.id) === String(id));
+        setTodos(d.resultados || []);
         if (found) { setMap(found); setState('ok'); document.title = `${found.titulo} · OMNI`; } else setState('notfound');
       })
       .catch((e) => { setError(e?.message || 'Erro ao carregar a base.'); setState('error'); });
@@ -308,8 +326,8 @@ export const MapSheetPage: React.FC = () => {
   const headerCards: [string, React.ReactNode][] = [
     ['Produto', header.produto],
     ['Nº da task', header.task],
-    ['Propriedade GA4 / Stream', header.ga4],
-    ['GTM', header.gtm],
+    ['Propriedade GA4 / Stream', header.ga4 ? <CelulaGa4 bruto={header.ga4} fontes={noAr.fontes} carregando={carregandoNoAr} /> : ''],
+    ['GTM', header.gtm ? <CelulaGtm bruto={header.gtm} fontes={noAr.fontes} versao={noAr.versao} carregando={carregandoNoAr} /> : ''],
     ['Firebase', header.firebase],
     ['Domínio', header.dominio],
     ['Figma', header.figma ? <a href={header.figma} target="_blank" rel="noreferrer" className="text-omni-bordo hover:underline">Abrir no Figma</a> : ''],
@@ -381,6 +399,17 @@ export const MapSheetPage: React.FC = () => {
               </div>
             </div>
           )}
+          {map.screens?.length ? (
+            noAr.estado === 'pronto'
+              ? <FaixaNoAr temGa4={noAr.temGa4} temGtm={noAr.temGtm} ga4Bruto={header.ga4} gtmBruto={header.gtm} resumo={noAr.resumo} />
+              : noAr.estado === 'sem_fonte' && (
+                <p className="text-[12.5px] text-omni-muted border border-omni-line rounded-xl bg-[#FBFBFC] px-3.5 py-2.5 print:hidden">
+                  {noAr.erro || (!header.ga4 && !header.gtm
+                    ? 'O mapa não informa o GA4 nem o GTM no cabeçalho, então o OMNI não mostra o que está no ar. Inclua os IDs no Confluence.'
+                    : 'O GA4 e o GTM informados no cabeçalho não estão entre os que o OMNI acessa.')}
+                </p>
+              )
+          ) : null}
         </div>
       </section>
 
@@ -389,7 +418,8 @@ export const MapSheetPage: React.FC = () => {
         {showIndex && (
           <nav aria-label="Etapas da jornada" className="flex-[1_1_240px] max-w-[290px] bg-white border border-omni-line rounded-2xl p-4 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto omni-no-scrollbar print:static print:overflow-visible print:max-w-none print:max-h-none print:border-0 print:p-0 print:mb-6">
             <div className="text-sm font-semibold text-omni-ink mb-2">Jornada</div>
-            <IndiceJornada etapas={sections} />
+            <IndiceJornada etapas={sections} noAr={noAr.estado === 'pronto' && noAr.temGa4 ? noAr.porTela : null} />
+            <LinksNoAr fontes={noAr.fontes} />
           </nav>
         )}
 
@@ -427,7 +457,11 @@ export const MapSheetPage: React.FC = () => {
                                 <tbody>
                                   {sn.parameters.map((p, pi) => (
                                     <tr key={pi} className="border-t border-omni-line-subtle">
-                                      <td className="px-3 py-1.5 font-mono text-omni-ink">{p.path || p.name}</td>
+                                      <td className="px-3 py-1.5 font-mono text-omni-ink">{p.path || p.name}
+                                        {semDimensao(s.screen_index, p.path || p.name) && (
+                                          <span className="ml-2 font-sans text-[10.5px] font-semibold text-[#B45309] bg-[#FFF7ED] rounded px-1.5 py-px print:hidden" title="Não está registrado como dimensão personalizada no GA4: o dado chega, mas não aparece nos relatórios">sem dimensão</span>
+                                        )}
+                                      </td>
                                       <td className="px-3 py-1.5 font-mono text-omni-ink-secondary break-all">{String(p.normalized_value ?? p.raw_value ?? '')}</td>
                                     </tr>
                                   ))}
@@ -438,7 +472,7 @@ export const MapSheetPage: React.FC = () => {
                           <SnippetCode snippet={sn} />
                         </div>
                       ))}
-                      {(s.instruction || s.additional_information || s.evidence || s.evidence_image) && (
+                      {(s.instruction || s.additional_information || s.evidence || s.evidence_image || noAr.porTela.get(s.screen_index)) && (
                         <div className="grid gap-3 sm:grid-cols-2">
                           {s.instruction && (
                             <div className="bg-omni-mist rounded-xl px-4 py-3">
@@ -451,6 +485,9 @@ export const MapSheetPage: React.FC = () => {
                               <div className="text-xs font-semibold text-omni-ink mb-1">Para o dev</div>
                               <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.additional_information}</p>
                             </div>
+                          )}
+                          {noAr.porTela.get(s.screen_index) && (
+                            <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} />
                           )}
                           {(s.evidence || s.evidence_image) && (
                             <div className="bg-[#FFF6F7] border border-[#F6D3D9] rounded-xl px-4 py-3">

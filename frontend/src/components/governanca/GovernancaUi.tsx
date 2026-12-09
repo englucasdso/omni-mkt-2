@@ -77,7 +77,7 @@ export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMa
     <div ref={ref} className="relative inline-flex items-center gap-1.5 max-w-full">
       <button type="button" onClick={() => onOpenMap(primeiro.mapa, primeiro.telaIndice)}
         className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer min-w-0">
-        <span className="truncate max-w-[260px]" title={primeiro.mapa.titulo}>{primeiro.mapa.titulo}</span> <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
+        <span className="truncate min-w-0 max-w-[260px]" title={primeiro.mapa.titulo}>{primeiro.mapa.titulo}</span> <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
       </button>
       {primeiro.via && primeiro.via !== 'nome' && (
         <span className="shrink-0 text-[10.5px] text-omni-muted" title={primeiro.detalhe}>{ROTULO_VIA[primeiro.via]}</span>

@@ -94,7 +94,7 @@ export function pareceConversao(nome: string): boolean {
 const CAMPOS_CAMINHO = ['page_location', 'page_path', 'page_url', 'url', 'path', 'screen.path', 'screen_path', 'pagepath'];
 const CAMPOS_TITULO = ['page_title', 'title', 'screen.name', 'screen_name', 'firebase_screen'];
 
-interface TelaComValores { mapa: Artifact; tela: ScreenItem; caminhos: string[]; titulos: string[] }
+export interface TelaComValores { mapa: Artifact; tela: ScreenItem; caminhos: string[]; titulos: string[] }
 
 /** Caminhos de página e nomes de tela que cada tela dos mapas declara nos parâmetros. */
 export function telasComValores(artifacts: Artifact[]): TelaComValores[] {
@@ -157,7 +157,7 @@ export function descreverCondicao(c: { campo: string; comparacao: string; valor:
 }
 
 /** Telas dos mapas que atendem às condições de uma regra de "Criar evento". */
-function telasDaRegra(regra: Ga4Regra, telas: TelaComValores[], indice: Map<string, OndeNoMapa[]>): OndeNoMapa[] {
+export function telasDaRegra(regra: Ga4Regra, telas: TelaComValores[], indice: Map<string, OndeNoMapa[]>): OndeNoMapa[] {
   const testaveis = regra.condicoes.filter((c) => c.campo !== 'event_name');
   const detalhe = `regra no fluxo ${regra.fluxo}: ${regra.condicoes.map(descreverCondicao).join(' e ')}`;
   if (testaveis.length === 0) {

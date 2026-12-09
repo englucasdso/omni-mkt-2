@@ -174,7 +174,8 @@ export const ReceivedEventsView: React.FC<{
               </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'fora', rotulo: 'Fora do mapa' }, { id: 'queda', rotulo: 'Parou ou caiu' }, { id: 'sem_disparo', rotulo: 'Sem disparo' }]} />
             </div>
-            <table className="w-full text-[13px] border-collapse">
+            <table className="w-full table-fixed text-[13px] border-collapse">
+              <colgroup><col className="w-[34%]" /><col className="w-[170px]" /><col className="w-[76px]" /><col /><col className="w-[170px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
                   <th className="text-left px-[18px] py-2.5">Evento</th>
@@ -190,14 +191,14 @@ export const ReceivedEventsView: React.FC<{
                 ))}
                 {visiveis.slice(0, MAX).map((l) => (
                   <tr key={`${l.recebido ? 'r' : 'm'}:${l.nome}`} className="border-b border-[#F1F3F6] last:border-0">
-                    <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink">{l.nome}</td>
+                    <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink break-all">{l.nome}</td>
                     <td className="px-[18px] py-[11px] text-right font-semibold tabular-nums whitespace-nowrap">
                       {l.recebido ? <><Tendencia serie={l.serie} alerta={l.situacao.tipo === 'alerta'} />{fmt(l.total)}</> : <span className="text-[#A0A6B0]">0</span>}
                     </td>
                     <td className={`px-[18px] py-[11px] text-right tabular-nums text-[12.5px] ${l.variacao !== null && l.variacao <= -50 ? 'text-[#B45309] font-semibold' : 'text-omni-ink-secondary'}`}>
                       {l.variacao === null ? <span className="text-[#A0A6B0]">—</span> : `${l.variacao > 0 ? '+' : ''}${fmt(l.variacao)}%`}
                     </td>
-                    <td className="px-[18px] py-[11px]"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
+                    <td className="px-[18px] py-[11px] min-w-0"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
                     <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
                 ))}

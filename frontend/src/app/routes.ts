@@ -21,7 +21,8 @@ export type AppView =
   | 'tags'
   | 'dimensoes'
   | 'recebidos'
-  | 'historico';
+  | 'historico'
+  | 'contribuidores';
 
 export const ROUTES: Record<AppView, string> = {
   initial: '/',
@@ -43,6 +44,7 @@ export const ROUTES: Record<AppView, string> = {
   dimensoes: '/governanca/parametros-e-dimensoes',
   recebidos: '/governanca/eventos-recebidos',
   historico: '/governanca/historico-de-mudancas',
+  contribuidores: '/contribuidores',
 };
 
 const VIEW_BY_PATH: Record<string, AppView> = Object.fromEntries(
