@@ -123,7 +123,7 @@ export const NAV_AREAS: NavArea[] = [
         question: 'O que chega e o que importa?',
         items: [
           { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star },
-          { id: 'em_breve_recebidos', label: 'Eventos recebidos', path: '', icon: Activity, soon: true },
+          { id: 'recebidos', label: 'Eventos recebidos', path: ROUTES.recebidos, icon: Activity },
           { id: 'dimensoes', label: 'Parâmetros e dimensões', path: ROUTES.dimensoes, icon: SlidersHorizontal },
         ],
       },
@@ -132,7 +132,7 @@ export const NAV_AREAS: NavArea[] = [
         question: 'O que está configurado e quem mexeu?',
         items: [
           { id: 'tags', label: 'Tags e acionadores', path: ROUTES.tags, icon: Tags },
-          { id: 'em_breve_historico', label: 'Histórico de mudanças', path: '', icon: History, soon: true },
+          { id: 'historico', label: 'Histórico de mudanças', path: ROUTES.historico, icon: History },
         ],
       },
       {

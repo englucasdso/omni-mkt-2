@@ -148,7 +148,7 @@ const ConexoesSkeleton: React.FC = () => (
   </div>
 );
 
-export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4' | 'conversoes' | 'tags' | 'dimensoes';
+export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4' | 'conversoes' | 'tags' | 'dimensoes' | 'recebidos' | 'historico';
 
 const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   cards: { title: 'Artefatos', subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
@@ -167,10 +167,12 @@ const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   conversoes: { title: 'Eventos de conversão', subtitle: '' },
   tags: { title: 'Tags e acionadores', subtitle: '' },
   dimensoes: { title: 'Parâmetros e dimensões', subtitle: '' },
+  recebidos: { title: 'Eventos recebidos', subtitle: '' },
+  historico: { title: 'Histórico de mudanças', subtitle: '' },
 };
 
 /** Telas sem cabeçalho padrão: o esqueleto mostra só o formato do conteúdo. */
-const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas', 'conversoes', 'tags', 'dimensoes'];
+const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas', 'conversoes', 'tags', 'dimensoes', 'recebidos', 'historico'];
 
 /** Jornadas: os três seletores no topo e a área do quadro. */
 const JornadasSkeleton: React.FC = () => (
@@ -197,7 +199,7 @@ const KIND_BY_PATH: Record<string, ViewSkeletonKind> = {
   '/por-parametro': 'parametro', '/saude-da-documentacao': 'saude', '/conexoes': 'conexoes', '/jornadas': 'jornadas',
   '/controle-de-documentos': 'documentos', '/base-de-padroes': 'padroes', '/trilhas': 'trilhas',
   '/acessos': 'acessos', '/integracoes/ga4': 'ga4',
-  '/governanca/eventos-de-conversao': 'conversoes', '/governanca/tags-e-acionadores': 'tags', '/governanca/parametros-e-dimensoes': 'dimensoes',
+  '/governanca/eventos-de-conversao': 'conversoes', '/governanca/tags-e-acionadores': 'tags', '/governanca/parametros-e-dimensoes': 'dimensoes', '/governanca/eventos-recebidos': 'recebidos', '/governanca/historico-de-mudancas': 'historico',
 };
 
 /** Esqueleto da tela que está abrindo, pelo endereço. Sem correspondência, não mostra nada. */
@@ -236,7 +238,7 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
       {(kind === 'padroes' || kind === 'trilhas') && <BlocosSkeleton n={4} altura="min-h-[96px]" />}
       {kind === 'acessos' && <BlocosSkeleton n={2} altura="min-h-[180px]" />}
       {kind === 'ga4' && <BlocosSkeleton n={4} altura="min-h-[88px]" />}
-      {(kind === 'conversoes' || kind === 'tags' || kind === 'dimensoes') && (
+      {(kind === 'conversoes' || kind === 'tags' || kind === 'dimensoes' || kind === 'recebidos' || kind === 'historico') && (
         <div className="pt-6">
           <Skeleton className="h-3 w-48" /><Skeleton className="h-7 w-64 mt-3" /><Skeleton className="h-3.5 w-[520px] mt-3" /><Skeleton className="h-7 w-80 mt-4 rounded-full" />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[22px]">{range(4).map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />)}</div>

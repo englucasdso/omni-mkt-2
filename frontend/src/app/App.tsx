@@ -60,6 +60,8 @@ const JourneysCanvas = lazyView(() => import("../components/JourneysCanvas").the
 const MapDetailModal = lazyView(() => import("../components/MapDetailModal").then((m) => m.MapDetailModal));
 const ProductAnalysisView = lazyView(() => import("../components/ProductAnalysisView").then((m) => m.ProductAnalysisView));
 const ParameterAnalysisView = lazyView(() => import("../components/ParameterAnalysisView").then((m) => m.ParameterAnalysisView));
+const ReceivedEventsView = lazyView(() => import("../components/governanca/ReceivedEventsView").then((m) => m.ReceivedEventsView));
+const ChangeHistoryView = lazyView(() => import("../components/governanca/ChangeHistoryView").then((m) => m.ChangeHistoryView));
 const DimensionsView = lazyView(() => import("../components/governanca/DimensionsView").then((m) => m.DimensionsView));
 const ConversionEventsView = lazyView(() => import("../components/governanca/ConversionEventsView").then((m) => m.ConversionEventsView));
 const TagsTriggersView = lazyView(() => import("../components/governanca/TagsTriggersView").then((m) => m.TagsTriggersView));
@@ -1627,7 +1629,12 @@ export default function App() {
       onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
-        {appState === 'conversoes' || appState === 'dimensoes' ? (
+        {appState === 'historico' ? (
+          <div className="flex items-center justify-end gap-3 w-full">
+            <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
+            <GtmContainerPicker value={gtmConteiner ? `${gtmConteiner.contaId}:${gtmConteiner.id}` : lerConteinerEscolhido()} onChange={escolherConteiner} onErro={setGtmErro} />
+          </div>
+        ) : appState === 'conversoes' || appState === 'dimensoes' || appState === 'recebidos' ? (
           <div className="flex items-center justify-end w-full">
             <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
           </div>
@@ -1865,6 +1872,30 @@ export default function App() {
                 propriedade={ga4Propriedade}
                 erroFonte={ga4Erro}
                 conteinerGtm={conteinerParaDepara}
+                onOpenMap={abrirMapaNaTela}
+              />
+            </ErrorBoundary>
+          )}
+          {appState === "recebidos" && (
+            <ErrorBoundary area="os Eventos recebidos" resetKey={appState}>
+              <ReceivedEventsView
+                artifacts={fullInventory.length > 0 ? fullInventory : results}
+                propriedade={ga4Propriedade}
+                erroFonte={ga4Erro}
+                conteinerGtm={conteinerParaDepara}
+                onOpenMap={abrirMapaNaTela}
+              />
+            </ErrorBoundary>
+          )}
+          {appState === "historico" && (
+            <ErrorBoundary area="o Histórico de mudanças" resetKey={appState}>
+              <ChangeHistoryView
+                artifacts={fullInventory.length > 0 ? fullInventory : results}
+                propriedade={ga4Propriedade}
+                conteiner={gtmConteiner}
+                conteinerGtm={conteinerParaDepara}
+                erroGa4={ga4Erro}
+                erroGtm={gtmErro}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>

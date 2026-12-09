@@ -11,6 +11,8 @@ import { isLocalRequest } from '../middleware/localOnly.js';
 import * as gov from '../integrations/ga4/governanca.js';
 // @ts-ignore - módulo em JavaScript
 import * as depara from '../repositories/deparaRepository.js';
+// @ts-ignore - módulo em JavaScript
+import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
 
 const router = Router();
 
@@ -31,6 +33,28 @@ router.get('/ga4/eventos', (req, res) => responder(res, 'eventos do GA4', () => 
 router.get('/ga4/regras', (req, res) => responder(res, 'regras de criar evento do GA4', () => gov.regrasGa4(req.query.propriedade, opcoes(req))));
 router.get('/ga4/dimensoes', (req, res) => responder(res, 'dimensões do GA4', () => gov.dimensoesGa4(req.query.propriedade, opcoes(req))));
 
+// Histórico do GA4: compara a configuração de agora com a última lida e guarda o que mudou.
+// Leituras seguidas dentro de 30 minutos reaproveitam a anterior.
+const ultimaFoto = new Map<string, number>();
+router.get('/ga4/historico', (req, res) => responder(res, 'histórico do GA4', async () => {
+  const pid = String(req.query.propriedade || '').replace(/\D/g, '');
+  const atualizar = opcoes(req).atualizar;
+  const guardado = historicoGa4.obter(pid);
+  if (pid && guardado && !atualizar && Date.now() - (ultimaFoto.get(pid) || 0) < 30 * 60_000) return { propriedade: pid, ...semFoto(guardado) };
+  const foto = await gov.fotoGa4(pid);
+  // Se as regras não puderam ser lidas agora, mantém as da foto anterior (não é remoção)
+  const itens = foto.regrasLidas ? foto.itens : [...foto.itens, ...((guardado?.foto || []).filter((i: any) => i.tipo === 'regra'))];
+  const mudancas = guardado ? gov.diffFotos(guardado.foto, itens) : [];
+  const salvo = historicoGa4.registrar(pid, itens, mudancas);
+  ultimaFoto.set(pid, Date.now());
+  return { propriedade: pid, ...semFoto(salvo), regrasLidas: foto.regrasLidas };
+}));
+function semFoto(h: any) {
+  const conversoes = (h.foto || []).filter((i: any) => i.tipo === 'conversao' && i.criadoEm).map((i: any) => ({ nome: i.nome, criadoEm: i.criadoEm }));
+  const total = (t: string) => (h.foto || []).filter((i: any) => i.tipo === t).length;
+  return { desde: h.desde, lidoEm: h.lidoEm, mudancas: h.mudancas || [], conversoes, totais: { conversao: total('conversao'), dimensao: total('dimensao'), metrica: total('metrica'), regra: total('regra') } };
+}
+
 // De-para manual evento → mapa: todos leem; só a máquina do servidor altera
 router.get('/depara', (req, res) => responder(res, 'de-para', async () => ({ vinculos: depara.listar(req.query.propriedade) })));
 router.put('/depara', (req, res) => {
@@ -40,6 +64,7 @@ router.put('/depara', (req, res) => {
 });
 
 router.get('/gtm/conteineres', (req, res) => responder(res, 'contêineres do Tag Manager', () => gov.conteineresGtm(opcoes(req))));
+router.get('/gtm/historico', (req, res) => responder(res, 'histórico do Tag Manager', () => gov.historicoGtm(req.query.conta, req.query.conteiner, opcoes(req))));
 router.get('/gtm/tags', (req, res) => responder(res, 'tags do Tag Manager', () => gov.tagsGtm(req.query.conta, req.query.conteiner, opcoes(req))));
 
 export default router;

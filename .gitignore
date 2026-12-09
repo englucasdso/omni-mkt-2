@@ -22,6 +22,8 @@ backend/data/documentos.json
 backend/data/documentos.json.tmp.*
 backend/data/depara-eventos.json
 backend/data/depara-eventos.json.tmp.*
+backend/data/historico-ga4.json
+backend/data/historico-ga4.json.tmp.*
 # Inventários dos outros espaços (BE...)
 backend/data/inventario-*.json
 backend/data/inventario*.json.tmp.*
