@@ -22,6 +22,8 @@ import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
+import { Ga4PropertyPicker, GtmContainerPicker } from "../components/governanca/FontePicker";
+import { lerPropriedadeEscolhida, gravarPropriedadeEscolhida, lerConteinerEscolhido, gravarConteinerEscolhido, type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
 import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
@@ -58,6 +60,8 @@ const JourneysCanvas = lazyView(() => import("../components/JourneysCanvas").the
 const MapDetailModal = lazyView(() => import("../components/MapDetailModal").then((m) => m.MapDetailModal));
 const ProductAnalysisView = lazyView(() => import("../components/ProductAnalysisView").then((m) => m.ProductAnalysisView));
 const ParameterAnalysisView = lazyView(() => import("../components/ParameterAnalysisView").then((m) => m.ParameterAnalysisView));
+const ConversionEventsView = lazyView(() => import("../components/governanca/ConversionEventsView").then((m) => m.ConversionEventsView));
+const TagsTriggersView = lazyView(() => import("../components/governanca/TagsTriggersView").then((m) => m.TagsTriggersView));
 const CanonicalInsightsDashboard = lazyView(() => import("../components/CanonicalInsightsDashboard").then((m) => m.CanonicalInsightsDashboard));
 
 const GraphView = ({ 
@@ -438,6 +442,13 @@ export default function App() {
 
   const [detailModalItem, setDetailModalItem] = useState<Artifact | null>(null);
   const [detailTarget, setDetailTarget] = useState<{ screenId?: string; snippetIndex?: number } | null>(null);
+  // Governança: propriedade do GA4 e contêiner do Tag Manager escolhidos no canto superior direito
+  const [ga4Propriedade, setGa4Propriedade] = useState<Ga4Propriedade | null>(null);
+  const [ga4Erro, setGa4Erro] = useState<GovernancaErro | null>(null);
+  const [gtmConteiner, setGtmConteiner] = useState<GtmConteiner | null>(null);
+  const [gtmErro, setGtmErro] = useState<GovernancaErro | null>(null);
+  const escolherPropriedade = useCallback((p: Ga4Propriedade | null) => { setGa4Propriedade(p); if (p) gravarPropriedadeEscolhida(p.id); }, []);
+  const escolherConteiner = useCallback((c: GtmConteiner | null) => { setGtmConteiner(c); if (c) gravarConteinerEscolhido(`${c.contaId}:${c.id}`); }, []);
   // Mapa aberto pela Saúde da documentação: só aí mostra o que está fora do padrão
   const [detailFromHealth, setDetailFromHealth] = useState(false);
   const [detailSituations, setDetailSituations] = useState<{ label: string; hex: string }[]>([]);
@@ -455,6 +466,13 @@ export default function App() {
   }, [navigate]);
 
   const handleOpenMapDetail = useCallback((art: Artifact) => {
+    setDetailModalItem(art);
+  }, []);
+
+  // Governança: abre o mapa já na tela onde o evento aparece
+  const abrirMapaNaTela = useCallback((art: Artifact, telaIndice?: number) => {
+    const tela = telaIndice !== undefined ? (art.screens || []).find((t) => t.screen_index === telaIndice) : undefined;
+    setDetailTarget(tela ? { screenId: tela.screen_id } : null);
     setDetailModalItem(art);
   }, []);
 
@@ -1602,7 +1620,15 @@ export default function App() {
       onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
-        {appState === 'journeys' ? (
+        {appState === 'conversoes' ? (
+          <div className="flex items-center justify-end w-full">
+            <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
+          </div>
+        ) : appState === 'tags' ? (
+          <div className="flex items-center justify-end w-full">
+            <GtmContainerPicker value={gtmConteiner ? `${gtmConteiner.contaId}:${gtmConteiner.id}` : lerConteinerEscolhido()} onChange={escolherConteiner} onErro={setGtmErro} />
+          </div>
+        ) : appState === 'journeys' ? (
           <JourneysSidebarFilters showCode={journeyShowCode} onShowCodeChange={setJourneyShowCode} />
         ) : appState === 'guia' ? (
           <div className="flex items-center gap-2 min-w-0" id="sidebar-contextual-guia">
@@ -1823,6 +1849,26 @@ export default function App() {
           {appState === "acessos" && (
             <ErrorBoundary area="os Acessos" resetKey={appState}>
               <AccessControlView />
+            </ErrorBoundary>
+          )}
+          {appState === "conversoes" && (
+            <ErrorBoundary area="os Eventos de conversão" resetKey={appState}>
+              <ConversionEventsView
+                artifacts={fullInventory.length > 0 ? fullInventory : results}
+                propriedade={ga4Propriedade}
+                erroFonte={ga4Erro}
+                onOpenMap={abrirMapaNaTela}
+              />
+            </ErrorBoundary>
+          )}
+          {appState === "tags" && (
+            <ErrorBoundary area="as Tags e acionadores" resetKey={appState}>
+              <TagsTriggersView
+                artifacts={fullInventory.length > 0 ? fullInventory : results}
+                conteiner={gtmConteiner}
+                erroFonte={gtmErro}
+                onOpenMap={abrirMapaNaTela}
+              />
             </ErrorBoundary>
           )}
           {appState === "ga4" && (

@@ -29,6 +29,15 @@ import {
   Scale,
   ChartNoAxesCombined,
   Boxes,
+  Route as RouteIcon,
+  GitCompareArrows,
+  BadgeCheck,
+  Star,
+  Activity,
+  SlidersHorizontal,
+  History,
+  ShieldCheck,
+  Plug,
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
@@ -52,7 +61,8 @@ interface NavArea {
   title: string;
   description: string;
   icon: React.ComponentType<{ className?: string }>;
-  groups: { title?: string; items: NavItem[] }[];
+  /** question: a pergunta que o grupo responde, embaixo do título */
+  groups: { title?: string; question?: string; items: NavItem[] }[];
   localOnly?: boolean;
 }
 
@@ -87,29 +97,49 @@ export const NAV_AREAS: NavArea[] = [
   {
     id: 'governanca',
     title: 'Governança',
-    description: 'Qualidade, regras e integrações',
+    description: 'Documentação, rastreabilidade e coleta',
     icon: Landmark,
     groups: [
       {
-        title: 'Qualidade',
+        title: 'Documentação',
+        question: 'Os mapas estão bem documentados?',
         items: [
           { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
           { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2 },
-        ],
-      },
-      {
-        title: 'Regras',
-        items: [
           { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale },
-          { id: 'em_breve_lgpd', label: 'LGPD', path: '', icon: Lock, soon: true },
         ],
       },
       {
-        title: 'Integrações',
+        title: 'Rastreabilidade',
+        question: 'O que está no mapa existe de verdade?',
         items: [
-          { id: 'ga4', label: 'GA4 · teste da API', path: ROUTES.ga4, icon: ChartNoAxesCombined, localOnly: true },
-          { id: 'em_breve_ga4', label: 'GA4 · eventos-chave', path: '', icon: ChartNoAxesCombined, soon: true, remoteOnly: true },
-          { id: 'em_breve_gtm', label: 'Tag Manager', path: '', icon: Tags, soon: true },
+          { id: 'em_breve_cobertura', label: 'Cobertura ponta a ponta', path: '', icon: RouteIcon, soon: true },
+          { id: 'em_breve_divergencias', label: 'Divergências', path: '', icon: GitCompareArrows, soon: true },
+          { id: 'em_breve_homologacao', label: 'Homologação real', path: '', icon: BadgeCheck, soon: true },
+        ],
+      },
+      {
+        title: 'Conversões e coleta',
+        question: 'O que chega e o que importa?',
+        items: [
+          { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star },
+          { id: 'em_breve_recebidos', label: 'Eventos recebidos', path: '', icon: Activity, soon: true },
+          { id: 'em_breve_dimensoes', label: 'Parâmetros e dimensões', path: '', icon: SlidersHorizontal, soon: true },
+        ],
+      },
+      {
+        title: 'Implementação e mudanças',
+        question: 'O que está configurado e quem mexeu?',
+        items: [
+          { id: 'tags', label: 'Tags e acionadores', path: ROUTES.tags, icon: Tags },
+          { id: 'em_breve_historico', label: 'Histórico de mudanças', path: '', icon: History, soon: true },
+        ],
+      },
+      {
+        title: 'Privacidade',
+        question: 'Estamos protegendo dado pessoal?',
+        items: [
+          { id: 'em_breve_privacidade', label: 'Dados pessoais e consentimento', path: '', icon: ShieldCheck, soon: true },
         ],
       },
     ],
@@ -132,14 +162,22 @@ export const NAV_AREAS: NavArea[] = [
 const SETTINGS_AREA: NavArea = {
   id: 'configuracoes',
   title: 'Configurações',
-  description: 'Ambiente e acessos',
+  description: 'Ambiente, acessos e integrações',
   icon: Settings,
-  groups: [{
-    title: 'Administração',
-    items: [
-      { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
-    ],
-  }],
+  groups: [
+    {
+      title: 'Administração',
+      items: [
+        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
+      ],
+    },
+    {
+      title: 'Integrações',
+      items: [
+        { id: 'ga4', label: 'GA4 e Tag Manager · conexão', path: ROUTES.ga4, icon: Plug, localOnly: true },
+      ],
+    },
+  ],
 };
 
 const ALL_AREAS = [...NAV_AREAS, SETTINGS_AREA];
@@ -163,7 +201,7 @@ interface AppSidebarProps {
 
 const RAIL_PX = 72; // trilho fechado (só ícones); a página recua só isso
 const RAIL_OPEN_PX = 188; // trilho aberto ao passar o mouse, com os nomes
-const PANEL_PX = 232;
+const PANEL_PX = 288;
 const OPEN_DELAY_MS = 80; // evita abrir quando o mouse só atravessa o trilho
 const CLOSE_DELAY_MS = 200; // evita fechar ao escorregar um pouco para fora
 
@@ -430,6 +468,9 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                     {group.title && (
                       <div className="px-2 pb-1 pt-1 text-[11px] font-ui font-semibold text-omni-muted">{group.title}</div>
                     )}
+                    {group.question && (
+                      <div className="px-2 -mt-0.5 pb-1.5 text-[11px] font-ui italic text-[#A0A6B0]">{group.question}</div>
+                    )}
                     <ul className="space-y-0.5">
                       {items.map((item) => {
                         const Icon = item.icon;
@@ -468,12 +509,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               })}
             </nav>
 
-            {activeWorkspace && (
-              <div className="border-t border-omni-line px-4 py-3 text-[11px] font-ui text-omni-muted leading-snug">
-                <div className="font-semibold text-omni-ink-secondary truncate">{activeWorkspace.name}</div>
-                Dados de {syncLabel}
-              </div>
-            )}
+            {/* A data da última atualização fica só no trilho vermelho (Atualizar); o painel branco é só para as páginas */}
           </div>
         </div>
       </aside>

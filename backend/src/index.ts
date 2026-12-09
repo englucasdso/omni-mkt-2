@@ -16,6 +16,7 @@ import padroesRoutes from "./routes/padroes.routes";
 import documentosRoutes from "./routes/documentos.routes";
 import printsRoutes from "./routes/prints.routes";
 import ga4Routes from "./routes/ga4.routes";
+import governancaRoutes from "./routes/governanca.routes";
 import { authRouter, accessRouter, accessRepo } from "./routes/auth.routes";
 // @ts-ignore - middleware em JavaScript
 import { requireLogin } from "./auth/authMiddleware.js";
@@ -42,6 +43,7 @@ async function startServer() {
   app.use("/api/documentos", documentosRoutes);
   app.use("/api/prints", printsRoutes);
   app.use("/api/ga4", ga4Routes);
+  app.use("/api/governanca", governancaRoutes);
 
 
   // Integração e Servimento do Frontend (Visão do Usuário)

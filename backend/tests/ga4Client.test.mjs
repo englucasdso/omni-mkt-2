@@ -22,7 +22,7 @@ test('Com o JSON do GCP: link de login com PKCE, só leitura e retorno local', (
   assert.equal(ga4.status().clienteEncontrado, true);
   const u = new URL(ga4.authUrl('http://127.0.0.1:3000/api/ga4/retorno'));
   assert.equal(u.hostname, 'accounts.google.com');
-  assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly');
+  assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/tagmanager.readonly');
   assert.equal(u.searchParams.get('redirect_uri'), 'http://127.0.0.1:3000/api/ga4/retorno');
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.ok(u.searchParams.get('code_challenge'));
@@ -58,4 +58,12 @@ test('Proxy aceita o túnel: o pedido segue pelo socket aberto', async () => {
 
 test('Teste sem login pede para conectar', async () => {
   await assert.rejects(ga4.runTest('151569123'), (e) => e.etapa === 'login');
+});
+
+test('Proxy: o endereço fica gravado sem usuário e senha; credenciais só na memória', () => {
+  ga4.setProxy({ url: 'http://fulano:minhasenha@proxy.banco:8080', user: 'fulano', pass: 'outrasenha' });
+  const gravado = fs.readFileSync(path.join(dir, 'ga4-proxy.json'), 'utf8');
+  assert.ok(gravado.includes('proxy.banco:8080'));
+  assert.ok(!gravado.includes('minhasenha') && !gravado.includes('outrasenha') && !gravado.includes('fulano'));
+  assert.equal(ga4.status().proxyPedeCredencial, false);
 });

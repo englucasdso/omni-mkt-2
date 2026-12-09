@@ -1,0 +1,204 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+import type { Artifact } from '../../types';
+import type { OndeNoMapa } from '../../domain/governanca/cruzamento';
+
+/** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
+
+export const Migalha: React.FC<{ grupo: string }> = ({ grupo }) => (
+  <div className="flex items-center gap-1.5 text-[12.5px] text-omni-muted">
+    Governança <ChevronRight className="w-3 h-3" aria-hidden="true" /> {grupo}
+  </div>
+);
+
+export const CabecalhoGovernanca: React.FC<{ grupo: string; titulo: string; texto: string; ajuda?: React.ReactNode; children?: React.ReactNode }> = ({ grupo, titulo, texto, ajuda, children }) => {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <header className="pt-6">
+      <Migalha grupo={grupo} />
+      <div className="flex items-center gap-2 mt-1.5">
+        <h1 className="text-[28px] font-heading font-bold tracking-[-0.02em] text-omni-ink">{titulo}</h1>
+        {ajuda && (
+          <button type="button" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-label="Como ler esta tela" title="Como ler esta tela"
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${aberta ? 'bg-omni-bordo/10 text-omni-bordo' : 'text-omni-muted hover:text-omni-bordo hover:bg-omni-mist'}`}>
+            <CircleHelp className="w-[18px] h-[18px]" />
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-omni-ink-secondary mt-1.5 max-w-3xl leading-relaxed">{texto}</p>
+      {ajuda && aberta && (
+        <div className="mt-3 max-w-3xl rounded-xl border border-omni-line bg-white p-4 text-[13px] text-omni-ink-secondary leading-relaxed space-y-2">
+          <p className="font-semibold text-omni-ink">Como ler esta tela</p>
+          {ajuda}
+        </div>
+      )}
+      {children}
+    </header>
+  );
+};
+
+/** Item da legenda "Como ler": a etiqueta e o que ela quer dizer. */
+export const Legenda: React.FC<{ tipo: TipoSituacao; rotulo: string; children: React.ReactNode }> = ({ tipo, rotulo, children }) => (
+  <div className="flex gap-3 items-start">
+    <span className="shrink-0 w-[190px]"><Situacao tipo={tipo}>{rotulo}</Situacao></span>
+    <span>{children}</span>
+  </div>
+);
+
+/** Busca da lista, no cabeçalho do quadro (os filtros ficam no topo da página). */
+export const BuscaLista: React.FC<{ valor: string; onChange: (v: string) => void; placeholder: string }> = ({ valor, onChange, placeholder }) => (
+  <div className="relative w-[280px] max-w-full">
+    <Search className="w-3.5 h-3.5 text-omni-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+    <input type="text" value={valor} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+      className="w-full pl-8 pr-7 h-8 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink placeholder:text-omni-muted focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi" />
+    {valor && (
+      <button type="button" onClick={() => onChange('')} aria-label="Limpar busca" title="Limpar busca"
+        className="absolute right-2 top-1/2 -translate-y-1/2 text-omni-muted hover:text-omni-ink p-0.5 cursor-pointer"><X className="w-3 h-3" /></button>
+    )}
+  </div>
+);
+
+/**
+ * Mapa onde o evento aparece. Com mais de um mapa, mostra "+N" e a lista completa
+ * ao clicar, para a pessoa escolher o certo quando o primeiro não for.
+ */
+export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMap: (m: Artifact, tela?: number) => void }> = ({ lista, onOpenMap }) => {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+  if (!lista?.length) return <span className="text-[#A0A6B0]">—</span>;
+  const [primeiro, ...outros] = lista;
+  return (
+    <div ref={ref} className="relative inline-flex items-center gap-1.5 max-w-full">
+      <button type="button" onClick={() => onOpenMap(primeiro.mapa, primeiro.telaIndice)}
+        className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer min-w-0">
+        <span className="truncate max-w-[260px]" title={primeiro.mapa.titulo}>{primeiro.mapa.titulo}</span> <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
+      </button>
+      {outros.length > 0 && (
+        <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
+          title={`Aparece em mais ${outros.length} ${outros.length === 1 ? 'mapa' : 'mapas'}`}
+          className="shrink-0 text-[11px] font-semibold text-omni-ink-secondary bg-omni-mist border border-omni-line rounded-md px-1.5 py-0.5 hover:border-omni-bordo/40 cursor-pointer">
+          +{outros.length}
+        </button>
+      )}
+      {aberto && (
+        <div className="absolute z-30 top-full left-0 mt-1.5 w-[360px] max-h-[280px] overflow-auto bg-white border border-omni-line rounded-xl shadow-lg p-1.5">
+          <p className="px-2 py-1 text-[11px] font-semibold text-omni-muted">O evento aparece em {lista.length} mapas</p>
+          {lista.map((o) => (
+            <button key={o.mapa.id} type="button" onClick={() => { setAberto(false); onOpenMap(o.mapa, o.telaIndice); }}
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-[12.5px] text-omni-ink hover:bg-omni-mist cursor-pointer">
+              <span className="truncate">{o.mapa.titulo}</span>
+              <span className="shrink-0 text-[11px] text-omni-muted">{o.mapa.measurement_class === 'HIBRIDO' ? 'Híbrido' : o.mapa.measurement_class === 'GA3' ? 'UA' : o.mapa.measurement_class || ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Texto para busca: sem acento, minúsculo. */
+export const paraBusca = (t: string) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Etiqueta da fonte: de onde vêm os dados e quando foram lidos. */
+export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void }> = ({
+  cor, nome, detalhe, guardadoEm, podeAtualizar, atualizando, onAtualizar,
+}) => (
+  <div className="mt-3.5 flex items-center gap-2 flex-wrap">
+    <span className="inline-flex items-center gap-2 text-[12.5px] text-omni-ink-secondary bg-white border border-omni-line rounded-full px-3 py-1.5">
+      <span className="w-2 h-2 rounded-full" style={{ background: cor }} aria-hidden="true" />
+      Fonte: <b className="font-semibold text-omni-ink">{nome}</b> · {detalhe}
+      {guardadoEm && <> · lido às {new Date(guardadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>}
+    </span>
+    {podeAtualizar && onAtualizar && (
+      <button type="button" onClick={onAtualizar} disabled={atualizando}
+        className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-omni-bordo hover:underline disabled:opacity-50 cursor-pointer">
+        <RefreshCw className={`w-3.5 h-3.5 ${atualizando ? 'animate-spin' : ''}`} /> {atualizando ? 'Lendo...' : 'Ler de novo'}
+      </button>
+    )}
+  </div>
+);
+
+export const Indicador: React.FC<{ icone: React.ComponentType<{ className?: string }>; rotulo: string; valor: React.ReactNode; detalhe: string; alerta?: boolean; ativo?: boolean; onClick?: () => void }> = ({
+  icone: Icone, rotulo, valor, detalhe, alerta, ativo, onClick,
+}) => (
+  <button type="button" onClick={onClick} disabled={!onClick}
+    className={`text-left rounded-xl border px-[18px] py-4 transition-colors ${onClick ? 'cursor-pointer hover:border-omni-bordo/40' : 'cursor-default'} ${
+      alerta ? 'border-[#F6D7A8] bg-[#FFFBF4]' : 'border-[#E6E9EE] bg-white'} ${ativo ? 'ring-2 ring-omni-bordo/20' : ''}`}>
+    <div className={`flex items-center gap-1.5 text-[12.5px] ${alerta ? 'text-[#B45309]' : 'text-omni-muted'}`}>
+      <Icone className={`w-[15px] h-[15px] ${alerta ? 'text-[#D97706]' : ''}`} /> {rotulo}
+    </div>
+    <div className="text-[30px] font-bold text-omni-ink mt-1.5 tracking-[-0.5px] tabular-nums leading-tight">{valor}</div>
+    <div className="text-xs text-[#8A919C] mt-0.5">{detalhe}</div>
+  </button>
+);
+
+export type TipoSituacao = 'ok' | 'alerta' | 'candidato' | 'neutro';
+const CORES: Record<TipoSituacao, string> = {
+  ok: 'bg-[#EAF1FB] text-[#2E5C9E]',
+  alerta: 'bg-[#FDF1DE] text-[#B45309]',
+  candidato: 'bg-[#F1ECFB] text-[#6B46C1]',
+  neutro: 'bg-omni-mist text-omni-muted',
+};
+export const Situacao: React.FC<{ tipo: TipoSituacao; children: React.ReactNode }> = ({ tipo, children }) => (
+  <span className={`inline-flex items-center text-[11.5px] font-semibold rounded-md px-2 py-[3px] whitespace-nowrap ${CORES[tipo]}`}>{children}</span>
+);
+
+export function Abas<T extends string>({ valor, opcoes, onChange }: { valor: T; opcoes: { id: T; rotulo: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex gap-1.5" role="tablist">
+      {opcoes.map((o) => (
+        <button key={o.id} type="button" role="tab" aria-selected={valor === o.id} onClick={() => onChange(o.id)}
+          className={`text-[12.5px] px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
+            valor === o.id ? 'bg-omni-ink text-white border-omni-ink' : 'text-omni-ink-secondary border-omni-line hover:border-omni-ink/40'}`}>
+          {o.rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Minilinha de tendência dos 30 dias. */
+export const Tendencia: React.FC<{ serie: number[]; alerta?: boolean }> = ({ serie, alerta }) => {
+  const w = 70, h = 20;
+  const max = Math.max(1, ...serie);
+  const pts = serie.map((v, i) => `${(i / Math.max(1, serie.length - 1)) * w},${h - (v / max) * (h - 2) - 1}`).join(' ');
+  return (
+    <svg width={w} height={h} className="inline-block align-middle mr-2.5" aria-hidden="true">
+      <polyline points={pts} fill="none" stroke={alerta ? '#D97706' : '#8A919C'} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  );
+};
+
+/** Aviso quando a fonte não respondeu: diz o que aconteceu e o que fazer. */
+export const AvisoFonte: React.FC<{ titulo: string; mensagem: string; dica?: string }> = ({ titulo, mensagem, dica }) => (
+  <div className="mt-6 rounded-xl border border-[#F6D7A8] bg-[#FFFBF4] p-5 flex gap-3">
+    <TriangleAlert className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+    <div>
+      <p className="text-sm font-semibold text-omni-ink">{titulo}</p>
+      <p className="text-sm text-omni-ink-secondary mt-1">{mensagem}</p>
+      {dica && <p className="text-[13px] text-omni-muted mt-2">{dica}</p>}
+    </div>
+  </div>
+);
+
+export const fmt = (n: number) => n.toLocaleString('pt-BR');
+export const dataCurta = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—';
+
+/** O que fazer quando a fonte falha, conforme a etapa. */
+export function dicaPorEtapa(etapa: string | null, ehServidor: boolean): string {
+  if (etapa === 'proxy' || etapa === 'rede') return ehServidor
+    ? 'Em Configurações › Integrações, informe seu usuário e senha de rede no passo do proxy. O endereço já fica guardado; usuário e senha valem até o OMNI fechar.'
+    : 'O usuário e a senha do proxy precisam ser informados de novo na máquina do servidor. Avise quem cuida do OMNI.';
+  if (etapa === 'login' || etapa === 'token' || etapa === 'credencial' || etapa === 'escopo') return ehServidor
+    ? 'Abra Configurações › Integrações › GA4 e clique em Conectar com o Google.'
+    : 'O login do Google precisa ser refeito na máquina do servidor. Avise quem cuida do OMNI.';
+  if (etapa === 'api') return 'Ative a API no projeto sala-performance-bradesco do GCP (APIs e serviços › Biblioteca).';
+  return 'Tente de novo em alguns minutos.';
+}

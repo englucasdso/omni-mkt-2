@@ -148,7 +148,7 @@ const ConexoesSkeleton: React.FC = () => (
   </div>
 );
 
-export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4';
+export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4' | 'conversoes' | 'tags';
 
 const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   cards: { title: 'Artefatos', subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
@@ -163,11 +163,13 @@ const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   padroes: { title: 'Padrões', subtitle: '' },
   trilhas: { title: 'Trilhas', subtitle: '' },
   acessos: { title: 'Acessos', subtitle: 'Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail.' },
-  ga4: { title: 'GA4 · teste da API', subtitle: '' },
+  ga4: { title: 'GA4 e Tag Manager · conexão', subtitle: '' },
+  conversoes: { title: 'Eventos de conversão', subtitle: '' },
+  tags: { title: 'Tags e acionadores', subtitle: '' },
 };
 
 /** Telas sem cabeçalho padrão: o esqueleto mostra só o formato do conteúdo. */
-const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas'];
+const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas', 'conversoes', 'tags'];
 
 /** Jornadas: os três seletores no topo e a área do quadro. */
 const JornadasSkeleton: React.FC = () => (
@@ -194,6 +196,7 @@ const KIND_BY_PATH: Record<string, ViewSkeletonKind> = {
   '/por-parametro': 'parametro', '/saude-da-documentacao': 'saude', '/conexoes': 'conexoes', '/jornadas': 'jornadas',
   '/controle-de-documentos': 'documentos', '/base-de-padroes': 'padroes', '/trilhas': 'trilhas',
   '/acessos': 'acessos', '/integracoes/ga4': 'ga4',
+  '/governanca/eventos-de-conversao': 'conversoes', '/governanca/tags-e-acionadores': 'tags',
 };
 
 /** Esqueleto da tela que está abrindo, pelo endereço. Sem correspondência, não mostra nada. */
@@ -232,6 +235,13 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
       {(kind === 'padroes' || kind === 'trilhas') && <BlocosSkeleton n={4} altura="min-h-[96px]" />}
       {kind === 'acessos' && <BlocosSkeleton n={2} altura="min-h-[180px]" />}
       {kind === 'ga4' && <BlocosSkeleton n={4} altura="min-h-[88px]" />}
+      {(kind === 'conversoes' || kind === 'tags') && (
+        <div className="pt-6">
+          <Skeleton className="h-3 w-48" /><Skeleton className="h-7 w-64 mt-3" /><Skeleton className="h-3.5 w-[520px] mt-3" /><Skeleton className="h-7 w-80 mt-4 rounded-full" />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[22px]">{range(4).map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />)}</div>
+          <Skeleton className="h-[360px] w-full rounded-xl mt-[18px]" />
+        </div>
+      )}
       {/* Por último, para não deslocar o espaçamento entre os blocos */}
       <span className="sr-only">Carregando {h.title.toLowerCase()}…</span>
     </div>

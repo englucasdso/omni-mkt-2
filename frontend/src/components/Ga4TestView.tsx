@@ -11,6 +11,8 @@ interface Status {
   clienteEncontrado: boolean;
   conectado: boolean;
   conectadoEm: string | null;
+  tagManagerAutorizado?: boolean;
+  proxyPedeCredencial?: boolean;
   proxy: { url: string; autenticado: boolean };
 }
 interface TestResult {
@@ -69,7 +71,7 @@ export const Ga4TestView: React.FC = () => {
     setMsg(null);
     try {
       setSt(await call('/proxy', { url: proxyUrl, user: proxyUser, pass: proxyPass }));
-      setMsg({ tipo: 'ok', texto: 'Proxy guardado. A senha fica só na memória e some quando o OMNI reinicia.' });
+      setMsg({ tipo: 'ok', texto: 'Guardado. O endereço fica salvo; usuário e senha valem até o OMNI fechar.' });
     } catch (e: any) { setMsg({ tipo: 'erro', texto: e.message }); }
   };
 
@@ -89,8 +91,8 @@ export const Ga4TestView: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto py-6 space-y-5">
       <div>
-        <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 · teste da API</h2>
-        <p className="text-sm text-omni-ink-secondary mt-1">Confere se o OMNI consegue falar com a API do GA4 com o seu usuário, passando pelo proxy do banco. Só leitura. Esta tela só abre nesta máquina.</p>
+        <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 e Tag Manager · conexão</h2>
+        <p className="text-sm text-omni-ink-secondary mt-1">Liga o OMNI ao GA4 e ao Tag Manager com o seu usuário, passando pelo proxy do banco. Só leitura. As telas de Governança usam esta conexão. Esta tela só abre nesta máquina.</p>
       </div>
 
       {msg && (
@@ -107,18 +109,22 @@ export const Ga4TestView: React.FC = () => {
         <button type="button" onClick={load} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}><RefreshCw className="w-4 h-4" />Atualizar</button>
       </Step>
 
-      <Step ok={Boolean(st?.proxy.url)} icon={Network} title="2. Proxy do banco">
-        <p>O mesmo endereço usado no npm. A senha não é gravada em lugar nenhum.</p>
+      <Step ok={Boolean(st?.proxy.url && st?.proxy.autenticado)} icon={Network} title="2. Proxy do banco">
+        <p>O endereço fica guardado. Usuário e senha de rede valem até o OMNI fechar e nunca são gravados: depois de reiniciar, é só digitar os dois de novo.</p>
+        {st?.proxyPedeCredencial && <p className="text-[#B45309]">O OMNI foi reiniciado: informe seu usuário e senha de rede para voltar a ler o GA4 e o Tag Manager.</p>}
         <div className="grid sm:grid-cols-3 gap-2">
           <input className={input} placeholder="endereço:porta" value={proxyUrl} onChange={(e) => setProxyUrl(e.target.value)} aria-label="Endereço do proxy" />
           <input className={input} placeholder="usuário (se pedir)" value={proxyUser} onChange={(e) => setProxyUser(e.target.value)} aria-label="Usuário do proxy" autoComplete="off" />
           <input className={input} type="password" placeholder="senha (se pedir)" value={proxyPass} onChange={(e) => setProxyPass(e.target.value)} aria-label="Senha do proxy" autoComplete="off" />
         </div>
-        <button type="button" onClick={saveProxy} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Guardar proxy</button>
+        <button type="button" onClick={saveProxy} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Guardar</button>
       </Step>
 
       <Step ok={Boolean(st?.conectado)} icon={KeyRound} title="3. Conectar com o Google">
         <p>{st?.conectado ? `Conectado${st.conectadoEm ? ` em ${new Date(st.conectadoEm).toLocaleString('pt-BR')}` : ''}.` : 'Abre o login do Google com a sua conta do banco. Depois de aprovar, você volta para esta tela.'}</p>
+        {st?.conectado && !st.tagManagerAutorizado && (
+          <p className="text-[#B45309]">Este login é anterior ao Tag Manager. Clique em <b>Conectar de novo</b> para liberar a leitura do Tag Manager também.</p>
+        )}
         <div className="flex gap-2">
           <a href="/api/ga4/conectar" aria-disabled={!st?.clienteEncontrado} className={`${btn} bg-omni-rubi hover:bg-omni-bordo text-white ${!st?.clienteEncontrado ? 'pointer-events-none opacity-60' : ''}`}><Plug className="w-4 h-4" />{st?.conectado ? 'Conectar de novo' : 'Conectar com o Google'}</a>
           {st?.conectado && <button type="button" onClick={async () => setSt(await call('/desconectar', {}))} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Desconectar</button>}
