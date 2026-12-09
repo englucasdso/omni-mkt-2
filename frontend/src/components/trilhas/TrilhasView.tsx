@@ -14,7 +14,7 @@ import { Skeleton } from '../Skeleton';
  * Trilhas: caminhos de leitura pela documentação do time. O texto fica no Confluence,
  * com os autores; aqui a pessoa segue a ordem e marca o que leu. O conteúdo importado
  * pelo extrator serve só de índice (tempo de leitura, seções e busca).
- * Montar e reorganizar: só na máquina do servidor.
+ * Montar e reorganizar: editor ou admin.
  */
 
 const norm = (s: string) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();

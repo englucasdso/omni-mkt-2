@@ -35,6 +35,10 @@ export function validateEmail(value) {
   return email;
 }
 
+/** Papéis: leitor (padrão), editor (trilhas e documentos) e admin (tudo). */
+export const PAPEIS = ['leitor', 'editor', 'admin'];
+export const nivelDo = (papel) => Math.max(0, PAPEIS.indexOf(papel));
+
 export class AccessRepository {
   constructor(filePath = ACCESS_PATH) {
     this.filePath = filePath;
@@ -68,11 +72,34 @@ export class AccessRepository {
     return this.list().some((x) => x.email === e);
   }
 
-  add({ email, nome }) {
+  /** Papel de um e-mail liberado; quem não está na lista é leitor. */
+  papelDe(email) {
+    const e = normalizeEmail(email);
+    const x = this.list().find((y) => y.email === e);
+    return x && PAPEIS.includes(x.papel) ? x.papel : 'leitor';
+  }
+
+  definirPapel(email, papel) {
+    if (!PAPEIS.includes(papel)) throw new Error('Papel inválido.');
+    const data = this.read();
+    const clean = normalizeEmail(email);
+    const x = data.emails.find((y) => y.email === clean);
+    if (!x) throw new Error('E-mail não encontrado na lista.');
+    x.papel = papel;
+    this.save(data);
+    return x;
+  }
+
+  add({ email, nome, papel }) {
     const data = this.read();
     const clean = validateEmail(email);
     if (data.emails.some((x) => x.email === clean)) throw new Error('Esse e-mail já está liberado.');
-    const entry = { email: clean, nome: String(nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), incluido_em: new Date().toISOString() };
+    const entry = {
+      email: clean,
+      nome: String(nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 80),
+      papel: PAPEIS.includes(papel) ? papel : 'leitor',
+      incluido_em: new Date().toISOString(),
+    };
     data.emails.push(entry);
     this.save(data);
     return entry;

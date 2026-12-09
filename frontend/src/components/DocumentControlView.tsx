@@ -463,7 +463,7 @@ export const DocumentControlView: React.FC = () => {
           <p className="mt-1 text-sm text-omni-muted max-w-md mx-auto">
             {canEdit
               ? 'Importe as páginas do Confluence com o Extrator OMNI. O cadastro sai preenchido e o conteúdo vai para Padrões e Trilhas.'
-              : 'O cadastro é feito pelo responsável pelo OMNI, na máquina do servidor.'}
+              : 'O cadastro é feito pelos editores do OMNI.'}
           </p>
           {canEdit && (
             <button type="button" onClick={() => setImporting('varios')} className={`${btnPrimary} h-10 px-4 text-sm mt-5`}><Upload className="w-4 h-4" />Importar do Confluence</button>

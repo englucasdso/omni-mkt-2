@@ -5,6 +5,7 @@ import { fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags, GovernancaE
 import { chaveEvento, descreverCondicao, indiceDeEventos, pareceConversao, ROTULO_VIA, telasComValores, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { getStatusStyle } from '../../utils/statusUtils';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
+import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todos' | 'alerta' | 'candidatos';
@@ -18,7 +19,8 @@ interface Linha {
   candidato: boolean;
 }
 
-const ehServidor = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+/** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
+const ehAdmin = () => podeComo('admin');
 
 /**
  * Eventos de conversão: os eventos que contam como resultado de negócio,
@@ -126,19 +128,19 @@ export const ConversionEventsView: React.FC<{
       >
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
-            guardadoEm={dados?.guardadoEm} podeAtualizar={ehServidor} atualizando={carregando} onAtualizar={() => ler(true)} />
+            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
         )}
       </CabecalhoGovernanca>
 
       {!propriedade && erroFonte && (
-        <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, ehServidor)} />
+        <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, noServidor())} />
       )}
       {!propriedade && !erroFonte && (
         <AvisoFonte titulo="Escolha uma propriedade do GA4" mensagem="Use o seletor no canto superior direito para escolher qual propriedade analisar." />
       )}
 
       {propriedade && erro && (
-        <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, ehServidor)} />
+        <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, noServidor())} />
       )}
 
       {propriedade && !erro && (
@@ -322,7 +324,7 @@ const DetalheConversao: React.FC<{
               {g.itens.slice(0, 8).map((o) => (
                 <div key={o.mapa.id} className="flex items-center gap-2 px-3 py-1.5">
                   <button type="button" onClick={() => onOpenMap(o.mapa, o.telaIndice)} className="min-w-0 flex-1 truncate text-omni-bordo hover:underline text-left">{o.mapa.titulo} · Tela {o.telaIndice + 1}</button>
-                  {o.via === 'manual' && ehServidor && (
+                  {o.via === 'manual' && ehAdmin() && (
                     <button type="button" disabled={salvando} onClick={() => mudar(o.mapa, null, false)} title="Desfazer este vínculo" aria-label="Desfazer este vínculo"
                       className="shrink-0 p-1 rounded text-omni-muted hover:text-omni-bordo hover:bg-omni-mist cursor-pointer"><X className="w-3.5 h-3.5" /></button>
                   )}
@@ -332,7 +334,7 @@ const DetalheConversao: React.FC<{
             </div>
           </div>
         ))}
-        {ehServidor ? (
+        {ehAdmin() ? (
           <div className="space-y-1.5">
             <p className="text-omni-ink-secondary inline-flex items-center gap-1.5"><Link2 className="w-3.5 h-3.5" /> Ligar a um mapa à mão (de-para)</p>
             <input value={procura} onChange={(e) => setProcura(e.target.value)} placeholder="Nome ou ID do mapa" aria-label="Procurar mapa para ligar"
@@ -356,7 +358,7 @@ const DetalheConversao: React.FC<{
             {erro && <p className="text-[#B45309]">{erro}</p>}
           </div>
         ) : (
-          <p className="text-omni-muted">O de-para manual é feito na máquina do servidor.</p>
+          <p className="text-omni-muted">O de-para manual é feito pelo admin do OMNI.</p>
         )}
       </div>
     </div>

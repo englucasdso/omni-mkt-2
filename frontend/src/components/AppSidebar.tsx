@@ -51,6 +51,8 @@ export interface NavItem {
   soon?: boolean;
   /** Só aparece na máquina do servidor. */
   localOnly?: boolean;
+  /** Só para o admin do OMNI (em qualquer máquina) */
+  adminOnly?: boolean;
   /** Só para quem acessa pelo IP (some na máquina do servidor) */
   remoteOnly?: boolean;
 }
@@ -168,7 +170,7 @@ const SETTINGS_AREA: NavArea = {
     {
       title: 'Administração',
       items: [
-        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, localOnly: true },
+        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, adminOnly: true },
       ],
     },
     {
@@ -232,6 +234,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 }) => {
   const auth = useAuth();
   const isLocal = !!auth.info?.local;
+  const isAdmin = (auth.info?.papel || (isLocal ? 'admin' : 'leitor')) === 'admin';
   const areas = NAV_AREAS;
 
   // Passar o mouse no trilho abre os nomes ao lado dos ícones.
@@ -461,7 +464,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                 </div>
               )}
               {area.groups.map((group, gi) => {
-                const items = group.items.filter((i) => (!i.localOnly || isLocal) && (!i.remoteOnly || !isLocal));
+                const items = group.items.filter((i) => (!i.localOnly || isLocal) && (!i.adminOnly || isAdmin) && (!i.remoteOnly || !isLocal));
                 if (items.length === 0) return null;
                 return (
                   <div key={group.title || gi} className={gi > 0 ? 'mt-3' : ''}>

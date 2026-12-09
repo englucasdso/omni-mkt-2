@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 
 process.env.OMNI_SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-'));
-const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade } = await import('../src/integrations/ga4/governanca.js');
+const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade, guardado, validadeDe, limparCache } = await import('../src/integrations/ga4/governanca.js');
 
 const hoje = new Date(2026, 11, 8); // 08/12/2026: série vai de 08/11 a 07/12
 const linha = (nome, data, n) => ({ dimensionValues: [{ value: nome }, { value: data }], metricValues: [{ value: String(n) }] });
@@ -85,4 +85,27 @@ test('Fontes do mapa: acha a propriedade por ID de medição, fluxo ou proprieda
   assert.equal(por('557615973 / G-OUTRO123').via, 'propriedade');
   assert.equal(por('-'), null);
   assert.deepEqual(lerIdsDoCabecalho('', 'gtm-183879 (site)').conteineres, ['GTM-183879']);
+});
+
+test('Cache do Google: leituras ao mesmo tempo viram uma só', async () => {
+  limparCache();
+  let chamadas = 0;
+  const buscar = () => new Promise((r) => { chamadas += 1; setTimeout(() => r({ n: chamadas }), 20); });
+  const [a, b, c] = await Promise.all([guardado('t:junto', false, buscar), guardado('t:junto', false, buscar), guardado('t:junto', false, buscar)]);
+  assert.equal(chamadas, 1);
+  assert.equal(a.n, 1); assert.equal(b.n, 1); assert.equal(c.n, 1);
+});
+
+test('Cache do Google: se o Google falhar, responde a última leitura boa com aviso', async () => {
+  limparCache();
+  await guardado('t:falha', false, async () => ({ valor: 'antigo' }));
+  const r = await guardado('t:falha', true, async () => { throw Object.assign(new Error('limite'), { status: 429 }); });
+  assert.equal(r.valor, 'antigo');
+  assert.equal(r.desatualizado, true);
+  await assert.rejects(() => guardado('t:sem-nada', false, async () => { throw new Error('fora do ar'); }));
+});
+
+test('Cache do Google: configuração fica 6 horas, disparos 30 minutos', () => {
+  assert.equal(validadeDe('ga4:dimensoes:123'), 6 * 60 * 60_000);
+  assert.equal(validadeDe('ga4:eventos:123'), 30 * 60_000);
 });

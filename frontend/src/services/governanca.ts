@@ -2,7 +2,7 @@
 
 export interface Ga4Propriedade { id: string; nome: string; conta: string }
 export interface Ga4Evento { nome: string; total: number; serie: number[]; conversao: boolean }
-export interface Ga4Eventos { propriedade: string; dias: number; eventos: Ga4Evento[]; guardadoEm: string }
+export interface Ga4Eventos extends LeituraGuardada { propriedade: string; dias: number; eventos: Ga4Evento[]; guardadoEm: string }
 
 export interface GtmConteiner { conta: string; contaId: string; id: string; publicId: string; nome: string }
 export interface GtmTag {
@@ -23,7 +23,7 @@ export interface GtmTag {
   link?: string;
   alteradaEm: string | null;
 }
-export interface GtmTags {
+export interface GtmTags extends LeituraGuardada {
   conteiner: { contaId: string; id: string; publicId: string; nome: string };
   versao: { id: string; nome: string; publicadaEm: string | null; link?: string };
   tags: GtmTag[];
@@ -37,7 +37,7 @@ export interface Ga4Regra {
   condicoes: { campo: string; comparacao: string; valor: string; negada: boolean }[];
   alteracoes: { parametro: string; valor: string }[];
 }
-export interface Ga4Dimensoes {
+export interface Ga4Dimensoes extends LeituraGuardada {
   propriedade: string;
   nivel: '360' | 'padrao';
   limites: { evento: number; usuario: number; item: number; metricas: number };
@@ -70,7 +70,7 @@ export interface GtmVersao {
   id: string; nome: string; descricao: string; criadaEm: string | null; publicada: boolean; link: string;
   mudancas: Mudanca[] | null;
 }
-export interface GtmHistorico {
+export interface GtmHistorico extends LeituraGuardada {
   conteiner: { contaId: string; id: string; publicId: string; nome: string };
   versoes: GtmVersao[];
   aviso: string;
@@ -81,6 +81,8 @@ export interface FontesDoMapa {
   ga4: { encontrado: boolean; valor: string; via?: 'medicao' | 'fluxo' | 'propriedade'; fluxo?: string; propriedade?: Ga4Propriedade; erro?: string; etapa?: string | null } | null;
   gtm: { encontrado: boolean; valor: string; conteiner?: GtmConteiner; erro?: string; etapa?: string | null } | null;
 }
+/** Quando o Google falha, o servidor devolve a última leitura boa com este aviso */
+export interface LeituraGuardada { desatualizado?: boolean; aviso?: string }
 export class GovernancaErro extends Error {
   etapa: string | null;
   constructor(message: string, etapa: string | null) {

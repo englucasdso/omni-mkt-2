@@ -109,8 +109,8 @@ export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMa
 export const paraBusca = (t: string) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Etiqueta da fonte: de onde vêm os dados e quando foram lidos. */
-export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void }> = ({
-  cor, nome, detalhe, guardadoEm, podeAtualizar, atualizando, onAtualizar,
+export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void; aviso?: string }> = ({
+  cor, nome, detalhe, guardadoEm, podeAtualizar, atualizando, onAtualizar, aviso,
 }) => (
   <div className="mt-3.5 flex items-center gap-2 flex-wrap">
     <span className="inline-flex items-center gap-2 text-[12.5px] text-omni-ink-secondary bg-white border border-omni-line rounded-full px-3 py-1.5">
@@ -124,6 +124,7 @@ export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guard
         <RefreshCw className={`w-3.5 h-3.5 ${atualizando ? 'animate-spin' : ''}`} /> {atualizando ? 'Lendo...' : 'Ler de novo'}
       </button>
     )}
+      {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
   </div>
 );
 

@@ -2,8 +2,15 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Trash2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 
+type Papel = 'leitor' | 'editor' | 'admin';
+const PAPEIS: { id: Papel; rotulo: string; descricao: string }[] = [
+  { id: 'leitor', rotulo: 'Leitor', descricao: 'Usa tudo para consultar: busca, mapas, insights, governança e trilhas.' },
+  { id: 'editor', rotulo: 'Editor', descricao: 'Leitor + organiza as trilhas e cuida do controle de documentos.' },
+  { id: 'admin', rotulo: 'Admin', descricao: 'Tudo: atualizar o Confluence, acessos e papéis, de-para e leitura nova no Google.' },
+];
+
 interface AccessData {
-  emails: { email: string; nome: string; incluido_em: string }[];
+  emails: { email: string; nome: string; papel?: Papel; incluido_em: string }[];
   registro: { email: string; evento: string; em: string }[];
   dominios: string[];
   sessaoHoras: number;
@@ -23,6 +30,7 @@ export const AccessControlView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [nome, setNome] = useState('');
+  const [papel, setPapel] = useState<Papel>('leitor');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
 
@@ -34,7 +42,7 @@ export const AccessControlView: React.FC = () => {
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
-    try { await call('', { method: 'POST', body: JSON.stringify({ email, nome }) }); setEmail(''); setNome(''); load(); }
+    try { await call('', { method: 'POST', body: JSON.stringify({ email, nome, papel }) }); setEmail(''); setNome(''); setPapel('leitor'); load(); }
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   };
@@ -42,6 +50,13 @@ export const AccessControlView: React.FC = () => {
   const remove = async (addr: string) => {
     setBusy(true); setError(null);
     try { await call(`/${encodeURIComponent(addr)}`, { method: 'DELETE' }); setConfirm(null); load(); }
+    catch (err: any) { setError(err.message); }
+    finally { setBusy(false); }
+  };
+
+  const trocarPapel = async (addr: string, novo: Papel) => {
+    setBusy(true); setError(null);
+    try { await call(`/${encodeURIComponent(addr)}/papel`, { method: 'PUT', body: JSON.stringify({ papel: novo }) }); load(); }
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   };
@@ -63,7 +78,7 @@ export const AccessControlView: React.FC = () => {
               <p className="font-semibold text-omni-ink">{active ? 'Login ativo' : 'Login desligado: qualquer pessoa da rede abre o OMNI'}</p>
               <p className="text-omni-ink-secondary mt-0.5">
                 {active
-                  ? `Só os e-mails abaixo entram pela rede, com um código enviado no e-mail. A sessão dura ${data.sessaoHoras} horas. Esta tela só abre nesta máquina.`
+                  ? `Só os e-mails abaixo entram pela rede, com um código enviado no e-mail. A sessão dura ${data.sessaoHoras} horas. Esta tela só aparece para o admin; na máquina do servidor você é sempre admin.`
                   : 'Ao liberar o primeiro e-mail, o login passa a ser exigido para quem acessa pela rede. Libere o seu primeiro.'}
               </p>
             </div>
@@ -79,10 +94,25 @@ export const AccessControlView: React.FC = () => {
               <label htmlFor="acc-nome" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Nome (opcional)</label>
               <input id="acc-nome" className={`${input} w-full`} value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} />
             </div>
+            <div className="flex-[1_1_140px]">
+              <label htmlFor="acc-papel" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Papel</label>
+              <select id="acc-papel" className={`${input} w-full cursor-pointer`} value={papel} onChange={(e) => setPapel(e.target.value as Papel)}>
+                {PAPEIS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
+              </select>
+            </div>
             <button type="submit" disabled={busy} className="h-10 px-4 rounded-lg text-sm font-semibold bg-omni-rubi text-white hover:bg-omni-bordo inline-flex items-center gap-1.5 disabled:opacity-60">
               <Plus className="w-4 h-4" />Liberar acesso
             </button>
           </form>
+
+          <div className="grid gap-3 sm:grid-cols-3 mb-5">
+            {PAPEIS.map((p) => (
+              <div key={p.id} className="bg-white border border-omni-line rounded-xl px-4 py-3">
+                <p className="text-sm font-semibold text-omni-ink">{p.rotulo}</p>
+                <p className="text-xs text-omni-ink-secondary mt-0.5 leading-relaxed">{p.descricao}</p>
+              </div>
+            ))}
+          </div>
 
           <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
             <section className="bg-white border border-omni-line rounded-2xl overflow-hidden">
@@ -97,6 +127,11 @@ export const AccessControlView: React.FC = () => {
                         <div className="text-sm font-semibold text-omni-ink truncate">{x.nome || x.email}</div>
                         {x.nome && <div className="text-xs text-omni-muted truncate">{x.email}</div>}
                       </div>
+                      <select value={x.papel || 'leitor'} disabled={busy} onChange={(e) => trocarPapel(x.email, e.target.value as Papel)}
+                        aria-label={`Papel de ${x.email}`} title={PAPEIS.find((p) => p.id === (x.papel || 'leitor'))?.descricao}
+                        className={`h-8 px-2 rounded-lg border text-xs font-semibold cursor-pointer ${x.papel === 'admin' ? 'bg-[#FBE9EC] border-[#F3C9D1] text-omni-bordo' : x.papel === 'editor' ? 'bg-[#EEF4FF] border-[#CFDDFB] text-[#1D4ED8]' : 'bg-white border-omni-line text-omni-ink-secondary'}`}>
+                        {PAPEIS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
+                      </select>
                       {confirm === x.email ? (
                         <span className="flex items-center gap-1.5 text-xs">
                           <button type="button" onClick={() => remove(x.email)} disabled={busy} className="h-7 px-2.5 rounded-md bg-[#C21D33] text-white font-semibold">Remover</button>

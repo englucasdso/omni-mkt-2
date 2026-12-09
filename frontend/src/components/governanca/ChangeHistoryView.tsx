@@ -7,11 +7,13 @@ import {
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca } from './GovernancaUi';
+import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
 type Origem = 'todas' | 'gtm' | 'ga4';
 
-const ehServidor = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+/** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
+const ehAdmin = () => podeComo('admin');
 
 const TIPO: Record<Mudanca['tipo'], string> = {
   conversao: 'Evento de conversão', dimensao: 'Dimensão personalizada', metrica: 'Métrica personalizada', regra: 'Regra de criar evento',
@@ -162,19 +164,19 @@ export const ChangeHistoryView: React.FC<{
       >
         {conteinerGtm && (
           <Fonte cor="#246FDB" nome="Tag Manager" detalhe={gtm?.conteiner.publicId || conteiner?.publicId || 'contêiner'}
-            guardadoEm={gtm?.guardadoEm} podeAtualizar={ehServidor} atualizando={lendoG} onAtualizar={() => lerGtm(true)} />
+            guardadoEm={gtm?.guardadoEm} podeAtualizar={ehAdmin()} atualizando={lendoG} onAtualizar={() => lerGtm(true)} />
         )}
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={propriedade.nome}
-            guardadoEm={ga4?.lidoEm} podeAtualizar={ehServidor} atualizando={lendo4} onAtualizar={() => lerGa4(true)} />
+            guardadoEm={ga4?.lidoEm} podeAtualizar={ehAdmin()} atualizando={lendo4} onAtualizar={() => lerGa4(true)} />
         )}
       </CabecalhoGovernanca>
 
       {!temFonte && <AvisoFonte titulo="Escolha uma propriedade do GA4 ou um contêiner do Tag Manager" mensagem="Use os seletores no canto superior direito. Dá para ver os dois juntos." />}
-      {!conteinerGtm && erroGtm && <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroGtm.message} dica={dicaPorEtapa(erroGtm.etapa, ehServidor)} />}
-      {!propriedade && erroGa4 && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroGa4.message} dica={dicaPorEtapa(erroGa4.etapa, ehServidor)} />}
-      {erroG && <AvisoFonte titulo="Não foi possível ler o histórico do Tag Manager" mensagem={erroG.message} dica={dicaPorEtapa(erroG.etapa, ehServidor)} />}
-      {erro4 && <AvisoFonte titulo="Não foi possível ler a configuração do GA4" mensagem={erro4.message} dica={dicaPorEtapa(erro4.etapa, ehServidor)} />}
+      {!conteinerGtm && erroGtm && <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroGtm.message} dica={dicaPorEtapa(erroGtm.etapa, noServidor())} />}
+      {!propriedade && erroGa4 && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroGa4.message} dica={dicaPorEtapa(erroGa4.etapa, noServidor())} />}
+      {erroG && <AvisoFonte titulo="Não foi possível ler o histórico do Tag Manager" mensagem={erroG.message} dica={dicaPorEtapa(erroG.etapa, noServidor())} />}
+      {erro4 && <AvisoFonte titulo="Não foi possível ler a configuração do GA4" mensagem={erro4.message} dica={dicaPorEtapa(erro4.etapa, noServidor())} />}
       {gtm?.aviso && <p className="mt-3 text-xs text-[#B45309]">{gtm.aviso}</p>}
 
       {temFonte && (
