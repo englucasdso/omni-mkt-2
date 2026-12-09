@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, CircleAlert, Info, Star, TriangleAlert } from 'lucide-react';
+import { CircleAlert, Info, Star, TriangleAlert } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Evento, type Ga4Propriedade } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, pareceConversao, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { getStatusStyle } from '../../utils/statusUtils';
-import { Abas, AvisoFonte, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
+import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todos' | 'alerta' | 'candidatos';
@@ -12,6 +12,7 @@ type Aba = 'todos' | 'alerta' | 'candidatos';
 interface Linha {
   evento: Ga4Evento;
   onde: OndeNoMapa | null;
+  mapas: OndeNoMapa[];
   situacao: { tipo: TipoSituacao; texto: string };
   alerta: boolean;
   candidato: boolean;
@@ -34,6 +35,7 @@ export const ConversionEventsView: React.FC<{
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState<Aba>('todos');
+  const [busca, setBusca] = useState('');
 
   const ler = useCallback((atualizar?: boolean) => {
     if (!propriedade) return;
@@ -53,15 +55,16 @@ export const ConversionEventsView: React.FC<{
     if (!dados) return [];
     const out: Linha[] = [];
     for (const evento of dados.eventos) {
-      const onde = indice.get(chaveEvento(evento.nome))?.[0] || null;
+      const mapas = indice.get(chaveEvento(evento.nome)) || [];
+      const onde = mapas[0] || null;
       if (evento.conversao) {
         const semDisparo = evento.total === 0;
         const situacao = semDisparo
           ? { tipo: 'alerta' as const, texto: `Sem disparo em ${dados.dias} dias` }
           : !onde ? { tipo: 'alerta' as const, texto: 'Sem mapa' } : { tipo: 'ok' as const, texto: 'Documentado' };
-        out.push({ evento, onde, situacao, alerta: semDisparo || !onde, candidato: false });
+        out.push({ evento, onde, mapas, situacao, alerta: semDisparo || !onde, candidato: false });
       } else if (evento.total > 0 && pareceConversao(evento.nome)) {
-        out.push({ evento, onde, situacao: { tipo: 'candidato', texto: 'Candidato a conversão' }, alerta: false, candidato: true });
+        out.push({ evento, onde, mapas, situacao: { tipo: 'candidato', texto: 'Candidato a conversão' }, alerta: false, candidato: true });
       }
     }
     return out;
@@ -71,7 +74,10 @@ export const ConversionEventsView: React.FC<{
   const semDisparo = conversoes.filter((l) => l.evento.total === 0).length;
   const semMapa = conversoes.filter((l) => !l.onde).length;
   const candidatos = linhas.filter((l) => l.candidato).length;
-  const visiveis = linhas.filter((l) => (aba === 'alerta' ? l.alerta : aba === 'candidatos' ? l.candidato : true));
+  const termo = paraBusca(busca.trim());
+  const visiveis = linhas
+    .filter((l) => (aba === 'alerta' ? l.alerta : aba === 'candidatos' ? l.candidato : true))
+    .filter((l) => !termo || paraBusca([l.evento.nome, l.situacao.texto, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')).includes(termo));
 
   return (
     <div className="pb-20">
@@ -79,6 +85,15 @@ export const ConversionEventsView: React.FC<{
         grupo="Conversões e coleta"
         titulo="Eventos de conversão"
         texto="Os eventos que contam como resultado de negócio, cruzados com os mapas. No GA4 eles aparecem como “eventos principais”."
+        ajuda={<>
+          <p>A lista traz os eventos marcados como conversão na propriedade (com a estrela) e, embaixo, os candidatos. O número é a soma de disparos dos últimos 30 dias, e a linha mostra o desenho dia a dia.</p>
+          <Legenda tipo="ok" rotulo="Documentado">A conversão disparou nos últimos 30 dias e o nome do evento foi encontrado no código de disparo de um mapa.</Legenda>
+          <Legenda tipo="alerta" rotulo="Sem mapa">A conversão dispara, mas nenhum mapa do OMNI tem esse nome de evento. Falta documentar, ou o mapa usa outro nome.</Legenda>
+          <Legenda tipo="alerta" rotulo="Sem disparo em 30 dias">Está marcada como conversão, mas não teve nenhum disparo no período. Pode estar quebrada ou desativada.</Legenda>
+          <Legenda tipo="candidato" rotulo="Candidato a conversão">Não está marcado como conversão, mas tem volume e nome de resultado (sucesso, conclusão, contratação...). Vale avaliar se deveria ser.</Legenda>
+          <p>O mapa é encontrado pelo nome do evento. Quando o mesmo nome está em vários mapas, aparece o mais provável (GA4 e atualizado mais recentemente) e um “+N” com os outros, para escolher o certo.</p>
+          <p>“Status no mapa” é o status da tela onde o evento aparece no mapa (validado, em correção, novo).</p>
+        </>}
       >
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
@@ -110,9 +125,12 @@ export const ConversionEventsView: React.FC<{
             )}
           </div>
 
-          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px] overflow-hidden">
+          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px]">
             <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3]">
-              <p className="text-[15px] font-bold text-omni-ink">Eventos</p>
+              <div className="flex items-center gap-4 min-w-0">
+                <p className="text-[15px] font-bold text-omni-ink shrink-0">Eventos</p>
+                <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar evento ou mapa" />
+              </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'alerta', rotulo: 'Com alerta' }, { id: 'candidatos', rotulo: 'Candidatos' }]} />
             </div>
             <table className="w-full text-[13px] border-collapse">
@@ -143,12 +161,7 @@ export const ConversionEventsView: React.FC<{
                       <Tendencia serie={l.evento.serie} alerta={l.situacao.tipo === 'alerta'} />{fmt(l.evento.total)}
                     </td>
                     <td className="px-[18px] py-[11px]">
-                      {l.onde ? (
-                        <button type="button" onClick={() => onOpenMap(l.onde!.mapa, l.onde!.telaIndice)}
-                          className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer">
-                          {l.onde.mapa.titulo} <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
-                        </button>
-                      ) : <span className="text-[#A0A6B0]">—</span>}
+                      <MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} />
                     </td>
                     <td className="px-[18px] py-[11px] text-[11.5px] font-semibold text-omni-ink-secondary">
                       {l.onde?.status ? getStatusStyle(l.onde.status).label.toUpperCase() : <span className="text-[#A0A6B0]">—</span>}
@@ -158,7 +171,7 @@ export const ConversionEventsView: React.FC<{
                 ))}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={5} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {aba === 'alerta' ? 'Nenhum alerta: toda conversão tem disparo e mapa.' : aba === 'candidatos' ? 'Nenhum evento com cara de conversão fora da lista.' : 'Nenhum evento de conversão marcado nesta propriedade.'}
+                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda conversão tem disparo e mapa.' : aba === 'candidatos' ? 'Nenhum evento com cara de conversão fora da lista.' : 'Nenhum evento de conversão marcado nesta propriedade.'}
                   </td></tr>
                 )}
               </tbody>

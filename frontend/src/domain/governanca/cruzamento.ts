@@ -50,6 +50,11 @@ export function indiceDeEventos(artifacts: Artifact[]): Map<string, OndeNoMapa[]
       }
     }
   }
+  // Quando o mesmo evento está em vários mapas: primeiro os mapas GA4 (e híbridos),
+  // depois o atualizado mais recentemente, que tende a ser o vigente.
+  const peso = (m: Artifact) => (m.measurement_class === 'GA4' ? 0 : m.measurement_class === 'HIBRIDO' ? 1 : 2);
+  indice.forEach((lista) => lista.sort((a, b) =>
+    peso(a.mapa) - peso(b.mapa) || String(b.mapa.ultima_atualizacao || '').localeCompare(String(a.mapa.ultima_atualizacao || ''))));
   return indice;
 }
 

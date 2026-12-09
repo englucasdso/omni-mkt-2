@@ -1,5 +1,7 @@
-import React from 'react';
-import { ChevronRight, RefreshCw, TriangleAlert } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+import type { Artifact } from '../../types';
+import type { OndeNoMapa } from '../../domain/governanca/cruzamento';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -9,14 +11,99 @@ export const Migalha: React.FC<{ grupo: string }> = ({ grupo }) => (
   </div>
 );
 
-export const CabecalhoGovernanca: React.FC<{ grupo: string; titulo: string; texto: string; children?: React.ReactNode }> = ({ grupo, titulo, texto, children }) => (
-  <header className="pt-6">
-    <Migalha grupo={grupo} />
-    <h1 className="text-[28px] font-heading font-bold tracking-[-0.02em] text-omni-ink mt-1.5">{titulo}</h1>
-    <p className="text-sm text-omni-ink-secondary mt-1.5 max-w-3xl leading-relaxed">{texto}</p>
-    {children}
-  </header>
+export const CabecalhoGovernanca: React.FC<{ grupo: string; titulo: string; texto: string; ajuda?: React.ReactNode; children?: React.ReactNode }> = ({ grupo, titulo, texto, ajuda, children }) => {
+  const [aberta, setAberta] = useState(false);
+  return (
+    <header className="pt-6">
+      <Migalha grupo={grupo} />
+      <div className="flex items-center gap-2 mt-1.5">
+        <h1 className="text-[28px] font-heading font-bold tracking-[-0.02em] text-omni-ink">{titulo}</h1>
+        {ajuda && (
+          <button type="button" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-label="Como ler esta tela" title="Como ler esta tela"
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${aberta ? 'bg-omni-bordo/10 text-omni-bordo' : 'text-omni-muted hover:text-omni-bordo hover:bg-omni-mist'}`}>
+            <CircleHelp className="w-[18px] h-[18px]" />
+          </button>
+        )}
+      </div>
+      <p className="text-sm text-omni-ink-secondary mt-1.5 max-w-3xl leading-relaxed">{texto}</p>
+      {ajuda && aberta && (
+        <div className="mt-3 max-w-3xl rounded-xl border border-omni-line bg-white p-4 text-[13px] text-omni-ink-secondary leading-relaxed space-y-2">
+          <p className="font-semibold text-omni-ink">Como ler esta tela</p>
+          {ajuda}
+        </div>
+      )}
+      {children}
+    </header>
+  );
+};
+
+/** Item da legenda "Como ler": a etiqueta e o que ela quer dizer. */
+export const Legenda: React.FC<{ tipo: TipoSituacao; rotulo: string; children: React.ReactNode }> = ({ tipo, rotulo, children }) => (
+  <div className="flex gap-3 items-start">
+    <span className="shrink-0 w-[190px]"><Situacao tipo={tipo}>{rotulo}</Situacao></span>
+    <span>{children}</span>
+  </div>
 );
+
+/** Busca da lista, no cabeçalho do quadro (os filtros ficam no topo da página). */
+export const BuscaLista: React.FC<{ valor: string; onChange: (v: string) => void; placeholder: string }> = ({ valor, onChange, placeholder }) => (
+  <div className="relative w-[280px] max-w-full">
+    <Search className="w-3.5 h-3.5 text-omni-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+    <input type="text" value={valor} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+      className="w-full pl-8 pr-7 h-8 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink placeholder:text-omni-muted focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi" />
+    {valor && (
+      <button type="button" onClick={() => onChange('')} aria-label="Limpar busca" title="Limpar busca"
+        className="absolute right-2 top-1/2 -translate-y-1/2 text-omni-muted hover:text-omni-ink p-0.5 cursor-pointer"><X className="w-3 h-3" /></button>
+    )}
+  </div>
+);
+
+/**
+ * Mapa onde o evento aparece. Com mais de um mapa, mostra "+N" e a lista completa
+ * ao clicar, para a pessoa escolher o certo quando o primeiro não for.
+ */
+export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMap: (m: Artifact, tela?: number) => void }> = ({ lista, onOpenMap }) => {
+  const [aberto, setAberto] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+  if (!lista?.length) return <span className="text-[#A0A6B0]">—</span>;
+  const [primeiro, ...outros] = lista;
+  return (
+    <div ref={ref} className="relative inline-flex items-center gap-1.5 max-w-full">
+      <button type="button" onClick={() => onOpenMap(primeiro.mapa, primeiro.telaIndice)}
+        className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer min-w-0">
+        <span className="truncate max-w-[260px]" title={primeiro.mapa.titulo}>{primeiro.mapa.titulo}</span> <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
+      </button>
+      {outros.length > 0 && (
+        <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
+          title={`Aparece em mais ${outros.length} ${outros.length === 1 ? 'mapa' : 'mapas'}`}
+          className="shrink-0 text-[11px] font-semibold text-omni-ink-secondary bg-omni-mist border border-omni-line rounded-md px-1.5 py-0.5 hover:border-omni-bordo/40 cursor-pointer">
+          +{outros.length}
+        </button>
+      )}
+      {aberto && (
+        <div className="absolute z-30 top-full left-0 mt-1.5 w-[360px] max-h-[280px] overflow-auto bg-white border border-omni-line rounded-xl shadow-lg p-1.5">
+          <p className="px-2 py-1 text-[11px] font-semibold text-omni-muted">O evento aparece em {lista.length} mapas</p>
+          {lista.map((o) => (
+            <button key={o.mapa.id} type="button" onClick={() => { setAberto(false); onOpenMap(o.mapa, o.telaIndice); }}
+              className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-[12.5px] text-omni-ink hover:bg-omni-mist cursor-pointer">
+              <span className="truncate">{o.mapa.titulo}</span>
+              <span className="shrink-0 text-[11px] text-omni-muted">{o.mapa.measurement_class === 'HIBRIDO' ? 'Híbrido' : o.mapa.measurement_class === 'GA3' ? 'UA' : o.mapa.measurement_class || ''}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+/** Texto para busca: sem acento, minúsculo. */
+export const paraBusca = (t: string) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 /** Etiqueta da fonte: de onde vêm os dados e quando foram lidos. */
 export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void }> = ({

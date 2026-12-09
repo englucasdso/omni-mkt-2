@@ -509,12 +509,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               })}
             </nav>
 
-            {activeWorkspace && (
-              <div className="border-t border-omni-line px-4 py-3 text-[11px] font-ui text-omni-muted leading-snug">
-                <div className="font-semibold text-omni-ink-secondary truncate">{activeWorkspace.name}</div>
-                Dados de {syncLabel}
-              </div>
-            )}
+            {/* A data da última atualização fica só no trilho vermelho (Atualizar); o painel branco é só para as páginas */}
           </div>
         </div>
       </aside>

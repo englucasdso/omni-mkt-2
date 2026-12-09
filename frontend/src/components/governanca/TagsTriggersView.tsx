@@ -3,7 +3,7 @@ import { ArrowUpRight, GitCompareArrows, History, Link2Off, Pause, Tags, Triangl
 import type { Artifact } from '../../types';
 import { fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, type OndeNoMapa } from '../../domain/governanca/cruzamento';
-import { Abas, AvisoFonte, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Situacao, type TipoSituacao } from './GovernancaUi';
+import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todas' | 'alerta' | 'recentes';
@@ -11,6 +11,7 @@ type Aba = 'todas' | 'alerta' | 'recentes';
 interface Linha {
   tag: GtmTag;
   onde: OndeNoMapa | null;
+  mapas: OndeNoMapa[];
   situacao: { tipo: TipoSituacao; texto: string };
   alerta: boolean;
 }
@@ -42,6 +43,7 @@ export const TagsTriggersView: React.FC<{
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState<Aba>('todas');
+  const [busca, setBusca] = useState('');
 
   const ler = useCallback((atualizar?: boolean) => {
     if (!conteiner) return;
@@ -60,7 +62,8 @@ export const TagsTriggersView: React.FC<{
   const linhas: Linha[] = useMemo(() => {
     if (!dados) return [];
     return dados.tags.map((tag) => {
-      const onde = tag.ga4Evento && !tag.eventoDinamico ? indice.get(chaveEvento(tag.nomeEvento))?.[0] || null : null;
+      const mapas = tag.ga4Evento && !tag.eventoDinamico ? indice.get(chaveEvento(tag.nomeEvento)) || [] : [];
+      const onde = mapas[0] || null;
       let situacao: Linha['situacao'];
       if (tag.acionadores.length === 0) situacao = { tipo: 'alerta', texto: 'Sem acionador' };
       else if (tag.pausada) situacao = { tipo: 'neutro', texto: 'Pausada' };
@@ -68,7 +71,7 @@ export const TagsTriggersView: React.FC<{
       else if (tag.eventoDinamico) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
       else if (!onde) situacao = { tipo: 'alerta', texto: 'Sem mapa (órfã)' };
       else situacao = { tipo: 'ok', texto: 'Documentada' };
-      return { tag, onde, situacao, alerta: situacao.tipo === 'alerta' };
+      return { tag, onde, mapas, situacao, alerta: situacao.tipo === 'alerta' };
     });
   }, [dados, indice]);
 
@@ -98,8 +101,10 @@ export const TagsTriggersView: React.FC<{
     && new Date(l.tag.alteradaEm) > new Date(l.onde.mapa.ultima_atualizacao)), [linhas]);
 
   const limiteRecente = Date.now() - DIAS_RECENTES * 86_400_000;
+  const termo = paraBusca(busca.trim());
   const visiveis = linhas
     .filter((l) => (aba === 'alerta' ? l.alerta : aba === 'recentes' ? Boolean(l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente) : true))
+    .filter((l) => !termo || paraBusca([l.tag.nome, l.tag.nomeEvento, l.situacao.texto, ...l.tag.acionadores, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')).includes(termo))
     .sort((a, b) => Number(b.alerta) - Number(a.alerta) || (b.tag.alteradaEm || '').localeCompare(a.tag.alteradaEm || ''));
 
   return (
@@ -108,6 +113,16 @@ export const TagsTriggersView: React.FC<{
         grupo="Implementação e mudanças"
         titulo="Tags e acionadores"
         texto="O que está implementado no contêiner, cruzado com os mapas: tag sem mapa, tag parada e mudança recente."
+        ajuda={<>
+          <p>A lista traz as tags da versão publicada do contêiner (a que está no ar). Só as tags de evento GA4 são cruzadas com os mapas, pelo nome do evento.</p>
+          <Legenda tipo="ok" rotulo="Documentada">Tag de evento GA4 com acionador, e o nome do evento foi encontrado no código de disparo de um mapa.</Legenda>
+          <Legenda tipo="alerta" rotulo="Sem mapa (órfã)">Tag de evento GA4 publicada, mas nenhum mapa do OMNI tem esse nome de evento. Implementação sem documentação.</Legenda>
+          <Legenda tipo="alerta" rotulo="Sem acionador">A tag não tem acionador: está publicada, mas nunca dispara.</Legenda>
+          <Legenda tipo="neutro" rotulo="Pausada">A tag foi pausada no Tag Manager e não dispara.</Legenda>
+          <Legenda tipo="neutro" rotulo="Nome de evento dinâmico">O nome do evento vem de uma variável ({'{{...}}'}). Não dá para saber o nome sem rodar o site, então não há cruzamento.</Legenda>
+          <Legenda tipo="neutro" rotulo="Fora do escopo de mapas">Tag que não é de evento GA4 (mídia, Google tag, HTML). Não é documentada nos mapas.</Legenda>
+          <p>Quando o mesmo nome de evento está em vários mapas, aparece o mais provável (GA4 e atualizado mais recentemente) e um “+N” com os outros.</p>
+        </>}
       >
         {conteiner && (
           <Fonte cor="#2E7DD7" nome="Tag Manager" detalhe={`contêiner ${conteiner.publicId || conteiner.nome}${dados?.versao.id ? ` · versão publicada ${dados.versao.id}` : ''}`}
@@ -166,9 +181,12 @@ export const TagsTriggersView: React.FC<{
             </div>
           )}
 
-          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px] overflow-hidden">
+          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px]">
             <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3]">
-              <p className="text-[15px] font-bold text-omni-ink">Tags</p>
+              <div className="flex items-center gap-4 min-w-0">
+                <p className="text-[15px] font-bold text-omni-ink shrink-0">Tags</p>
+                <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar tag, evento ou mapa" />
+              </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todas', rotulo: 'Todas' }, { id: 'alerta', rotulo: 'Com alerta' }, { id: 'recentes', rotulo: `Alteradas em ${DIAS_RECENTES} dias` }]} />
             </div>
             <table className="w-full text-[13px] border-collapse">
@@ -197,20 +215,13 @@ export const TagsTriggersView: React.FC<{
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{tipoTag(l.tag)}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.tag.acionadores.length ? l.tag.acionadores.join(', ') : <span className="text-[#A0A6B0]">—</span>}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary tabular-nums">{dataCurta(l.tag.alteradaEm)}</td>
-                    <td className="px-[18px] py-[11px]">
-                      {l.onde ? (
-                        <button type="button" onClick={() => onOpenMap(l.onde!.mapa, l.onde!.telaIndice)}
-                          className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer">
-                          {l.onde.mapa.titulo} <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
-                        </button>
-                      ) : <span className="text-[#A0A6B0]">—</span>}
-                    </td>
+                    <td className="px-[18px] py-[11px]"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
                     <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
                 ))}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={6} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {aba === 'alerta' ? 'Nenhum alerta: toda tag de evento tem acionador e mapa.' : aba === 'recentes' ? `Nenhuma tag alterada nos últimos ${DIAS_RECENTES} dias.` : 'Nenhuma tag na versão publicada.'}
+                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda tag de evento tem acionador e mapa.' : aba === 'recentes' ? `Nenhuma tag alterada nos últimos ${DIAS_RECENTES} dias.` : 'Nenhuma tag na versão publicada.'}
                   </td></tr>
                 )}
               </tbody>
