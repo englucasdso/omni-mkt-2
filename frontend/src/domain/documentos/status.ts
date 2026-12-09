@@ -17,6 +17,10 @@ export interface ControlledDoc {
   /** Trilha de leitura; vazio = automática pelo tipo */
   trilha?: string;
   posicao?: number | null;
+  /** Seção do passo na trilha (Padrões, Taxonomia...); vazio = pela trilha automática do tipo */
+  secao?: string;
+  /** Uma ou duas linhas de "por que ler", escritas por quem monta a trilha */
+  porque_ler?: string;
   /** Conteúdo importado do Confluence (id em padroes.json); vazio = sem conteúdo */
   conteudo_id?: string;
   conteudo_em?: string;

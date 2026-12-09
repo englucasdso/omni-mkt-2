@@ -87,6 +87,9 @@ export class DocumentsRepository {
       // Leitura: em qual trilha aparece e em que posição (vazio = trilha automática pelo tipo)
       trilha: text(input?.trilha ?? previous?.trilha, 60),
       posicao: posicao(input?.posicao ?? previous?.posicao),
+      // Na trilha: a seção do passo (Padrões, Taxonomia...) e uma ou duas linhas de "por que ler"
+      secao: text(input?.secao ?? previous?.secao, 40),
+      porque_ler: text(input?.porque_ler ?? previous?.porque_ler, 300),
       // Conteúdo importado do Confluence (fica em padroes.json); o cadastro só guarda a ligação
       conteudo_id: previous?.conteudo_id || '',
       conteudo_em: previous?.conteudo_em || '',
@@ -130,6 +133,26 @@ export class DocumentsRepository {
     docs[idx] = doc;
     this.save(docs);
     return doc;
+  }
+
+  /**
+   * Organiza uma trilha: os documentos de ids entram nela, na ordem dada (posição 1, 2, 3...).
+   * Documentos que estavam na trilha e saíram da lista ficam fora de qualquer trilha escolhida.
+   */
+  ordenarTrilha(nome, ids) {
+    const trilha = text(nome, 60);
+    if (!trilha) throw new Error('Informe o nome da trilha.');
+    if (!Array.isArray(ids)) throw new Error('Informe a ordem dos documentos.');
+    const docs = this.list();
+    const ordem = new Map(ids.map((id, i) => [String(id), i + 1]));
+    const agora = new Date().toISOString();
+    const next = docs.map((d) => {
+      if (ordem.has(d.id)) return { ...d, trilha, posicao: ordem.get(d.id), atualizado_em: agora };
+      if ((d.trilha || '') === trilha) return { ...d, trilha: '', posicao: null, atualizado_em: agora };
+      return d;
+    });
+    this.save(next);
+    return next.filter((d) => d.trilha === trilha);
   }
 
   remove(id) {
