@@ -11,6 +11,7 @@ interface Status {
   clienteEncontrado: boolean;
   conectado: boolean;
   conectadoEm: string | null;
+  tagManagerAutorizado?: boolean;
   proxy: { url: string; autenticado: boolean };
 }
 interface TestResult {
@@ -89,8 +90,8 @@ export const Ga4TestView: React.FC = () => {
   return (
     <div className="max-w-3xl mx-auto py-6 space-y-5">
       <div>
-        <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 · teste da API</h2>
-        <p className="text-sm text-omni-ink-secondary mt-1">Confere se o OMNI consegue falar com a API do GA4 com o seu usuário, passando pelo proxy do banco. Só leitura. Esta tela só abre nesta máquina.</p>
+        <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 e Tag Manager · conexão</h2>
+        <p className="text-sm text-omni-ink-secondary mt-1">Liga o OMNI ao GA4 e ao Tag Manager com o seu usuário, passando pelo proxy do banco. Só leitura. As telas de Governança usam esta conexão. Esta tela só abre nesta máquina.</p>
       </div>
 
       {msg && (
@@ -119,6 +120,9 @@ export const Ga4TestView: React.FC = () => {
 
       <Step ok={Boolean(st?.conectado)} icon={KeyRound} title="3. Conectar com o Google">
         <p>{st?.conectado ? `Conectado${st.conectadoEm ? ` em ${new Date(st.conectadoEm).toLocaleString('pt-BR')}` : ''}.` : 'Abre o login do Google com a sua conta do banco. Depois de aprovar, você volta para esta tela.'}</p>
+        {st?.conectado && !st.tagManagerAutorizado && (
+          <p className="text-[#B45309]">Este login é anterior ao Tag Manager. Clique em <b>Conectar de novo</b> para liberar a leitura do Tag Manager também.</p>
+        )}
         <div className="flex gap-2">
           <a href="/api/ga4/conectar" aria-disabled={!st?.clienteEncontrado} className={`${btn} bg-omni-rubi hover:bg-omni-bordo text-white ${!st?.clienteEncontrado ? 'pointer-events-none opacity-60' : ''}`}><Plug className="w-4 h-4" />{st?.conectado ? 'Conectar de novo' : 'Conectar com o Google'}</a>
           {st?.conectado && <button type="button" onClick={async () => setSt(await call('/desconectar', {}))} className={`${btn} border border-omni-line text-omni-ink-secondary hover:bg-omni-mist`}>Desconectar</button>}

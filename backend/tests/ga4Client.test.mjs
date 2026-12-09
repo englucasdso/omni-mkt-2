@@ -22,7 +22,7 @@ test('Com o JSON do GCP: link de login com PKCE, só leitura e retorno local', (
   assert.equal(ga4.status().clienteEncontrado, true);
   const u = new URL(ga4.authUrl('http://127.0.0.1:3000/api/ga4/retorno'));
   assert.equal(u.hostname, 'accounts.google.com');
-  assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly');
+  assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly https://www.googleapis.com/auth/tagmanager.readonly');
   assert.equal(u.searchParams.get('redirect_uri'), 'http://127.0.0.1:3000/api/ga4/retorno');
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.ok(u.searchParams.get('code_challenge'));

@@ -16,7 +16,9 @@ export type AppView =
   | 'saude'
   | 'documentos'
   | 'acessos'
-  | 'ga4';
+  | 'ga4'
+  | 'conversoes'
+  | 'tags';
 
 export const ROUTES: Record<AppView, string> = {
   initial: '/',
@@ -33,6 +35,8 @@ export const ROUTES: Record<AppView, string> = {
   documentos: '/controle-de-documentos',
   acessos: '/acessos',
   ga4: '/integracoes/ga4',
+  conversoes: '/governanca/eventos-de-conversao',
+  tags: '/governanca/tags-e-acionadores',
 };
 
 const VIEW_BY_PATH: Record<string, AppView> = Object.fromEntries(

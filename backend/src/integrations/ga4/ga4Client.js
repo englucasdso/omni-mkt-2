@@ -17,7 +17,10 @@ import crypto from 'crypto';
 export const SECRETS_DIR = process.env.OMNI_SECRETS_DIR || path.join(os.homedir(), 'omni-secrets');
 const CLIENT_FILE = path.join(SECRETS_DIR, 'ga4-oauth-client.json');
 const TOKEN_FILE = path.join(SECRETS_DIR, 'ga4-token.json');
-const SCOPE = 'https://www.googleapis.com/auth/analytics.readonly';
+const SCOPE_GA4 = 'https://www.googleapis.com/auth/analytics.readonly';
+const SCOPE_GTM = 'https://www.googleapis.com/auth/tagmanager.readonly';
+// Só leitura: GA4 e Tag Manager. Quem conectou antes do Tag Manager precisa conectar de novo uma vez.
+const SCOPE = `${SCOPE_GA4} ${SCOPE_GTM}`;
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
 
 /* ---------- proxy (endereço guardado em memória; senha nunca vai para disco) ---------- */
@@ -89,6 +92,9 @@ export async function httpsRequest(url, { method = 'GET', headers = {}, body } =
 }
 
 /* ---------- credencial do app (client ID) e token do usuário ---------- */
+// Token de acesso guardado em memória até perto de vencer (o Google dá 1 hora)
+let cacheAcesso = { token: '', vence: 0 };
+
 export function readClient() {
   if (!fs.existsSync(CLIENT_FILE)) return null;
   try {
@@ -110,6 +116,7 @@ function saveToken(t) {
 }
 export function disconnect() {
   try { fs.unlinkSync(TOKEN_FILE); } catch { /* já não existe */ }
+  cacheAcesso = { token: '', vence: 0 };
 }
 
 export function status() {
@@ -120,6 +127,7 @@ export function status() {
     clienteEncontrado: Boolean(client),
     conectado: Boolean(token?.refresh_token),
     conectadoEm: token?.conectado_em || null,
+    tagManagerAutorizado: Boolean(token?.scope && String(token.scope).includes('tagmanager')),
     proxy: proxyInfo(),
   };
 }
@@ -156,9 +164,11 @@ export async function finishAuth(code, state) {
     throw Object.assign(new Error(`O Google não liberou o acesso (resposta ${r.status}${r.json?.error ? `: ${r.json.error}` : ''}).`), { etapa: 'token', status: r.status });
   }
   saveToken({ refresh_token: r.json.refresh_token, scope: r.json.scope, conectado_em: new Date().toISOString() });
+  cacheAcesso = { token: '', vence: 0 };
 }
 
 async function accessToken() {
+  if (cacheAcesso.token && Date.now() < cacheAcesso.vence) return cacheAcesso.token;
   const client = readClient();
   const token = readToken();
   if (!client) throw Object.assign(new Error('Credencial do app não encontrada.'), { etapa: 'credencial' });
@@ -168,7 +178,36 @@ async function accessToken() {
   if (r.status !== 200 || !r.json?.access_token) {
     throw Object.assign(new Error(`Não foi possível renovar o acesso (resposta ${r.status}${r.json?.error ? `: ${r.json.error}` : ''}). Conecte de novo.`), { etapa: 'token', status: r.status });
   }
+  cacheAcesso = { token: r.json.access_token, vence: Date.now() + Math.max(60, (r.json.expires_in || 3600) - 300) * 1000 };
   return r.json.access_token;
+}
+
+/**
+ * Chamada autenticada às APIs do Google (GA4 Admin, GA4 Data, Tag Manager).
+ * Erros viram mensagens claras com a etapa: login, permissão, API desligada, rede.
+ */
+export async function googleApi(url, { method = 'GET', body } = {}) {
+  const token = await accessToken();
+  const headers = { Authorization: `Bearer ${token}` };
+  let payload;
+  if (body !== undefined) {
+    payload = JSON.stringify(body);
+    headers['Content-Type'] = 'application/json';
+    headers['Content-Length'] = Buffer.byteLength(payload);
+  }
+  const r = await httpsRequest(url, { method, headers, body: payload });
+  if (r.status >= 200 && r.status < 300) return r.json || {};
+  const msg = r.json?.error?.message || r.text || '';
+  const motivo = r.json?.error?.status || '';
+  if (r.status === 401) { cacheAcesso = { token: '', vence: 0 }; throw Object.assign(new Error('O acesso ao Google expirou. Conecte de novo na tela de teste do GA4.'), { etapa: 'login', status: 401 }); }
+  if (r.status === 403 && /has not been used|is disabled|SERVICE_DISABLED/i.test(msg + motivo)) {
+    throw Object.assign(new Error('Essa API está desligada no projeto do GCP. Ative-a em APIs e serviços e tente de novo.'), { etapa: 'api', status: 403 });
+  }
+  if (r.status === 403 && /insufficient|scope/i.test(msg)) {
+    throw Object.assign(new Error('O login atual não tem permissão para isso. Conecte de novo na tela de teste do GA4 para liberar o Tag Manager.'), { etapa: 'escopo', status: 403 });
+  }
+  if (r.status === 403) throw Object.assign(new Error(`Sem permissão no Google para esse recurso (${msg.slice(0, 160)}).`), { etapa: 'permissao', status: 403 });
+  throw Object.assign(new Error(`O Google respondeu ${r.status}${msg ? `: ${msg.slice(0, 160)}` : ''}.`), { etapa: 'google', status: r.status });
 }
 
 /** Teste: lista contas/propriedades e, se informado, os key events de uma propriedade. */
