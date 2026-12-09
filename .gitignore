@@ -24,6 +24,10 @@ backend/data/depara-eventos.json
 backend/data/depara-eventos.json.tmp.*
 backend/data/historico-ga4.json
 backend/data/historico-ga4.json.tmp.*
+backend/data/trilhas.json
+backend/data/trilhas.json.tmp
+backend/data/trilhas-progresso.json
+backend/data/trilhas-progresso.json.tmp
 # Inventários dos outros espaços (BE...)
 backend/data/inventario-*.json
 backend/data/inventario*.json.tmp.*
@@ -42,3 +46,4 @@ node-v*.zip
 
 # Prints das telas baixados do Confluence (conteúdo interno)
 backend/data/prints/
+backend/data/*.tmp
