@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 
 process.env.OMNI_SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-'));
-const { montarEventos, diffVersoes, diffFotos } = await import('../src/integrations/ga4/governanca.js');
+const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade } = await import('../src/integrations/ga4/governanca.js');
 
 const hoje = new Date(2026, 11, 8); // 08/12/2026: série vai de 08/11 a 07/12
 const linha = (nome, data, n) => ({ dimensionValues: [{ value: nome }, { value: data }], metricValues: [{ value: String(n) }] });
@@ -72,4 +72,17 @@ test('Histórico do GA4: guarda as mudanças mais recentes primeiro', async () =
   assert.equal(h.desde, '2026-12-01T00:00:00Z');
   assert.equal(h.mudancas[0].em, '2026-12-02T00:00:00Z');
   assert.equal(repo.obter('1').foto.length, 0);
+});
+
+test('Fontes do mapa: acha a propriedade por ID de medição, fluxo ou propriedade', () => {
+  const indice = {
+    propriedades: [{ id: '557615973', nome: 'Bradesco PF · Web', conta: 'Bradesco' }],
+    fluxos: [{ propriedade: '557615973', fluxo: '9876543210', nome: 'Site', medicao: 'G-8XK2QP41', app: '' }],
+  };
+  const por = (ga4) => acharPropriedade(lerIdsDoCabecalho(ga4, ''), indice);
+  assert.equal(por('G-8xk2qp41').via, 'medicao');
+  assert.equal(por('Stream: 9876543210').via, 'fluxo');
+  assert.equal(por('557615973 / G-OUTRO123').via, 'propriedade');
+  assert.equal(por('-'), null);
+  assert.deepEqual(lerIdsDoCabecalho('', 'gtm-183879 (site)').conteineres, ['GTM-183879']);
 });

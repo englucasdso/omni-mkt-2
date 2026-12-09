@@ -395,3 +395,88 @@ export function diffFotos(antes, agora, { compararRegras = true } = {}) {
   }
   return mudancas;
 }
+
+/* ---------------- Fontes do mapa (cabeçalho do Confluence → GA4 / Tag Manager) ---------------- */
+
+/**
+ * Índice dos fluxos de dados de todas as propriedades: ID de medição (G-...), ID do fluxo
+ * e ID do app do Firebase → propriedade. Lido uma vez e guardado por 30 minutos.
+ */
+function indiceFluxos({ atualizar = false } = {}) {
+  return guardado('ga4:indice-fluxos', atualizar, async () => {
+    const { itens } = await propriedadesGa4({ atualizar });
+    const fluxos = [];
+    const fila = [...itens];
+    const trabalhar = async () => {
+      while (fila.length) {
+        const p = fila.shift();
+        try {
+          const r = await googleApi(`${ADMIN}/properties/${p.id}/dataStreams?pageSize=200`);
+          for (const f of r.dataStreams || []) {
+            fluxos.push({
+              propriedade: p.id,
+              fluxo: String(f.name || '').split('/').pop(),
+              nome: f.displayName || '',
+              medicao: f.webStreamData?.measurementId || '',
+              app: f.androidAppStreamData?.firebaseAppId || f.iosAppStreamData?.firebaseAppId || '',
+            });
+          }
+        } catch { /* propriedade sem acesso aos fluxos: segue com as outras */ }
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, trabalhar));
+    return { propriedades: itens, fluxos };
+  });
+}
+
+/**
+ * Lê o que o mapa diz no cabeçalho e acha a propriedade e o contêiner certos.
+ * O campo do GA4 varia: ID de medição, ID do fluxo ou ID da propriedade (às vezes com texto junto).
+ */
+export function lerIdsDoCabecalho(ga4Bruto, gtmBruto) {
+  const ga4 = String(ga4Bruto || '');
+  const gtm = String(gtmBruto || '');
+  return {
+    medicoes: [...new Set((ga4.match(/\bG-[A-Z0-9]{4,}\b/gi) || []).map((x) => x.toUpperCase()))],
+    numeros: [...new Set(ga4.replace(/\bG-[A-Z0-9]+\b/gi, ' ').match(/\b\d{6,}\b/g) || [])],
+    conteineres: [...new Set((gtm.match(/\bGTM-[A-Z0-9]{4,}\b/gi) || []).map((x) => x.toUpperCase()))],
+  };
+}
+
+/** Acha a propriedade a partir dos IDs lidos no cabeçalho (puro, para testar). */
+export function acharPropriedade(ids, indice) {
+  const porId = new Map(indice.propriedades.map((p) => [p.id, p]));
+  for (const m of ids.medicoes) {
+    const f = indice.fluxos.find((x) => x.medicao.toUpperCase() === m);
+    if (f && porId.has(f.propriedade)) return { propriedade: porId.get(f.propriedade), via: 'medicao', valor: m, fluxo: f.nome };
+  }
+  for (const n of ids.numeros) {
+    const f = indice.fluxos.find((x) => x.fluxo === n);
+    if (f && porId.has(f.propriedade)) return { propriedade: porId.get(f.propriedade), via: 'fluxo', valor: n, fluxo: f.nome };
+    if (porId.has(n)) return { propriedade: porId.get(n), via: 'propriedade', valor: n };
+  }
+  return null;
+}
+
+export async function fontesDoMapa(ga4Bruto, gtmBruto, { atualizar = false } = {}) {
+  const ids = lerIdsDoCabecalho(ga4Bruto, gtmBruto);
+  const out = { ga4: null, gtm: null };
+  if (ids.medicoes.length || ids.numeros.length) {
+    try {
+      const achou = acharPropriedade(ids, await indiceFluxos({ atualizar }));
+      out.ga4 = achou ? { ...achou, encontrado: true } : { encontrado: false, valor: [...ids.medicoes, ...ids.numeros].join(', ') };
+    } catch (e) {
+      out.ga4 = { encontrado: false, valor: [...ids.medicoes, ...ids.numeros].join(', '), erro: e.message, etapa: e.etapa || null };
+    }
+  }
+  if (ids.conteineres.length) {
+    try {
+      const { itens } = await conteineresGtm({ atualizar });
+      const c = itens.find((x) => ids.conteineres.includes(String(x.publicId).toUpperCase()));
+      out.gtm = c ? { conteiner: c, valor: c.publicId, encontrado: true } : { encontrado: false, valor: ids.conteineres.join(', ') };
+    } catch (e) {
+      out.gtm = { encontrado: false, valor: ids.conteineres.join(', '), erro: e.message, etapa: e.etapa || null };
+    }
+  }
+  return out;
+}

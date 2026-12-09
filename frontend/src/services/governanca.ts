@@ -76,6 +76,11 @@ export interface GtmHistorico {
   aviso: string;
   guardadoEm: string;
 }
+/** O GA4 e o GTM que o cabeçalho de um mapa aponta */
+export interface FontesDoMapa {
+  ga4: { encontrado: boolean; valor: string; via?: 'medicao' | 'fluxo' | 'propriedade'; fluxo?: string; propriedade?: Ga4Propriedade; erro?: string; etapa?: string | null } | null;
+  gtm: { encontrado: boolean; valor: string; conteiner?: GtmConteiner; erro?: string; etapa?: string | null } | null;
+}
 export class GovernancaErro extends Error {
   etapa: string | null;
   constructor(message: string, etapa: string | null) {
@@ -115,6 +120,8 @@ export const fetchGa4Historico = (propriedade: string, atualizar?: boolean) =>
   get<Ga4Historico>(`/ga4/historico?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
 export const fetchGtmHistorico = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmHistorico>(`/gtm/historico?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
+export const fetchFontesDoMapa = (ga4: string, gtm: string) =>
+  get<FontesDoMapa>(`/mapa/fontes?ga4=${encodeURIComponent(ga4)}&gtm=${encodeURIComponent(gtm)}`);
 export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/conteineres');
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);

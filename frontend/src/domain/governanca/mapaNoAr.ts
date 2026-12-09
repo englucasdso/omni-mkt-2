@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { Artifact, ScreenItem } from '../../types';
+import {
+  fetchDepara, fetchFontesDoMapa, fetchGa4Dimensoes, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags,
+  type FontesDoMapa, type Ga4Dimensoes, type Ga4Evento, type Ga4Regra, type GtmTag, type GtmTags, type VinculoManual,
+} from '../../services/governanca';
+import { mapHeader } from '../export/mapContract';
+import { chaveEvento, indiceDeEventos, telasComValores, telasDaRegra, type OndeNoMapa, type ViaVinculo } from './cruzamento';
+
+/** Evento do GA4 ligado a uma tela do mapa */
+export interface EventoDaTela {
+  nome: string;
+  total: number;
+  serie: number[];
+  conversao: boolean;
+  via: ViaVinculo;
+  /** O mesmo evento do GA4 também serve outros mapas: o volume não é só desta tela */
+  compartilhado: boolean;
+}
+
+export interface NoArDaTela {
+  eventos: EventoDaTela[];
+  tags: GtmTag[];
+  /** Parâmetros que a tela (ou a tag dela) envia e que não estão registrados como dimensão */
+  semDimensao: string[];
+  /** Tags da tela alteradas depois da última atualização do mapa */
+  mudouDepois: GtmTag[];
+  /** Algum evento ligado chegou no GA4 nos últimos 30 dias */
+  chega: boolean;
+}
+
+const IGNORAR_PARAM = new Set(['event', 'eventname', 'index']);
+
+/** Nomes de evento que a tela dispara (cru, normalizado e o parâmetro event). */
+function eventosDaTela(tela: ScreenItem): Set<string> {
+  const out = new Set<string>();
+  for (const sn of tela.snippets || []) {
+    if (sn.event_raw) out.add(chaveEvento(sn.event_raw));
+    if (sn.event_normalized) out.add(chaveEvento(sn.event_normalized));
+    for (const p of sn.parameters || []) {
+      if (['event', 'event_name'].includes(String(p.path || p.name).toLowerCase())) {
+        const v = String(p.normalized_value || p.raw_value || p.value || '');
+        if (v && !v.includes('{{')) out.add(chaveEvento(v));
+      }
+    }
+  }
+  out.delete('');
+  return out;
+}
+
+/** A tag GA4 é acionada por um dos eventos do dataLayer da tela? */
+function tagDaTela(tag: GtmTag, eventos: Set<string>, nomesTela: string[]): boolean {
+  for (const a of tag.acionadoresDetalhe || []) {
+    const ev = a.eventoDataLayer;
+    if (!ev?.valor) continue;
+    const k = chaveEvento(ev.valor);
+    if (ev.comparacao === 'equals' && eventos.has(k)) return true;
+    if (ev.comparacao === 'contains' && [...eventos].some((e) => e.includes(k))) return true;
+    if (ev.comparacao === 'matchRegex') {
+      try { if (nomesTela.some((n) => new RegExp(ev.valor, 'i').test(n))) return true; } catch { /* regex inválida */ }
+    }
+  }
+  return false;
+}
+
+export interface DadosNoAr {
+  eventos: Ga4Evento[];
+  regras: Ga4Regra[];
+  tags: GtmTag[];
+  manual: Record<string, VinculoManual[]>;
+  dimensoes: Ga4Dimensoes | null;
+}
+
+/** Cruza uma tela do mapa com o GA4 e o GTM do próprio mapa (puro, sem chamadas). */
+export function noArDaTela(mapa: Artifact, tela: ScreenItem, dados: DadosNoAr, indice: Map<string, OndeNoMapa[]>): NoArDaTela {
+  const eventosTela = eventosDaTela(tela);
+  const nomesTela = (tela.snippets || []).map((s) => s.event_raw || '').filter(Boolean);
+  const ligados = new Map<string, ViaVinculo>(); // chave do evento do GA4 → caminho
+  const ligar = (nome: string, via: ViaVinculo) => { const k = chaveEvento(nome); if (k && !ligados.has(k)) ligados.set(k, via); };
+
+  // 1. De-para manual
+  for (const [ev, lista] of Object.entries(dados.manual)) {
+    if (lista.some((v) => String(v.mapaId) === String(mapa.id) && (v.tela === null || v.tela === tela.screen_index))) ligar(ev, 'manual');
+  }
+  // 2. Regras de "Criar evento" que batem com esta tela
+  const telasDoMapa = telasComValores([mapa]);
+  for (const r of dados.regras) {
+    if (telasDaRegra(r, telasDoMapa, indice).some((o) => String(o.mapa.id) === String(mapa.id) && o.telaIndice === tela.screen_index)) ligar(r.evento, 'regra');
+  }
+  // 3. Tags acionadas pelo evento do dataLayer da tela
+  const tags = dados.tags.filter((t) => t.ga4Evento && !t.pausada && tagDaTela(t, eventosTela, nomesTela));
+  for (const t of tags) if (!t.eventoDinamico && t.nomeEvento) ligar(t.nomeEvento, 'gtm');
+  // 4. Mesmo nome
+  eventosTela.forEach((k) => ligar(k, 'nome'));
+
+  const porChave = new Map(dados.eventos.map((e) => [chaveEvento(e.nome), e]));
+  const eventos: EventoDaTela[] = [];
+  ligados.forEach((via, k) => {
+    const e = porChave.get(k);
+    // "Mesmo nome" sem chegada não diz nada: só entra o que chegou ou o que foi ligado de propósito
+    if (!e && via === 'nome') return;
+    const outros = (indice.get(k) || []).filter((o) => String(o.mapa.id) !== String(mapa.id)).length;
+    eventos.push({
+      nome: e?.nome || k, total: e?.total || 0, serie: e?.serie || [], conversao: Boolean(e?.conversao), via,
+      compartilhado: via === 'gtm' || via === 'nome' ? outros > 0 : false,
+    });
+  });
+  eventos.sort((a, b) => b.total - a.total);
+
+  // Parâmetros sem dimensão: só os que a tag da tela envia ao GA4. O nome no código do mapa
+  // (dataLayer) não é o nome que chega no GA4, então sem a tag não dá para afirmar nada.
+  let semDimensao: string[] = [];
+  if (dados.dimensoes && tags.length) {
+    const registradas = new Set(dados.dimensoes.dimensoes.map((d) => chaveEvento(d.parametro)));
+    const enviados = tags.flatMap((t) => (t.parametros || []).map((p) => p.nome));
+    semDimensao = [...new Set(enviados.filter((n) => {
+      const k = chaveEvento(n);
+      return k && !IGNORAR_PARAM.has(k) && !registradas.has(k);
+    }))];
+  }
+
+  const atualizado = Date.parse(mapa.ultima_atualizacao || '');
+  const mudouDepois = Number.isFinite(atualizado)
+    ? tags.filter((t) => t.alteradaEm && Date.parse(t.alteradaEm) > atualizado)
+    : [];
+
+  return { eventos, tags, semDimensao, mudouDepois, chega: eventos.some((e) => e.total > 0) };
+}
+
+export type EstadoNoAr = 'carregando' | 'pronto' | 'sem_fonte';
+
+/**
+ * Tudo o que a página do mapa mostra "no ar": acha o GA4 e o GTM do cabeçalho do mapa
+ * e cruza cada tela. Sem ID no cabeçalho, não cruza nada (a relação tem que ser garantida).
+ */
+export function useNoArDoMapa(mapa: Artifact | null, artifacts: Artifact[]) {
+  const [fontes, setFontes] = useState<FontesDoMapa | null>(null);
+  const [estado, setEstado] = useState<EstadoNoAr>('carregando');
+  const [dados, setDados] = useState<DadosNoAr | null>(null);
+  const [versao, setVersao] = useState<GtmTags['versao'] | null>(null);
+  const [erro, setErro] = useState('');
+
+  useEffect(() => {
+    if (!mapa) return;
+    let vivo = true;
+    const h = mapHeader(mapa);
+    setEstado('carregando'); setFontes(null); setDados(null); setErro('');
+    if (!h.ga4 && !h.gtm) { setEstado('sem_fonte'); return; }
+    (async () => {
+      try {
+        const f = await fetchFontesDoMapa(h.ga4 || '', h.gtm || '');
+        if (!vivo) return;
+        setFontes(f);
+        const pid = f.ga4?.encontrado ? f.ga4.propriedade!.id : '';
+        const ct = f.gtm?.encontrado ? f.gtm.conteiner! : null;
+        if (!pid && !ct) { setEstado('sem_fonte'); return; }
+        const nada = <T,>(p: Promise<T>) => p.catch(() => null);
+        const [ev, rg, dp, dm, tg] = await Promise.all([
+          pid ? nada(fetchGa4Eventos(pid)) : null,
+          pid ? nada(fetchGa4Regras(pid)) : null,
+          pid ? nada(fetchDepara(pid)) : null,
+          pid ? nada(fetchGa4Dimensoes(pid)) : null,
+          ct ? nada(fetchGtmTags(ct.contaId, ct.id)) : null,
+        ]);
+        if (!vivo) return;
+        setVersao(tg?.versao || null);
+        setDados({ eventos: ev?.eventos || [], regras: rg?.regras || [], manual: dp?.vinculos || {}, dimensoes: dm || null, tags: tg?.tags || [] });
+        setEstado('pronto');
+      } catch (e: any) {
+        if (!vivo) return;
+        setErro(e?.message || 'Não foi possível ler o GA4 e o Tag Manager agora.');
+        setEstado('sem_fonte');
+      }
+    })();
+    return () => { vivo = false; };
+  }, [mapa?.id]);
+
+  const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
+  const porTela = useMemo(() => {
+    const m = new Map<number, NoArDaTela>();
+    if (!mapa || !dados) return m;
+    for (const t of mapa.screens || []) m.set(t.screen_index, noArDaTela(mapa, t, dados, indice));
+    return m;
+  }, [mapa, dados, indice]);
+
+  const resumo = useMemo(() => {
+    const telas = [...porTela.values()];
+    return {
+      total: telas.length,
+      chegando: telas.filter((t) => t.chega).length,
+      semDimensao: new Set(telas.flatMap((t) => t.semDimensao)).size,
+      mudouDepois: [...new Map(telas.flatMap((t) => t.mudouDepois).map((t) => [t.id, t])).values()],
+    };
+  }, [porTela]);
+
+  return { fontes, estado, erro, porTela, resumo, versao, temGa4: Boolean(fontes?.ga4?.encontrado), temGtm: Boolean(fontes?.gtm?.encontrado) };
+}

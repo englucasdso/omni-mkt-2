@@ -60,6 +60,7 @@ const JourneysCanvas = lazyView(() => import("../components/JourneysCanvas").the
 const MapDetailModal = lazyView(() => import("../components/MapDetailModal").then((m) => m.MapDetailModal));
 const ProductAnalysisView = lazyView(() => import("../components/ProductAnalysisView").then((m) => m.ProductAnalysisView));
 const ParameterAnalysisView = lazyView(() => import("../components/ParameterAnalysisView").then((m) => m.ParameterAnalysisView));
+const ContributorsView = lazyView(() => import("../components/ContributorsView").then((m) => m.ContributorsView));
 const ReceivedEventsView = lazyView(() => import("../components/governanca/ReceivedEventsView").then((m) => m.ReceivedEventsView));
 const ChangeHistoryView = lazyView(() => import("../components/governanca/ChangeHistoryView").then((m) => m.ChangeHistoryView));
 const DimensionsView = lazyView(() => import("../components/governanca/DimensionsView").then((m) => m.DimensionsView));
@@ -1876,6 +1877,7 @@ export default function App() {
               />
             </ErrorBoundary>
           )}
+          {appState === "contribuidores" && <ContributorsView />}
           {appState === "recebidos" && (
             <ErrorBoundary area="os Eventos recebidos" resetKey={appState}>
               <ReceivedEventsView
