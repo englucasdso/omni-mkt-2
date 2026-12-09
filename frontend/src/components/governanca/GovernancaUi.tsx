@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
-import type { OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { ROTULO_VIA, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -79,6 +79,9 @@ export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMa
         className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-left cursor-pointer min-w-0">
         <span className="truncate max-w-[260px]" title={primeiro.mapa.titulo}>{primeiro.mapa.titulo}</span> <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
       </button>
+      {primeiro.via && primeiro.via !== 'nome' && (
+        <span className="shrink-0 text-[10.5px] text-omni-muted" title={primeiro.detalhe}>{ROTULO_VIA[primeiro.via]}</span>
+      )}
       {outros.length > 0 && (
         <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto}
           title={`Aparece em mais ${outros.length} ${outros.length === 1 ? 'mapa' : 'mapas'}`}
@@ -92,8 +95,8 @@ export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMa
           {lista.map((o) => (
             <button key={o.mapa.id} type="button" onClick={() => { setAberto(false); onOpenMap(o.mapa, o.telaIndice); }}
               className="w-full flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg text-left text-[12.5px] text-omni-ink hover:bg-omni-mist cursor-pointer">
-              <span className="truncate">{o.mapa.titulo}</span>
-              <span className="shrink-0 text-[11px] text-omni-muted">{o.mapa.measurement_class === 'HIBRIDO' ? 'Híbrido' : o.mapa.measurement_class === 'GA3' ? 'UA' : o.mapa.measurement_class || ''}</span>
+              <span className="truncate" title={o.detalhe}>{o.mapa.titulo}</span>
+              <span className="shrink-0 text-[11px] text-omni-muted">{o.via ? ROTULO_VIA[o.via] : o.mapa.measurement_class === 'HIBRIDO' ? 'Híbrido' : o.mapa.measurement_class === 'GA3' ? 'UA' : o.mapa.measurement_class || ''}</span>
             </button>
           ))}
         </div>

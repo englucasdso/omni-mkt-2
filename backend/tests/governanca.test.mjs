@@ -37,3 +37,14 @@ test('Conversões primeiro; dentro de cada grupo, do maior volume para o menor',
   );
   assert.deepEqual(eventos.map((e) => e.nome), ['b', 'a', 'x']);
 });
+
+test('De-para manual: liga, não duplica e desliga o vínculo evento → mapa', async () => {
+  process.env.OMNI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-depara-'));
+  const depara = await import('../src/repositories/deparaRepository.js');
+  depara.definir('216010412', 'ga4_consorcio_sucesso', 'M1', 4, true);
+  depara.definir('216010412', 'ga4_consorcio_sucesso', 'M1', 5, true);
+  assert.deepEqual(depara.listar('216010412').ga4_consorcio_sucesso.map((v) => [v.mapaId, v.tela]), [['M1', 5]]);
+  depara.definir('216010412', 'ga4_consorcio_sucesso', 'M1', null, false);
+  assert.equal(depara.listar('216010412').ga4_consorcio_sucesso, undefined);
+  assert.throws(() => depara.definir('', 'x', 'M1', null, true), /Faltou/);
+});

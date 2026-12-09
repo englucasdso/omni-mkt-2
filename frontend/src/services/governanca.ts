@@ -14,7 +14,7 @@ export interface GtmTag {
   eventoDinamico: boolean;
   pausada: boolean;
   acionadores: string[];
-  acionadoresDetalhe?: { nome: string; tipo: string }[];
+  acionadoresDetalhe?: { nome: string; tipo: string; eventoDataLayer?: { valor: string; comparacao: string } | null }[];
   bloqueios?: string[];
   parametros?: { nome: string; valor: string }[];
   medicao?: string;
@@ -29,6 +29,23 @@ export interface GtmTags {
   tags: GtmTag[];
   guardadoEm: string;
 }
+
+export interface Ga4Regra {
+  fluxo: string;
+  evento: string;
+  copiaParametros: boolean;
+  condicoes: { campo: string; comparacao: string; valor: string; negada: boolean }[];
+  alteracoes: { parametro: string; valor: string }[];
+}
+export interface Ga4Dimensoes {
+  propriedade: string;
+  nivel: '360' | 'padrao';
+  limites: { evento: number; usuario: number; item: number; metricas: number };
+  dimensoes: { parametro: string; nome: string; escopo: string; descricao: string }[];
+  metricas: { parametro: string; nome: string; escopo: string; unidade: string }[];
+  guardadoEm: string;
+}
+export interface VinculoManual { mapaId: string; tela: number | null; por?: string; em?: string }
 
 export class GovernancaErro extends Error {
   etapa: string | null;
@@ -50,6 +67,21 @@ const q = (atualizar?: boolean) => (atualizar ? '&atualizar=1' : '');
 export const fetchGa4Propriedades = () => get<{ itens: Ga4Propriedade[] }>('/ga4/propriedades');
 export const fetchGa4Eventos = (propriedade: string, atualizar?: boolean) =>
   get<Ga4Eventos>(`/ga4/eventos?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
+export const fetchGa4Regras = (propriedade: string, atualizar?: boolean) =>
+  get<{ propriedade: string; regras: Ga4Regra[]; guardadoEm: string }>(`/ga4/regras?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
+export const fetchGa4Dimensoes = (propriedade: string, atualizar?: boolean) =>
+  get<Ga4Dimensoes>(`/ga4/dimensoes?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
+export const fetchDepara = (propriedade: string) =>
+  get<{ vinculos: Record<string, VinculoManual[]> }>(`/depara?propriedade=${encodeURIComponent(propriedade)}`);
+export async function salvarDepara(propriedade: string, evento: string, mapaId: string, tela: number | null, ligar: boolean) {
+  const r = await fetch('/api/governanca/depara', {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ propriedade, evento, mapaId, tela, ligar }),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new GovernancaErro(body?.error || `Não foi possível salvar (${r.status}).`, null);
+  return body as { vinculos: Record<string, VinculoManual[]> };
+}
 export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/conteineres');
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
