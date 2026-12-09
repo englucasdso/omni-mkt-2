@@ -10,6 +10,8 @@ import { runCollection, abortCollection, getSyncStatus } from "../integrations/c
 import { searchSemantic } from "../services/semanticSearch.service.js";
 import { WORKSPACES, resolveWorkspace, publicWorkspace } from "../config/workspaces.js";
 import { localOnly, isLocalRequest } from "../middleware/localOnly.js";
+// @ts-ignore - middleware em JavaScript
+import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
 import fs from "fs";
 import path from "path";
 
@@ -33,7 +35,7 @@ router.get("/workspaces", (_req, res) => {
   res.json({ workspaces: WORKSPACES.map(publicWorkspace), padrao: WORKSPACES[0].id });
 });
 
-router.post("/cancel-inventory", localOnly, async (req, res) => {
+router.post("/cancel-inventory", exigirPapel('admin'), async (req, res) => {
   console.log(`[API] POST /api/cancel-inventory - Solicitação de cancelamento recebida.`);
   try {
     await abortCollection();
@@ -82,7 +84,7 @@ router.get("/sync-permission", (req, res) => {
   } catch {
     ultimaAtualizacao = null;
   }
-  res.json({ podeSincronizar: isLocalRequest(req), ultimaAtualizacao });
+  res.json({ podeSincronizar: temPapel(req, 'admin'), ultimaAtualizacao });
 });
 
 /**
@@ -90,7 +92,7 @@ router.get("/sync-permission", (req, res) => {
  * Uma rota "admin" usada para disparar a atualização do banco de dados 
  * lendo diretamente do sistema Confluence.
  */
-router.post("/update-inventory", localOnly, async (req, res) => {
+router.post("/update-inventory", exigirPapel('admin'), async (req, res) => {
   const { workspace, rootId, maxRows, mode, forceRefresh } = req.body || {};
 
   // O nó raiz vem da configuração do espaço, não da tela.

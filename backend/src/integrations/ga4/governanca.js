@@ -2,8 +2,10 @@
  * Governança com dados do GA4 e do Tag Manager (só leitura).
  *
  * Usa o login do Google feito na tela de teste do GA4 (máquina do servidor).
- * As respostas ficam guardadas por 30 minutos, para quem abre a tela pelo IP
- * não disparar uma chamada ao Google a cada clique.
+ * As respostas ficam guardadas (30 minutos para disparos e tags, 6 horas para
+ * configuração), para quem abre a tela pelo IP não disparar uma chamada ao Google
+ * a cada clique. Leituras iguais ao mesmo tempo viram uma só, e se o Google falhar
+ * a tela recebe a última leitura boa.
  *
  * O cruzamento com os mapas é feito na tela, com o inventário que ela já tem.
  */
@@ -17,18 +19,48 @@ const VALIDADE_MS = 30 * 60_000;
 const DIAS = 30;
 
 const cache = new Map(); // chave -> { em, dados }
+const emAndamento = new Map(); // chave -> Promise (a mesma leitura não sai duas vezes ao mesmo tempo)
 
-async function guardado(chave, atualizar, buscar) {
+/** Configuração muda pouco: fica guardada por 6 horas; disparos e tags, 30 minutos. */
+const VALIDADE_LONGA_MS = 6 * 60 * 60_000;
+const LONGA = [/^ga4:propriedades$/, /^ga4:indice-fluxos$/, /^ga4:regras:/, /^ga4:dimensoes:/, /^gtm:conteineres$/];
+export const validadeDe = (chave) => (LONGA.some((r) => r.test(chave)) ? VALIDADE_LONGA_MS : VALIDADE_MS);
+
+/**
+ * Leitura guardada, com três proteções:
+ * - dentro da validade, responde o que está guardado (todos compartilham);
+ * - várias pessoas ao mesmo tempo esperam a mesma leitura ao Google;
+ * - se o Google falhar ou limitar, responde a última leitura boa, avisando.
+ */
+export async function guardado(chave, atualizar, buscar) {
   const c = cache.get(chave);
-  if (!atualizar && c && Date.now() - c.em < VALIDADE_MS) return { ...c.dados, guardadoEm: new Date(c.em).toISOString() };
-  const dados = await buscar();
-  const em = Date.now();
-  cache.set(chave, { em, dados });
-  return { ...dados, guardadoEm: new Date(em).toISOString() };
+  const resposta = (x, extra = {}) => ({ ...x.dados, guardadoEm: new Date(x.em).toISOString(), ...extra });
+  if (!atualizar && c && Date.now() - c.em < validadeDe(chave)) return resposta(c);
+  if (emAndamento.has(chave)) return emAndamento.get(chave);
+  const leitura = (async () => {
+    try {
+      const dados = await buscar();
+      const novo = { em: Date.now(), dados };
+      cache.set(chave, novo);
+      return resposta(novo);
+    } catch (e) {
+      // Erro de entrada (ex.: faltou a propriedade) não tem o que reaproveitar
+      if (c && e?.status !== 400) {
+        console.warn(`[Governança] ${chave}: Google falhou (${e.message}); usando a leitura de ${new Date(c.em).toLocaleTimeString('pt-BR')}.`);
+        return resposta(c, { desatualizado: true, aviso: `O Google não respondeu agora (${e.message}). Mostrando a última leitura.` });
+      }
+      throw e;
+    } finally {
+      emAndamento.delete(chave);
+    }
+  })();
+  emAndamento.set(chave, leitura);
+  return leitura;
 }
 
 export function limparCache() {
   cache.clear();
+  emAndamento.clear();
 }
 
 /* ---------------- GA4 ---------------- */

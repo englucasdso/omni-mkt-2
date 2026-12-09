@@ -7,6 +7,8 @@ import { Router } from 'express';
 import { DocumentsRepository, DOC_AREAS, DOC_TYPES, DOC_PRIORITIES } from '../repositories/documentsRepository.js';
 // @ts-ignore - middleware em JavaScript
 import { localOnly, isLocalRequest } from '../middleware/localOnly.js';
+// @ts-ignore - middleware em JavaScript
+import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
 
 // @ts-ignore - repositório em JavaScript
 import { StandardsRepository } from '../repositories/standardsRepository.js';
@@ -29,7 +31,7 @@ router.get('/', (req, res) => {
   try {
     res.json({
       documentos: repo.list(),
-      podeEditar: isLocalRequest(req),
+      podeEditar: temPapel(req, 'editor'),
       opcoes: { areas: DOC_AREAS, tipos: DOC_TYPES, prioridades: DOC_PRIORITIES },
     });
   } catch (e: any) {
@@ -37,7 +39,7 @@ router.get('/', (req, res) => {
   }
 });
 
-router.post('/', localOnly, (req, res) => {
+router.post('/', exigirPapel('editor'), (req, res) => {
   try {
     const doc = repo.create(req.body || {});
     console.log(`[Documentos] Cadastrado: "${doc.titulo}".`);
@@ -47,7 +49,7 @@ router.post('/', localOnly, (req, res) => {
   }
 });
 
-router.put('/:id', localOnly, (req, res) => {
+router.put('/:id', exigirPapel('editor'), (req, res) => {
   try {
     const doc = repo.update(String(req.params.id), req.body || {});
     console.log(`[Documentos] Editado: "${doc.titulo}".`);
@@ -62,7 +64,7 @@ router.put('/:id', localOnly, (req, res) => {
  * atualiza o cadastro existente ou cria um novo. `alvo` = só aquele documento;
  * `simular` = mostra o que faria, sem gravar.
  */
-router.post('/importar', localOnly, (req, res) => {
+router.post('/importar', exigirPapel('editor'), (req, res) => {
   try {
     const body = req.body || {};
     const raws = Array.isArray(body.arquivos) ? body.arquivos : [];
@@ -78,7 +80,7 @@ router.post('/importar', localOnly, (req, res) => {
   }
 });
 
-router.post('/:id/revisao', localOnly, (req, res) => {
+router.post('/:id/revisao', exigirPapel('editor'), (req, res) => {
   try {
     const doc = repo.review(String(req.params.id), req.body || {});
     console.log(`[Documentos] Revisado: "${doc.titulo}" por ${doc.revisado_por}.`);
@@ -88,7 +90,7 @@ router.post('/:id/revisao', localOnly, (req, res) => {
   }
 });
 
-router.delete('/:id', localOnly, (req, res) => {
+router.delete('/:id', exigirPapel('editor'), (req, res) => {
   try {
     library.remove(String(req.params.id));
     res.json({ ok: true });

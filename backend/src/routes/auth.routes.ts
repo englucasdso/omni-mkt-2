@@ -11,7 +11,9 @@ import { sendCode } from '../auth/mailer.js';
 // @ts-ignore
 import { createToken, readToken, readCookie, cookieHeader, clearCookieHeader, sessionHours } from '../auth/session.js';
 // @ts-ignore
-import { localOnly, isLocalRequest } from '../middleware/localOnly.js';
+import { isLocalRequest } from '../middleware/localOnly.js';
+// @ts-ignore - middleware em JavaScript
+import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
 
 export const accessRepo = new AccessRepository();
 const codes = new CodeStore();
@@ -24,7 +26,7 @@ authRouter.get('/me', (req, res) => {
   const loginObrigatorio = accessRepo.loginRequired();
   const email = readToken(readCookie(req));
   const autenticado = local || !loginObrigatorio || Boolean(email && accessRepo.isAllowed(email));
-  res.json({ autenticado, local, loginObrigatorio, email: email || null, dominios: allowedDomains() });
+  res.json({ autenticado, local, loginObrigatorio, email: email || null, papel: autenticado ? papelDaRequisicao(req) : 'leitor', dominios: allowedDomains() });
 });
 
 /** Pede o código. */
@@ -65,10 +67,10 @@ authRouter.post('/sair', (_req, res) => {
   res.json({ ok: true });
 });
 
-/* ---------- Lista de acessos: só na máquina do servidor ---------- */
+/* ---------- Lista de acessos e papéis: só o admin ---------- */
 export const accessRouter = Router();
 
-accessRouter.get('/', localOnly, (_req, res) => {
+accessRouter.get('/', exigirPapel('admin'), (_req, res) => {
   res.json({
     emails: accessRepo.list(),
     registro: accessRepo.recent(50),
@@ -77,7 +79,7 @@ accessRouter.get('/', localOnly, (_req, res) => {
   });
 });
 
-accessRouter.post('/', localOnly, (req, res) => {
+accessRouter.post('/', exigirPapel('admin'), (req, res) => {
   try {
     const entry = accessRepo.add(req.body || {});
     console.log(`[Acessos] Liberado: ${entry.email}.`);
@@ -87,7 +89,17 @@ accessRouter.post('/', localOnly, (req, res) => {
   }
 });
 
-accessRouter.delete('/:email', localOnly, (req, res) => {
+accessRouter.put('/:email/papel', exigirPapel('admin'), (req, res) => {
+  try {
+    const x = accessRepo.definirPapel(String(req.params.email), String(req.body?.papel || ''));
+    console.log(`[Acessos] ${x.email} agora é ${x.papel}.`);
+    res.json({ email: x });
+  } catch (e: any) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
+accessRouter.delete('/:email', exigirPapel('admin'), (req, res) => {
   try {
     accessRepo.remove(String(req.params.email));
     console.log(`[Acessos] Removido: ${normalizeEmail(req.params.email)}.`);

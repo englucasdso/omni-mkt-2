@@ -4,6 +4,7 @@ import type { Artifact } from '../../types';
 import { fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
+import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todas' | 'alerta' | 'recentes';
@@ -16,7 +17,8 @@ interface Linha {
   alerta: boolean;
 }
 
-const ehServidor = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+/** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
+const ehAdmin = () => podeComo('admin');
 const DIAS_RECENTES = 30;
 
 /** Nome legível do tipo de tag do Tag Manager. */
@@ -143,19 +145,19 @@ export const TagsTriggersView: React.FC<{
       >
         {conteiner && (
           <Fonte cor="#2E7DD7" nome="Tag Manager" detalhe={`contêiner ${conteiner.publicId || conteiner.nome}${dados?.versao.id ? ` · versão publicada ${dados.versao.id}` : ''}`}
-            guardadoEm={dados?.guardadoEm} podeAtualizar={ehServidor} atualizando={carregando} onAtualizar={() => ler(true)} />
+            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
         )}
       </CabecalhoGovernanca>
 
       {!conteiner && erroFonte && (
-        <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, ehServidor)} />
+        <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, noServidor())} />
       )}
       {!conteiner && !erroFonte && (
         <AvisoFonte titulo="Escolha um contêiner do Tag Manager" mensagem="Use o seletor no canto superior direito para escolher qual contêiner analisar." />
       )}
 
       {conteiner && erro && (
-        <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, ehServidor)} />
+        <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, noServidor())} />
       )}
 
       {conteiner && !erro && (

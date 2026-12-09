@@ -4,11 +4,13 @@ import type { Artifact } from '../../types';
 import { fetchGa4Dimensoes, fetchGtmTags, GovernancaErro, type Ga4Dimensoes, type Ga4Propriedade, type GtmTag } from '../../services/governanca';
 import { chaveEvento, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
+import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todos' | 'sem_registro' | 'sem_uso';
 
-const ehServidor = typeof window !== 'undefined' && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+/** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
+const ehAdmin = () => podeComo('admin');
 
 /** Parâmetros que não fazem sentido como dimensão personalizada. */
 const IGNORAR = new Set(['event', 'event_name', '']);
@@ -153,13 +155,13 @@ export const DimensionsView: React.FC<{
       >
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · ${dados?.nivel === '360' ? 'GA4 360' : 'GA4 padrão'}`}
-            guardadoEm={dados?.guardadoEm} podeAtualizar={ehServidor} atualizando={carregando} onAtualizar={() => ler(true)} />
+            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
         )}
       </CabecalhoGovernanca>
 
-      {!propriedade && erroFonte && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, ehServidor)} />}
+      {!propriedade && erroFonte && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, noServidor())} />}
       {!propriedade && !erroFonte && <AvisoFonte titulo="Escolha uma propriedade do GA4" mensagem="Use o seletor no canto superior direito para escolher qual propriedade analisar." />}
-      {propriedade && erro && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, ehServidor)} />}
+      {propriedade && erro && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, noServidor())} />}
 
       {propriedade && !erro && (
         <>

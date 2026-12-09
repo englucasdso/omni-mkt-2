@@ -1,10 +1,12 @@
 /**
  * Trilhas de leitura. Todos leem e marcam o que já leram (cada um o seu);
- * montar e reorganizar as trilhas só na máquina do servidor.
+ * montar e reorganizar as trilhas: editor ou admin.
  */
 import { Router, Request } from 'express';
 // @ts-ignore - middleware em JavaScript
-import { localOnly, isLocalRequest } from '../middleware/localOnly.js';
+import { isLocalRequest } from '../middleware/localOnly.js';
+// @ts-ignore - middleware em JavaScript
+import { exigirPapel, temPapel, emailDaRequisicao } from '../middleware/permissoes.js';
 // @ts-ignore - repositório em JavaScript
 import * as trilhas from '../repositories/trilhasRepository.js';
 // @ts-ignore - repositório em JavaScript
@@ -14,10 +16,10 @@ const router = Router();
 const docs = new DocumentsRepository();
 
 /** Quem está lendo: o e-mail do login; na máquina do servidor, "servidor". */
-const usuario = (req: Request) => (req as any).omniUser || (isLocalRequest(req) ? 'servidor' : '');
+const usuario = (req: Request) => emailDaRequisicao(req) || (isLocalRequest(req) ? 'servidor' : 'rede');
 
 router.get('/', (req, res) => {
-  res.json({ trilhas: trilhas.listarTrilhas(), lidos: trilhas.lidosDe(usuario(req)), podeEditar: isLocalRequest(req) });
+  res.json({ trilhas: trilhas.listarTrilhas(), lidos: trilhas.lidosDe(usuario(req)), podeEditar: temPapel(req, 'editor') });
 });
 
 router.put('/progresso', (req, res) => {
@@ -29,7 +31,7 @@ router.put('/progresso', (req, res) => {
   }
 });
 
-router.put('/trilha', localOnly, (req, res) => {
+router.put('/trilha', exigirPapel('editor'), (req, res) => {
   try {
     const { nome, descricao, ordem } = req.body || {};
     res.json({ trilhas: trilhas.definirTrilha(nome, { descricao, ordem }) });
@@ -38,7 +40,7 @@ router.put('/trilha', localOnly, (req, res) => {
   }
 });
 
-router.put('/ordem', localOnly, (req, res) => {
+router.put('/ordem', exigirPapel('editor'), (req, res) => {
   try {
     const { nome, ids } = req.body || {};
     const lista = docs.ordenarTrilha(nome, ids);

@@ -6,7 +6,8 @@
  */
 import { Router, Request, Response } from 'express';
 // @ts-ignore - módulo em JavaScript
-import { isLocalRequest } from '../middleware/localOnly.js';
+// @ts-ignore - middleware em JavaScript
+import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
 // @ts-ignore - módulo em JavaScript
 import * as gov from '../integrations/ga4/governanca.js';
 // @ts-ignore - módulo em JavaScript
@@ -16,7 +17,7 @@ import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
 
 const router = Router();
 
-const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && isLocalRequest(req) });
+const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && temPapel(req, 'admin') });
 
 async function responder(res: Response, rotulo: string, fn: () => Promise<unknown>) {
   try {
@@ -58,7 +59,7 @@ function semFoto(h: any) {
 // De-para manual evento → mapa: todos leem; só a máquina do servidor altera
 router.get('/depara', (req, res) => responder(res, 'de-para', async () => ({ vinculos: depara.listar(req.query.propriedade) })));
 router.put('/depara', (req, res) => {
-  if (!isLocalRequest(req)) return res.status(403).json({ error: 'O de-para só pode ser alterado na máquina do servidor.' });
+  if (!temPapel(req, 'admin')) return res.status(403).json({ error: 'Só o admin do OMNI pode alterar o de-para.' });
   const { propriedade, evento, mapaId, tela, ligar } = req.body || {};
   return responder(res, 'de-para', async () => ({ vinculos: depara.definir(propriedade, evento, mapaId, tela, Boolean(ligar)) }));
 });

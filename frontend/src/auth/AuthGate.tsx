@@ -10,8 +10,19 @@ export interface AuthInfo {
   local: boolean;
   loginObrigatorio: boolean;
   email: string | null;
+  /** leitor (padrão), editor (trilhas e documentos) ou admin (tudo); na máquina do servidor, admin */
+  papel?: 'leitor' | 'editor' | 'admin';
   dominios: string[];
 }
+
+const NIVEL = { leitor: 0, editor: 1, admin: 2 } as const;
+let papelGuardado: AuthInfo['papel'] = 'leitor';
+let localGuardado = false;
+/** Está na máquina do servidor (a conexão com o Google só se faz ali). */
+export const noServidor = () => localGuardado;
+/** Papel de quem está usando (para telas que decidem o que mostrar). */
+export const papelAtual = () => papelGuardado || 'leitor';
+export const podeComo = (papel: 'editor' | 'admin') => NIVEL[papelAtual()] >= NIVEL[papel];
 
 const AuthContext = createContext<{ info: AuthInfo | null; logout: () => void }>({ info: null, logout: () => {} });
 export const useAuth = () => useContext(AuthContext);
@@ -181,7 +192,7 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const load = useCallback(() => {
     fetch('/api/auth/me')
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
-      .then((d: AuthInfo) => { setInfo(d); setError(null); })
+      .then((d: AuthInfo) => { papelGuardado = d.papel || (d.local ? 'admin' : 'leitor'); localGuardado = d.local; setInfo(d); setError(null); })
       .catch(() => setError('O servidor do OMNI não respondeu. Confira se ele está no ar e recarregue a página.'));
   }, []);
 
