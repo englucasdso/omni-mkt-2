@@ -9,6 +9,8 @@ import { Router, Request, Response } from 'express';
 import { isLocalRequest } from '../middleware/localOnly.js';
 // @ts-ignore - módulo em JavaScript
 import * as gov from '../integrations/ga4/governanca.js';
+// @ts-ignore - módulo em JavaScript
+import * as depara from '../repositories/deparaRepository.js';
 
 const router = Router();
 
@@ -26,6 +28,17 @@ async function responder(res: Response, rotulo: string, fn: () => Promise<unknow
 
 router.get('/ga4/propriedades', (req, res) => responder(res, 'propriedades do GA4', () => gov.propriedadesGa4(opcoes(req))));
 router.get('/ga4/eventos', (req, res) => responder(res, 'eventos do GA4', () => gov.eventosGa4(req.query.propriedade, opcoes(req))));
+router.get('/ga4/regras', (req, res) => responder(res, 'regras de criar evento do GA4', () => gov.regrasGa4(req.query.propriedade, opcoes(req))));
+router.get('/ga4/dimensoes', (req, res) => responder(res, 'dimensões do GA4', () => gov.dimensoesGa4(req.query.propriedade, opcoes(req))));
+
+// De-para manual evento → mapa: todos leem; só a máquina do servidor altera
+router.get('/depara', (req, res) => responder(res, 'de-para', async () => ({ vinculos: depara.listar(req.query.propriedade) })));
+router.put('/depara', (req, res) => {
+  if (!isLocalRequest(req)) return res.status(403).json({ error: 'O de-para só pode ser alterado na máquina do servidor.' });
+  const { propriedade, evento, mapaId, tela, ligar } = req.body || {};
+  return responder(res, 'de-para', async () => ({ vinculos: depara.definir(propriedade, evento, mapaId, tela, Boolean(ligar)) }));
+});
+
 router.get('/gtm/conteineres', (req, res) => responder(res, 'contêineres do Tag Manager', () => gov.conteineresGtm(opcoes(req))));
 router.get('/gtm/tags', (req, res) => responder(res, 'tags do Tag Manager', () => gov.tagsGtm(req.query.conta, req.query.conteiner, opcoes(req))));
 

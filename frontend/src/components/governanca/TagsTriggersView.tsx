@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronRight, ExternalLink, GitCompareArrows, History, Link2Off, Pause, Tags, TriangleAlert } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
-import { chaveEvento, indiceDeEventos, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { Skeleton } from '../Skeleton';
 
@@ -63,13 +63,23 @@ export const TagsTriggersView: React.FC<{
   const linhas: Linha[] = useMemo(() => {
     if (!dados) return [];
     return dados.tags.map((tag) => {
-      const mapas = tag.ga4Evento && !tag.eventoDinamico ? indice.get(chaveEvento(tag.nomeEvento)) || [] : [];
+      // Pelo acionador (evento do dataLayer que está no mapa) e, depois, pelo nome do evento
+      const mapas: OndeNoMapa[] = [];
+      if (tag.ga4Evento) {
+        const vistos = new Set<string>();
+        const porNome = tag.eventoDinamico ? [] : (indice.get(chaveEvento(tag.nomeEvento)) || []).map((o) => ({ ...o, via: 'nome' as const, detalhe: 'o mesmo nome aparece no código de disparo' }));
+        for (const o of [...mapasPeloAcionador(tag, indice), ...porNome]) {
+          if (vistos.has(o.mapa.id)) continue;
+          vistos.add(o.mapa.id);
+          mapas.push(o);
+        }
+      }
       const onde = mapas[0] || null;
       let situacao: Linha['situacao'];
       if (tag.acionadores.length === 0) situacao = { tipo: 'alerta', texto: 'Sem acionador' };
       else if (tag.pausada) situacao = { tipo: 'neutro', texto: 'Pausada' };
       else if (!tag.ga4Evento) situacao = { tipo: 'neutro', texto: 'Fora do escopo de mapas' };
-      else if (tag.eventoDinamico) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
+      else if (tag.eventoDinamico && !onde) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
       else if (!onde) situacao = { tipo: 'alerta', texto: 'Sem mapa (órfã)' };
       else situacao = { tipo: 'ok', texto: 'Documentada' };
       return { tag, onde, mapas, situacao, alerta: situacao.tipo === 'alerta' };
@@ -80,12 +90,18 @@ export const TagsTriggersView: React.FC<{
   const orfas = linhas.filter((l) => l.situacao.texto === 'Sem mapa (órfã)').length;
   const semAcionador = linhas.filter((l) => l.tag.acionadores.length === 0).length;
   const pausadas = linhas.filter((l) => l.tag.pausada);
-  const pausadasComMapa = pausadas.filter((l) => l.tag.ga4Evento && indice.has(chaveEvento(l.tag.nomeEvento))).length;
+  const pausadasComMapa = pausadas.filter((l) => l.mapas.length > 0).length;
 
-  // Mapa × implementação: nomes de evento documentados nos mapas versus tags de evento GA4
+  // Mapa × implementação: eventos documentados nos mapas versus tags de evento GA4
+  // (o evento do mapa tem tag quando é o nome do evento da tag ou o evento do dataLayer que a aciona)
   const cruzamento = useMemo(() => {
     const doMapa = new Set(indice.keys());
-    const nasTags = new Set(linhas.filter((l) => l.tag.ga4Evento && !l.tag.eventoDinamico).map((l) => chaveEvento(l.tag.nomeEvento)));
+    const nasTags = new Set<string>();
+    for (const l of linhas) {
+      if (!l.tag.ga4Evento) continue;
+      if (!l.tag.eventoDinamico) nasTags.add(chaveEvento(l.tag.nomeEvento));
+      for (const a of l.tag.acionadoresDetalhe || []) if (a.eventoDataLayer?.comparacao === 'equals') nasTags.add(chaveEvento(a.eventoDataLayer.valor));
+    }
     let comTag = 0;
     doMapa.forEach((k) => { if (nasTags.has(k)) comTag += 1; });
     return {
@@ -116,11 +132,11 @@ export const TagsTriggersView: React.FC<{
         texto="O que está implementado no contêiner, cruzado com os mapas: tag sem mapa, tag parada e mudança recente."
         ajuda={<>
           <p>A lista traz as tags da versão publicada do contêiner (a que está no ar). Só as tags de evento GA4 são cruzadas com os mapas, pelo nome do evento.</p>
-          <Legenda tipo="ok" rotulo="Documentada">Tag de evento GA4 com acionador, e o nome do evento foi encontrado no código de disparo de um mapa.</Legenda>
+          <Legenda tipo="ok" rotulo="Documentada">Tag de evento GA4 com acionador ligada a um mapa: pelo evento do dataLayer que dispara o acionador (o mesmo do código do mapa) ou pelo nome do evento.</Legenda>
           <Legenda tipo="alerta" rotulo="Sem mapa (órfã)">Tag de evento GA4 publicada, mas nenhum mapa do OMNI tem esse nome de evento. Implementação sem documentação.</Legenda>
           <Legenda tipo="alerta" rotulo="Sem acionador">A tag não tem acionador: está publicada, mas nunca dispara.</Legenda>
           <Legenda tipo="neutro" rotulo="Pausada">A tag foi pausada no Tag Manager e não dispara.</Legenda>
-          <Legenda tipo="neutro" rotulo="Nome de evento dinâmico">O nome do evento vem de uma variável ({'{{...}}'}). Não dá para saber o nome sem rodar o site, então não há cruzamento.</Legenda>
+          <Legenda tipo="neutro" rotulo="Nome de evento dinâmico">O nome do evento vem de uma variável ({'{{...}}'}) e o acionador não aponta um evento do dataLayer que esteja nos mapas.</Legenda>
           <Legenda tipo="neutro" rotulo="Fora do escopo de mapas">Tag que não é de evento GA4 (mídia, Google tag, HTML). Não é documentada nos mapas.</Legenda>
           <p>Quando o mesmo nome de evento está em vários mapas, aparece o mais provável (GA4 e atualizado mais recentemente) e um “+N” com os outros.</p>
         </>}
@@ -252,7 +268,7 @@ export const TagsTriggersView: React.FC<{
             </table>
           </div>
           <p className="text-xs text-omni-muted mt-3">
-            Lê a versão publicada do contêiner. O mapa é encontrado pelo nome do evento da tag GA4 no código de disparo dos mapas.
+            Lê a versão publicada do contêiner. O mapa é ligado à tag pelo evento do dataLayer que dispara o acionador ou pelo nome do evento GA4 no código de disparo.
           </p>
         </>
       )}

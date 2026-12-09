@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleAlert, Info, Star, TriangleAlert } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, ExternalLink, Info, Link2, Star, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
-import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Evento, type Ga4Propriedade } from '../../services/governanca';
-import { chaveEvento, indiceDeEventos, pareceConversao, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags, GovernancaErro, salvarDepara, type Ga4Eventos, type Ga4Evento, type Ga4Propriedade, type Ga4Regra, type GtmTag, type VinculoManual } from '../../services/governanca';
+import { chaveEvento, descreverCondicao, indiceDeEventos, pareceConversao, ROTULO_VIA, telasComValores, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { getStatusStyle } from '../../utils/statusUtils';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
 import { Skeleton } from '../Skeleton';
@@ -30,12 +30,20 @@ export const ConversionEventsView: React.FC<{
   onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
   /** Falha ao listar as fontes (proxy, login...): mostrada no lugar da tela */
   erroFonte?: GovernancaErro | null;
-}> = ({ artifacts, propriedade, onOpenMap, erroFonte }) => {
+  /** Contêiner do Tag Manager escolhido (para ligar evento → mapa pelo acionador) */
+  conteinerGtm?: { contaId: string; id: string } | null;
+}> = ({ artifacts, propriedade, onOpenMap, erroFonte, conteinerGtm }) => {
   const [dados, setDados] = useState<Ga4Eventos | null>(null);
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState<Aba>('todos');
   const [busca, setBusca] = useState('');
+  const [aberto, setAberto] = useState<string | null>(null);
+  // Fontes do de-para: regras de "Criar evento", tags do GTM e vínculos feitos à mão
+  const [regras, setRegras] = useState<Ga4Regra[]>([]);
+  const [regrasErro, setRegrasErro] = useState('');
+  const [tagsGtm, setTagsGtm] = useState<GtmTag[]>([]);
+  const [manual, setManual] = useState<Record<string, VinculoManual[]>>({});
 
   const ler = useCallback((atualizar?: boolean) => {
     if (!propriedade) return;
@@ -49,13 +57,34 @@ export const ConversionEventsView: React.FC<{
 
   useEffect(() => { setDados(null); ler(); }, [ler]);
 
+  useEffect(() => {
+    if (!propriedade) return;
+    setRegras([]); setRegrasErro(''); setManual({});
+    fetchGa4Regras(propriedade.id).then((r) => setRegras(r.regras)).catch((e) => setRegrasErro(String(e?.message || e)));
+    fetchDepara(propriedade.id).then((r) => setManual(r.vinculos || {})).catch(() => setManual({}));
+  }, [propriedade]);
+
+  useEffect(() => {
+    setTagsGtm([]);
+    if (!conteinerGtm) return;
+    fetchGtmTags(conteinerGtm.contaId, conteinerGtm.id).then((r) => setTagsGtm(r.tags)).catch(() => setTagsGtm([]));
+  }, [conteinerGtm?.contaId, conteinerGtm?.id]);
+
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
+  const telas = useMemo(() => telasComValores(artifacts), [artifacts]);
+  const ctx = useMemo(() => ({ artifacts, indice, telas, regras, tags: tagsGtm, manual }), [artifacts, indice, telas, regras, tagsGtm, manual]);
+
+  const alterarVinculo = async (evento: string, mapa: Artifact, tela: number | null, ligar: boolean) => {
+    if (!propriedade) return;
+    const r = await salvarDepara(propriedade.id, evento, String(mapa.id), tela, ligar);
+    setManual(r.vinculos || {});
+  };
 
   const linhas: Linha[] = useMemo(() => {
     if (!dados) return [];
     const out: Linha[] = [];
     for (const evento of dados.eventos) {
-      const mapas = indice.get(chaveEvento(evento.nome)) || [];
+      const mapas = vincularEventoGa4(evento.nome, ctx);
       const onde = mapas[0] || null;
       if (evento.conversao) {
         const semDisparo = evento.total === 0;
@@ -68,7 +97,7 @@ export const ConversionEventsView: React.FC<{
       }
     }
     return out;
-  }, [dados, indice]);
+  }, [dados, ctx]);
 
   const conversoes = linhas.filter((l) => !l.candidato);
   const semDisparo = conversoes.filter((l) => l.evento.total === 0).length;
@@ -91,7 +120,7 @@ export const ConversionEventsView: React.FC<{
           <Legenda tipo="alerta" rotulo="Sem mapa">A conversão dispara, mas nenhum mapa do OMNI tem esse nome de evento. Falta documentar, ou o mapa usa outro nome.</Legenda>
           <Legenda tipo="alerta" rotulo="Sem disparo em 30 dias">Está marcada como conversão, mas não teve nenhum disparo no período. Pode estar quebrada ou desativada.</Legenda>
           <Legenda tipo="candidato" rotulo="Candidato a conversão">Não está marcado como conversão, mas tem volume e nome de resultado (sucesso, conclusão, contratação...). Vale avaliar se deveria ser.</Legenda>
-          <p>O mapa é encontrado pelo nome do evento. Quando o mesmo nome está em vários mapas, aparece o mais provável (GA4 e atualizado mais recentemente) e um “+N” com os outros, para escolher o certo.</p>
+          <p>O mapa é ligado ao evento por quatro caminhos, nesta ordem de confiança: <b>de-para manual</b> (feito no OMNI), <b>regra do GA4</b> (a regex de “Criar evento” bate com o caminho da página de uma tela do mapa), <b>Tag Manager</b> (a tag que envia o evento é acionada pelo evento do dataLayer que está no mapa) e <b>mesmo nome</b>. Clique na linha para ver de onde o evento vem e ligar um mapa à mão.</p>
           <p>“Status no mapa” é o status da tela onde o evento aparece no mapa (validado, em correção, novo).</p>
         </>}
       >
@@ -136,7 +165,7 @@ export const ConversionEventsView: React.FC<{
             <table className="w-full text-[13px] border-collapse">
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
-                  <th className="text-left px-[18px] py-2.5">Evento</th>
+                  <th className="text-left px-[18px] py-2.5 pl-[36px]">Evento</th>
                   <th className="text-right px-[18px] py-2.5">Disparos · {dados?.dias || 30} dias</th>
                   <th className="text-left px-[18px] py-2.5">Mapa</th>
                   <th className="text-left px-[18px] py-2.5">Status no mapa</th>
@@ -147,10 +176,15 @@ export const ConversionEventsView: React.FC<{
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={5} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.map((l) => (
-                  <tr key={l.evento.nome} className="border-b border-[#F1F3F6] last:border-0">
+                {visiveis.map((l) => {
+                  const expandido = aberto === l.evento.nome;
+                  return (
+                  <React.Fragment key={l.evento.nome}>
+                  <tr className={`border-b border-[#F1F3F6] cursor-pointer hover:bg-[#FBFBFC] ${expandido ? 'bg-[#FBFBFC]' : ''}`}
+                    onClick={() => setAberto(expandido ? null : l.evento.nome)} aria-expanded={expandido}>
                     <td className="px-[18px] py-[11px]">
                       <span className="font-mono text-[12.5px] text-omni-ink inline-flex items-center">
+                        {expandido ? <ChevronDown className="w-3.5 h-3.5 mr-1 text-omni-muted shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mr-1 text-omni-muted shrink-0" />}
                         {l.evento.conversao
                           ? <Star className="w-[15px] h-[15px] text-[#E0A100] mr-1.5 shrink-0" aria-label="Evento de conversão" />
                           : <span className="inline-block w-[21px]" />}
@@ -160,7 +194,7 @@ export const ConversionEventsView: React.FC<{
                     <td className="px-[18px] py-[11px] text-right font-semibold tabular-nums whitespace-nowrap">
                       <Tendencia serie={l.evento.serie} alerta={l.situacao.tipo === 'alerta'} />{fmt(l.evento.total)}
                     </td>
-                    <td className="px-[18px] py-[11px]">
+                    <td className="px-[18px] py-[11px]" onClick={(e) => e.stopPropagation()}>
                       <MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} />
                     </td>
                     <td className="px-[18px] py-[11px] text-[11.5px] font-semibold text-omni-ink-secondary">
@@ -168,7 +202,26 @@ export const ConversionEventsView: React.FC<{
                     </td>
                     <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
-                ))}
+                  {expandido && (
+                    <tr className="border-b border-[#F1F3F6] bg-[#FBFBFC]">
+                      <td colSpan={5} className="px-[18px] pb-4 pt-1">
+                        <DetalheConversao
+                          linha={l}
+                          propriedadeId={propriedade.id}
+                          regras={regras.filter((r) => r.evento === l.evento.nome)}
+                          regrasErro={regrasErro}
+                          tags={tagsGtm.filter((t) => t.ga4Evento && chaveEvento(t.nomeEvento) === chaveEvento(l.evento.nome))}
+                          temConteiner={Boolean(conteinerGtm)}
+                          artifacts={artifacts}
+                          onOpenMap={onOpenMap}
+                          onAlterarVinculo={(mapa, tela, ligar) => alterarVinculo(l.evento.nome, mapa, tela, ligar)}
+                        />
+                      </td>
+                    </tr>
+                  )}
+                  </React.Fragment>
+                  );
+                })}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={5} className="px-[18px] py-8 text-center text-sm text-omni-muted">
                     {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda conversão tem disparo e mapa.' : aba === 'candidatos' ? 'Nenhum evento com cara de conversão fora da lista.' : 'Nenhum evento de conversão marcado nesta propriedade.'}
@@ -178,10 +231,133 @@ export const ConversionEventsView: React.FC<{
             </table>
           </div>
           <p className="text-xs text-omni-muted mt-3">
-            O mapa é encontrado pelo nome do evento no código de disparo. Candidatos são eventos com volume e nome de resultado (sucesso, conclusão, contratação...) que ainda não estão marcados como conversão.
+            Clique num evento para ver de onde ele vem e os mapas ligados. Candidatos são eventos com volume e nome de resultado (sucesso, conclusão, contratação...) que ainda não estão marcados como conversão.
           </p>
         </>
       )}
+    </div>
+  );
+};
+
+/** Detalhe da conversão: de onde ela nasce, os mapas ligados (e por qual caminho) e o de-para manual. */
+const DetalheConversao: React.FC<{
+  linha: Linha;
+  propriedadeId: string;
+  regras: Ga4Regra[];
+  regrasErro: string;
+  tags: GtmTag[];
+  temConteiner: boolean;
+  artifacts: Artifact[];
+  onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
+  onAlterarVinculo: (mapa: Artifact, tela: number | null, ligar: boolean) => Promise<void>;
+}> = ({ linha, propriedadeId, regras, regrasErro, tags, temConteiner, artifacts, onOpenMap, onAlterarVinculo }) => {
+  const [procura, setProcura] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const termo = paraBusca(procura.trim());
+  // Mapas agrupados pelo caminho que os ligou (cada regra, tag ou o nome), para não repetir a explicação
+  const grupos = useMemo(() => {
+    const m = new Map<string, { chave: string; via?: OndeNoMapa['via']; detalhe: string; itens: OndeNoMapa[] }>();
+    for (const o of linha.mapas) {
+      const chave = `${o.via || ''}|${o.detalhe || ''}`;
+      if (!m.has(chave)) m.set(chave, { chave, via: o.via, detalhe: o.detalhe || '', itens: [] });
+      m.get(chave)!.itens.push(o);
+    }
+    return [...m.values()];
+  }, [linha.mapas]);
+  const sugestoes = termo.length < 2 ? [] : artifacts
+    .filter((a) => (a.screens || []).length > 0 && paraBusca(`${a.titulo} ${a.id}`).includes(termo))
+    .slice(0, 8);
+  const mudar = async (mapa: Artifact, tela: number | null, ligar: boolean) => {
+    setSalvando(true); setErro('');
+    try { await onAlterarVinculo(mapa, tela, ligar); setProcura(''); } catch (e: any) { setErro(e?.message || 'Não foi possível salvar.'); }
+    finally { setSalvando(false); }
+  };
+
+  return (
+    <div className="ml-5 grid grid-cols-1 lg:grid-cols-2 gap-5 text-[12.5px]" onClick={(e) => e.stopPropagation()}>
+      <div className="space-y-3">
+        <p className="text-[11.5px] font-semibold text-omni-muted">De onde o evento vem</p>
+        {regras.map((r, i) => (
+          <div key={i} className="rounded-lg border border-omni-line bg-white p-3 space-y-1">
+            <p className="font-semibold text-omni-ink">Criado no GA4 (regra de “Criar evento”) · fluxo {r.fluxo}</p>
+            {r.condicoes.map((c, j) => <p key={j} className="font-mono text-[12px] text-omni-ink-secondary break-all">{descreverCondicao(c)}</p>)}
+            <p className="text-omni-muted">{r.copiaParametros ? 'Copia os parâmetros do evento de origem.' : 'Não copia os parâmetros do evento de origem.'}</p>
+          </div>
+        ))}
+        {tags.map((t) => (
+          <div key={t.id} className="rounded-lg border border-omni-line bg-white p-3 space-y-1">
+            <p className="font-semibold text-omni-ink">Enviado pela tag {t.nome}</p>
+            {(t.acionadoresDetalhe || []).map((a) => (
+              <p key={a.nome} className="text-omni-ink-secondary">Acionador {a.nome}{a.eventoDataLayer ? <> · evento do dataLayer <span className="font-mono">{a.eventoDataLayer.valor}</span></> : a.tipo ? ` · ${a.tipo}` : ''}</p>
+            ))}
+            {t.link && <a href={t.link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-omni-bordo hover:underline">Abrir no Tag Manager <ExternalLink className="w-3.5 h-3.5" /></a>}
+          </div>
+        ))}
+        {regras.length === 0 && tags.length === 0 && (
+          <p className="text-omni-ink-secondary">
+            Nenhuma regra de “Criar evento” na propriedade{temConteiner ? ' nem tag GA4 no contêiner escolhido' : ''} gera esse evento: ele chega com esse nome direto do site ou do app.
+            {!temConteiner && ' Escolha um contêiner em Tags e acionadores para o OMNI procurar a tag também.'}
+          </p>
+        )}
+        {regrasErro && <p className="text-[#B45309]">Não foi possível ler as regras de “Criar evento” agora ({regrasErro}).</p>}
+        <a href={`https://analytics.google.com/analytics/web/#/p${propriedadeId}/admin/events/overview`} target="_blank" rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-omni-bordo hover:underline">Abrir os eventos no GA4 <ExternalLink className="w-3.5 h-3.5" /></a>
+      </div>
+
+      <div className="space-y-3">
+        <p className="text-[11.5px] font-semibold text-omni-muted">Mapas ligados</p>
+        {linha.mapas.length === 0 && <p className="text-omni-ink-secondary">Nenhum mapa ligado a este evento.</p>}
+        {grupos.map((g) => (
+          <div key={g.chave} className="rounded-lg border border-omni-line bg-white">
+            <div className="px-3 py-2 border-b border-omni-line-subtle">
+              <p className="text-[11.5px] font-semibold text-omni-ink">{g.via ? ROTULO_VIA[g.via] : 'Ligado'} · {fmt(g.itens.length)} {g.itens.length === 1 ? 'mapa' : 'mapas'}</p>
+              <p className="text-[11.5px] text-omni-muted break-words">{g.detalhe}</p>
+              {g.via !== 'manual' && g.itens.length > 10 && (
+                <p className="text-[11.5px] text-[#B45309] mt-1">Muitos mapas batem por esse caminho: ele é genérico. Use o de-para manual para apontar o mapa certo.</p>
+              )}
+            </div>
+            <div className="divide-y divide-omni-line-subtle">
+              {g.itens.slice(0, 8).map((o) => (
+                <div key={o.mapa.id} className="flex items-center gap-2 px-3 py-1.5">
+                  <button type="button" onClick={() => onOpenMap(o.mapa, o.telaIndice)} className="min-w-0 flex-1 truncate text-omni-bordo hover:underline text-left">{o.mapa.titulo} · Tela {o.telaIndice + 1}</button>
+                  {o.via === 'manual' && ehServidor && (
+                    <button type="button" disabled={salvando} onClick={() => mudar(o.mapa, null, false)} title="Desfazer este vínculo" aria-label="Desfazer este vínculo"
+                      className="shrink-0 p-1 rounded text-omni-muted hover:text-omni-bordo hover:bg-omni-mist cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+                  )}
+                </div>
+              ))}
+              {g.itens.length > 8 && <p className="px-3 py-1.5 text-omni-muted">e mais {fmt(g.itens.length - 8)}</p>}
+            </div>
+          </div>
+        ))}
+        {ehServidor ? (
+          <div className="space-y-1.5">
+            <p className="text-omni-ink-secondary inline-flex items-center gap-1.5"><Link2 className="w-3.5 h-3.5" /> Ligar a um mapa à mão (de-para)</p>
+            <input value={procura} onChange={(e) => setProcura(e.target.value)} placeholder="Nome ou ID do mapa" aria-label="Procurar mapa para ligar"
+              className="w-full max-w-md h-8 px-2.5 bg-white border border-omni-line rounded-lg text-xs text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi" />
+            {sugestoes.length > 0 && (
+              <div className="max-w-md rounded-lg border border-omni-line bg-white shadow-sm divide-y divide-omni-line-subtle">
+                {sugestoes.map((a) => (
+                  <div key={a.id} className="px-2.5 py-1.5">
+                    <p className="text-omni-ink truncate">{a.titulo}</p>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      <button type="button" disabled={salvando} onClick={() => mudar(a, null, true)} className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-omni-mist hover:bg-[#FBE9EC] hover:text-omni-bordo cursor-pointer">Mapa inteiro</button>
+                      {(a.screens || []).slice(0, 12).map((t) => (
+                        <button key={t.screen_index} type="button" disabled={salvando} onClick={() => mudar(a, t.screen_index, true)}
+                          className="text-[11px] px-2 py-0.5 rounded-md bg-omni-mist hover:bg-[#FBE9EC] hover:text-omni-bordo cursor-pointer">Tela {t.screen_index + 1}</button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {erro && <p className="text-[#B45309]">{erro}</p>}
+          </div>
+        ) : (
+          <p className="text-omni-muted">O de-para manual é feito na máquina do servidor.</p>
+        )}
+      </div>
     </div>
   );
 };

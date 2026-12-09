@@ -60,6 +60,7 @@ const JourneysCanvas = lazyView(() => import("../components/JourneysCanvas").the
 const MapDetailModal = lazyView(() => import("../components/MapDetailModal").then((m) => m.MapDetailModal));
 const ProductAnalysisView = lazyView(() => import("../components/ProductAnalysisView").then((m) => m.ProductAnalysisView));
 const ParameterAnalysisView = lazyView(() => import("../components/ParameterAnalysisView").then((m) => m.ParameterAnalysisView));
+const DimensionsView = lazyView(() => import("../components/governanca/DimensionsView").then((m) => m.DimensionsView));
 const ConversionEventsView = lazyView(() => import("../components/governanca/ConversionEventsView").then((m) => m.ConversionEventsView));
 const TagsTriggersView = lazyView(() => import("../components/governanca/TagsTriggersView").then((m) => m.TagsTriggersView));
 const CanonicalInsightsDashboard = lazyView(() => import("../components/CanonicalInsightsDashboard").then((m) => m.CanonicalInsightsDashboard));
@@ -448,6 +449,12 @@ export default function App() {
   const [gtmConteiner, setGtmConteiner] = useState<GtmConteiner | null>(null);
   const [gtmErro, setGtmErro] = useState<GovernancaErro | null>(null);
   const escolherPropriedade = useCallback((p: Ga4Propriedade | null) => { setGa4Propriedade(p); if (p) gravarPropriedadeEscolhida(p.id); }, []);
+  // Contêiner do GTM usado no de-para das conversões: o escolhido nesta sessão ou o último guardado
+  const conteinerParaDepara = useMemo(() => {
+    if (gtmConteiner) return { contaId: gtmConteiner.contaId, id: gtmConteiner.id };
+    const [contaId, id] = lerConteinerEscolhido().split(':');
+    return contaId && id ? { contaId, id } : null;
+  }, [gtmConteiner]);
   const escolherConteiner = useCallback((c: GtmConteiner | null) => { setGtmConteiner(c); if (c) gravarConteinerEscolhido(`${c.contaId}:${c.id}`); }, []);
   // Mapa aberto pela Saúde da documentação: só aí mostra o que está fora do padrão
   const [detailFromHealth, setDetailFromHealth] = useState(false);
@@ -1620,7 +1627,7 @@ export default function App() {
       onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
-        {appState === 'conversoes' ? (
+        {appState === 'conversoes' || appState === 'dimensoes' ? (
           <div className="flex items-center justify-end w-full">
             <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
           </div>
@@ -1857,6 +1864,18 @@ export default function App() {
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 propriedade={ga4Propriedade}
                 erroFonte={ga4Erro}
+                conteinerGtm={conteinerParaDepara}
+                onOpenMap={abrirMapaNaTela}
+              />
+            </ErrorBoundary>
+          )}
+          {appState === "dimensoes" && (
+            <ErrorBoundary area="os Parâmetros e dimensões" resetKey={appState}>
+              <DimensionsView
+                artifacts={fullInventory.length > 0 ? fullInventory : results}
+                propriedade={ga4Propriedade}
+                erroFonte={ga4Erro}
+                conteinerGtm={conteinerParaDepara}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>

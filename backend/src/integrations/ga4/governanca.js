@@ -10,6 +10,7 @@
 import { googleApi } from './ga4Client.js';
 
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
+const ADMIN_ALPHA = 'https://analyticsadmin.googleapis.com/v1alpha';
 const DATA = 'https://analyticsdata.googleapis.com/v1beta';
 const GTM = 'https://tagmanager.googleapis.com/tagmanager/v2';
 const VALIDADE_MS = 30 * 60_000;
@@ -115,6 +116,61 @@ export function montarEventos(chave, relatorio, hoje) {
   return eventos;
 }
 
+/**
+ * Regras de "Criar evento" (evento de origem + condições) de todos os fluxos da propriedade.
+ * Essa parte da API do Google ainda é alpha: se falhar, a tela segue sem as regras.
+ */
+export function regrasGa4(propriedade, { atualizar = false } = {}) {
+  const pid = String(propriedade || '').replace(/\D/g, '');
+  if (!pid) throw Object.assign(new Error('Escolha uma propriedade do GA4.'), { etapa: 'entrada', status: 400 });
+  return guardado(`ga4:regras:${pid}`, atualizar, async () => {
+    const fluxos = await googleApi(`${ADMIN}/properties/${pid}/dataStreams?pageSize=200`);
+    const regras = [];
+    for (const f of fluxos.dataStreams || []) {
+      const sid = String(f.name || '').split('/').pop();
+      const r = await googleApi(`${ADMIN_ALPHA}/properties/${pid}/dataStreams/${sid}/eventCreateRules?pageSize=200`);
+      for (const x of r.eventCreateRules || []) {
+        regras.push({
+          fluxo: f.displayName || sid,
+          evento: x.destinationEvent || '',
+          copiaParametros: Boolean(x.sourceCopyParameters),
+          condicoes: (x.eventConditions || []).map((c) => ({
+            campo: c.field || '', comparacao: c.comparisonType || '', valor: c.value || '', negada: Boolean(c.negated),
+          })),
+          alteracoes: (x.parameterMutations || []).map((m) => ({ parametro: m.parameter || '', valor: m.parameterValue || '' })),
+        });
+      }
+    }
+    return { propriedade: pid, regras };
+  });
+}
+
+/** Dimensões e métricas personalizadas, e o nível da propriedade (padrão ou 360) para os limites. */
+export function dimensoesGa4(propriedade, { atualizar = false } = {}) {
+  const pid = String(propriedade || '').replace(/\D/g, '');
+  if (!pid) throw Object.assign(new Error('Escolha uma propriedade do GA4.'), { etapa: 'entrada', status: 400 });
+  return guardado(`ga4:dimensoes:${pid}`, atualizar, async () => {
+    const [prop, dims, mets] = await Promise.all([
+      googleApi(`${ADMIN}/properties/${pid}`),
+      googleApi(`${ADMIN}/properties/${pid}/customDimensions?pageSize=200`),
+      googleApi(`${ADMIN}/properties/${pid}/customMetrics?pageSize=200`),
+    ]);
+    const nivel360 = String(prop.serviceLevel || '').includes('360');
+    return {
+      propriedade: pid,
+      nivel: nivel360 ? '360' : 'padrao',
+      // Limites publicados pelo Google para cada nível
+      limites: nivel360 ? { evento: 125, usuario: 100, item: 25, metricas: 125 } : { evento: 50, usuario: 25, item: 10, metricas: 50 },
+      dimensoes: (dims.customDimensions || []).map((d) => ({
+        parametro: d.parameterName || '', nome: d.displayName || '', escopo: d.scope || '', descricao: d.description || '',
+      })),
+      metricas: (mets.customMetrics || []).map((m) => ({
+        parametro: m.parameterName || '', nome: m.displayName || '', escopo: m.scope || '', unidade: m.measurementUnit || '',
+      })),
+    };
+  });
+}
+
 /* ---------------- Tag Manager ---------------- */
 
 /** Contêineres do Tag Manager que o login enxerga. */
@@ -134,6 +190,21 @@ export function conteineresGtm({ atualizar = false } = {}) {
 }
 
 const valorParametro = (params, chave) => (params || []).find((p) => p.key === chave)?.value ?? '';
+/**
+ * Evento do dataLayer que dispara um acionador de "Evento personalizado":
+ * é a ponte entre o nome no código do mapa e o nome que chega no GA4.
+ */
+function eventoDoAcionador(t) {
+  if (t.type !== 'customEvent') return null;
+  for (const f of t.customEventFilter || []) {
+    const arg = (k) => (f.parameter || []).find((p) => p.key === k)?.value ?? '';
+    const valor = String(arg('arg1'));
+    if (!valor) continue;
+    return { valor, comparacao: f.type || 'equals' };
+  }
+  return null;
+}
+
 /** Parâmetros do evento da tag GA4 (tabela "Parâmetros do evento" do Tag Manager). */
 function parametrosDoEvento(params) {
   const out = [];
@@ -168,8 +239,8 @@ export function tagsGtm(contaId, conteinerId, { atualizar = false } = {}) {
   if (!a || !c) throw Object.assign(new Error('Escolha um contêiner do Tag Manager.'), { etapa: 'entrada', status: 400 });
   return guardado(`gtm:tags:${a}:${c}`, atualizar, async () => {
     const v = await googleApi(`${GTM}/accounts/${a}/containers/${c}/versions:live`);
-    const acionadores = new Map((v.trigger || []).map((t) => [t.triggerId, { nome: t.name || '', tipo: tipoAcionador(t.type) }]));
-    const nomeAcionador = (id) => acionadores.get(id) || { nome: `Acionador ${id}`, tipo: '' };
+    const acionadores = new Map((v.trigger || []).map((t) => [t.triggerId, { nome: t.name || '', tipo: tipoAcionador(t.type), eventoDataLayer: eventoDoAcionador(t) }]));
+    const nomeAcionador = (id) => acionadores.get(id) || { nome: `Acionador ${id}`, tipo: '', eventoDataLayer: null };
     const tags = (v.tag || []).map((t) => {
       const ga4Evento = t.type === 'gaawe';
       const nomeEvento = ga4Evento ? String(valorParametro(t.parameter, 'eventName')) : '';

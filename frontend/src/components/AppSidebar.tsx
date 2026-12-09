@@ -124,7 +124,7 @@ export const NAV_AREAS: NavArea[] = [
         items: [
           { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star },
           { id: 'em_breve_recebidos', label: 'Eventos recebidos', path: '', icon: Activity, soon: true },
-          { id: 'em_breve_dimensoes', label: 'Parâmetros e dimensões', path: '', icon: SlidersHorizontal, soon: true },
+          { id: 'dimensoes', label: 'Parâmetros e dimensões', path: ROUTES.dimensoes, icon: SlidersHorizontal },
         ],
       },
       {
