@@ -47,6 +47,35 @@ export interface Ga4Dimensoes {
 }
 export interface VinculoManual { mapaId: string; tela: number | null; por?: string; em?: string }
 
+/** Mudança no histórico (GA4 ou Tag Manager) */
+export interface Mudanca {
+  em?: string;
+  acao: 'criado' | 'alterado' | 'removido';
+  tipo: 'conversao' | 'dimensao' | 'metrica' | 'regra' | 'tag' | 'acionador' | 'variavel';
+  nome: string;
+  antes?: string;
+  depois?: string;
+  link?: string;
+}
+export interface Ga4Historico {
+  propriedade: string;
+  desde: string;
+  lidoEm: string;
+  mudancas: Mudanca[];
+  conversoes: { nome: string; criadoEm: string }[];
+  totais: { conversao: number; dimensao: number; metrica: number; regra: number };
+  regrasLidas?: boolean;
+}
+export interface GtmVersao {
+  id: string; nome: string; descricao: string; criadaEm: string | null; publicada: boolean; link: string;
+  mudancas: Mudanca[] | null;
+}
+export interface GtmHistorico {
+  conteiner: { contaId: string; id: string; publicId: string; nome: string };
+  versoes: GtmVersao[];
+  aviso: string;
+  guardadoEm: string;
+}
 export class GovernancaErro extends Error {
   etapa: string | null;
   constructor(message: string, etapa: string | null) {
@@ -82,6 +111,10 @@ export async function salvarDepara(propriedade: string, evento: string, mapaId: 
   if (!r.ok) throw new GovernancaErro(body?.error || `Não foi possível salvar (${r.status}).`, null);
   return body as { vinculos: Record<string, VinculoManual[]> };
 }
+export const fetchGa4Historico = (propriedade: string, atualizar?: boolean) =>
+  get<Ga4Historico>(`/ga4/historico?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
+export const fetchGtmHistorico = (contaId: string, conteinerId: string, atualizar?: boolean) =>
+  get<GtmHistorico>(`/gtm/historico?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
 export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/conteineres');
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);

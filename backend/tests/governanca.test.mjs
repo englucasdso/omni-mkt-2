@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 
 process.env.OMNI_SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-'));
-const { montarEventos } = await import('../src/integrations/ga4/governanca.js');
+const { montarEventos, diffVersoes, diffFotos } = await import('../src/integrations/ga4/governanca.js');
 
 const hoje = new Date(2026, 11, 8); // 08/12/2026: série vai de 08/11 a 07/12
 const linha = (nome, data, n) => ({ dimensionValues: [{ value: nome }, { value: data }], metricValues: [{ value: String(n) }] });
@@ -47,4 +47,29 @@ test('De-para manual: liga, não duplica e desliga o vínculo evento → mapa', 
   depara.definir('216010412', 'ga4_consorcio_sucesso', 'M1', null, false);
   assert.equal(depara.listar('216010412').ga4_consorcio_sucesso, undefined);
   assert.throws(() => depara.definir('', 'x', 'M1', null, true), /Faltou/);
+});
+
+test('Histórico do Tag Manager: tag criada, alterada e removida entre duas versões', () => {
+  const v1 = { tag: [{ tagId: '1', name: 'GA4 - A', fingerprint: '100' }, { tagId: '2', name: 'GA4 - B', fingerprint: '100' }], trigger: [{ triggerId: '9', name: 'CE - x', fingerprint: '1' }] };
+  const v2 = { tag: [{ tagId: '1', name: 'GA4 - A', fingerprint: '200' }, { tagId: '3', name: 'GA4 - C', fingerprint: '200' }], trigger: [{ triggerId: '9', name: 'CE - x', fingerprint: '1' }] };
+  const m = diffVersoes(v1, v2);
+  assert.deepEqual(m.map((x) => `${x.acao}:${x.tipo}:${x.nome}`).sort(), ['alterado:tag:GA4 - A', 'criado:tag:GA4 - C', 'removido:tag:GA4 - B']);
+});
+
+test('Histórico do GA4: compara as fotos e não acusa remoção de regra quando ela não foi lida', () => {
+  const antes = [{ tipo: 'conversao', chave: 'a', nome: 'a', valor: 'ONCE_PER_EVENT' }, { tipo: 'regra', chave: 'r', nome: 'ev', valor: 'x' }];
+  const agora = [{ tipo: 'conversao', chave: 'a', nome: 'a', valor: 'ONCE_PER_SESSION' }, { tipo: 'conversao', chave: 'b', nome: 'b', valor: '' }];
+  const m = diffFotos(antes, agora, { compararRegras: false });
+  assert.deepEqual(m.map((x) => `${x.acao}:${x.nome}`).sort(), ['alterado:a', 'criado:b']);
+  assert.equal(diffFotos(antes, agora).filter((x) => x.acao === 'removido').length, 1);
+});
+
+test('Histórico do GA4: guarda as mudanças mais recentes primeiro', async () => {
+  process.env.OMNI_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-hist-'));
+  const repo = await import(`../src/repositories/historicoGa4Repository.js?t=${Date.now()}`);
+  repo.registrar('1', [{ tipo: 'conversao', chave: 'a' }], [], '2026-12-01T00:00:00Z');
+  const h = repo.registrar('1', [], [{ acao: 'removido', tipo: 'conversao', nome: 'a' }], '2026-12-02T00:00:00Z');
+  assert.equal(h.desde, '2026-12-01T00:00:00Z');
+  assert.equal(h.mudancas[0].em, '2026-12-02T00:00:00Z');
+  assert.equal(repo.obter('1').foto.length, 0);
 });

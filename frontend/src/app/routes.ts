@@ -19,7 +19,9 @@ export type AppView =
   | 'ga4'
   | 'conversoes'
   | 'tags'
-  | 'dimensoes';
+  | 'dimensoes'
+  | 'recebidos'
+  | 'historico';
 
 export const ROUTES: Record<AppView, string> = {
   initial: '/',
@@ -39,6 +41,8 @@ export const ROUTES: Record<AppView, string> = {
   conversoes: '/governanca/eventos-de-conversao',
   tags: '/governanca/tags-e-acionadores',
   dimensoes: '/governanca/parametros-e-dimensoes',
+  recebidos: '/governanca/eventos-recebidos',
+  historico: '/governanca/historico-de-mudancas',
 };
 
 const VIEW_BY_PATH: Record<string, AppView> = Object.fromEntries(

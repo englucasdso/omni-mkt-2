@@ -270,3 +270,128 @@ export function tagsGtm(contaId, conteinerId, { atualizar = false } = {}) {
     };
   });
 }
+
+/* ---------------- Histórico de mudanças ---------------- */
+
+const ESPERA_GTM_MS = 1200; // a API do Tag Manager aceita poucas chamadas por segundo
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const VERSOES_HISTORICO = 6;
+
+/** Itens de uma versão do contêiner, por tipo, com a marca de alteração de cada um. */
+function itensDaVersao(v) {
+  const pega = (lista, id, tipo) => (lista || []).map((x) => ({ tipo, id: String(x[id]), nome: x.name || '', marca: String(x.fingerprint || ''), link: x.tagManagerUrl || '' }));
+  return [...pega(v.tag, 'tagId', 'tag'), ...pega(v.trigger, 'triggerId', 'acionador'), ...pega(v.variable, 'variableId', 'variavel')];
+}
+
+/**
+ * O que mudou de uma versão do contêiner para a seguinte: itens criados, removidos e
+ * alterados (a marca de alteração do Tag Manager mudou).
+ */
+export function diffVersoes(anterior, atual) {
+  const antes = new Map(itensDaVersao(anterior).map((i) => [`${i.tipo}:${i.id}`, i]));
+  const depois = new Map(itensDaVersao(atual).map((i) => [`${i.tipo}:${i.id}`, i]));
+  const mudancas = [];
+  for (const [k, i] of depois) {
+    const a = antes.get(k);
+    if (!a) mudancas.push({ acao: 'criado', tipo: i.tipo, nome: i.nome, link: i.link });
+    else if (a.marca !== i.marca || a.nome !== i.nome) mudancas.push({ acao: 'alterado', tipo: i.tipo, nome: i.nome, antes: a.nome !== i.nome ? a.nome : undefined, link: i.link });
+  }
+  for (const [k, a] of antes) if (!depois.has(k)) mudancas.push({ acao: 'removido', tipo: a.tipo, nome: a.nome });
+  const ordem = { tag: 0, acionador: 1, variavel: 2 };
+  return mudancas.sort((x, y) => ordem[x.tipo] - ordem[y.tipo] || x.nome.localeCompare(y.nome));
+}
+
+/**
+ * Últimas versões do contêiner e o que cada uma mudou em relação à anterior.
+ * O Tag Manager não informa pela API quem publicou: só a data em que a versão foi criada.
+ */
+export function historicoGtm(contaId, conteinerId, { atualizar = false } = {}) {
+  const a = String(contaId || '').replace(/\D/g, '');
+  const c = String(conteinerId || '').replace(/\D/g, '');
+  if (!a || !c) throw Object.assign(new Error('Escolha um contêiner do Tag Manager.'), { etapa: 'entrada', status: 400 });
+  return guardado(`gtm:historico:${a}:${c}`, atualizar, async () => {
+    const base = `${GTM}/accounts/${a}/containers/${c}`;
+    const [cab, viva] = [await googleApi(`${base}/version_headers`), await googleApi(`${base}/versions:live`)];
+    const ids = (cab.containerVersionHeader || [])
+      .filter((h) => !h.deleted && Number(h.containerVersionId) > 0)
+      .map((h) => Number(h.containerVersionId))
+      .sort((x, y) => y - x)
+      .slice(0, VERSOES_HISTORICO + 1); // uma a mais, para saber o que a mais antiga mudou
+    const versoes = [];
+    let aviso = '';
+    for (const id of ids) {
+      if (String(id) === String(viva.containerVersionId)) { versoes.push(viva); continue; }
+      try {
+        await esperar(ESPERA_GTM_MS);
+        versoes.push(await googleApi(`${base}/versions/${id}`));
+      } catch (e) {
+        if (e.status === 429) { aviso = 'O Tag Manager limitou as leituras: aparecem só as versões mais recentes.'; break; }
+        throw e;
+      }
+    }
+    const itens = versoes.slice(0, VERSOES_HISTORICO).map((v, i) => {
+      const anterior = versoes[i + 1];
+      return {
+        id: String(v.containerVersionId || ''),
+        nome: v.name || '',
+        descricao: v.description || '',
+        criadaEm: quando(v.fingerprint),
+        publicada: String(v.containerVersionId) === String(viva.containerVersionId),
+        link: v.tagManagerUrl || '',
+        mudancas: anterior ? diffVersoes(anterior, v) : null,
+      };
+    });
+    return { conteiner: { contaId: a, id: c, publicId: viva.container?.publicId || '', nome: viva.container?.name || '' }, versoes: itens, aviso };
+  });
+}
+
+/**
+ * Foto da configuração do GA4 que o OMNI compara a cada leitura: eventos de conversão,
+ * dimensões e métricas personalizadas e regras de "Criar evento".
+ * A API do histórico de alterações do GA4 pede permissão de edição, e o OMNI só lê;
+ * por isso as mudanças são as percebidas entre uma leitura e outra.
+ */
+const COMPARACAO = {
+  EQUALS: 'igual a', EQUALS_CASE_INSENSITIVE: 'igual a (sem caixa)', CONTAINS: 'contém', CONTAINS_CASE_INSENSITIVE: 'contém (sem caixa)',
+  STARTS_WITH: 'começa com', STARTS_WITH_CASE_INSENSITIVE: 'começa com (sem caixa)', ENDS_WITH: 'termina com', ENDS_WITH_CASE_INSENSITIVE: 'termina com (sem caixa)',
+  REGULAR_EXPRESSION: 'bate com a regex', REGULAR_EXPRESSION_CASE_INSENSITIVE: 'bate com a regex (sem caixa)',
+  GREATER_THAN: 'maior que', GREATER_THAN_OR_EQUAL: 'maior ou igual a', LESS_THAN: 'menor que', LESS_THAN_OR_EQUAL: 'menor ou igual a',
+};
+const CONTAGEM = { ONCE_PER_EVENT: 'conta todo disparo', ONCE_PER_SESSION: 'conta uma vez por sessão' };
+
+export async function fotoGa4(propriedade) {
+  const pid = String(propriedade || '').replace(/\D/g, '');
+  if (!pid) throw Object.assign(new Error('Escolha uma propriedade do GA4.'), { etapa: 'entrada', status: 400 });
+  const [chave, dims, mets] = await Promise.all([
+    googleApi(`${ADMIN}/properties/${pid}/keyEvents?pageSize=200`),
+    googleApi(`${ADMIN}/properties/${pid}/customDimensions?pageSize=200`),
+    googleApi(`${ADMIN}/properties/${pid}/customMetrics?pageSize=200`),
+  ]);
+  let regras = null;
+  try { regras = (await regrasGa4(pid)).regras; } catch { regras = null; } // alpha: pode falhar
+  const itens = [];
+  for (const k of chave.keyEvents || []) itens.push({ tipo: 'conversao', chave: k.eventName, nome: k.eventName, valor: CONTAGEM[k.countingMethod] || k.countingMethod || '', criadoEm: k.createTime || null });
+  for (const d of dims.customDimensions || []) itens.push({ tipo: 'dimensao', chave: `${d.scope}:${d.parameterName}`, nome: d.displayName || d.parameterName, valor: `${d.parameterName} · ${d.scope}` });
+  for (const m of mets.customMetrics || []) itens.push({ tipo: 'metrica', chave: `${m.scope}:${m.parameterName}`, nome: m.displayName || m.parameterName, valor: `${m.parameterName} · ${m.measurementUnit || ''}` });
+  for (const r of regras || []) {
+    const cond = r.condicoes.map((c) => `${c.campo} ${c.negada ? 'não ' : ''}${COMPARACAO[c.comparacao] || c.comparacao} ${c.valor}`).join(' e ');
+    itens.push({ tipo: 'regra', chave: `${r.fluxo}:${r.evento}:${cond}`, nome: r.evento, valor: cond });
+  }
+  return { pid, itens, regrasLidas: regras !== null };
+}
+
+/** Compara duas fotos (antes e agora) e devolve o que foi criado, removido ou alterado. */
+export function diffFotos(antes, agora, { compararRegras = true } = {}) {
+  const ant = new Map((antes || []).map((i) => [`${i.tipo}:${i.chave}`, i]));
+  const atu = new Map((agora || []).map((i) => [`${i.tipo}:${i.chave}`, i]));
+  const mudancas = [];
+  for (const [k, i] of atu) {
+    const a = ant.get(k);
+    if (!a) mudancas.push({ acao: 'criado', tipo: i.tipo, nome: i.nome, depois: i.valor });
+    else if (a.nome !== i.nome || a.valor !== i.valor) mudancas.push({ acao: 'alterado', tipo: i.tipo, nome: i.nome, antes: a.nome !== i.nome ? a.nome : a.valor, depois: a.nome !== i.nome ? i.nome : i.valor });
+  }
+  for (const [k, a] of ant) {
+    if (!atu.has(k) && (compararRegras || a.tipo !== 'regra')) mudancas.push({ acao: 'removido', tipo: a.tipo, nome: a.nome, antes: a.valor });
+  }
+  return mudancas;
+}
