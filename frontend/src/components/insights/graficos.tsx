@@ -120,8 +120,9 @@ export const GraficoLinhas: React.FC<{
   pontos?: boolean;
   rotuloFinal?: boolean;
   marcador?: { indice: number; rotulo: string } | null;
+  corMarcador?: string;
   altura?: number;
-}> = ({ series, rotulosX, maximo, formatoY = (v) => fmt(v), pontos = false, rotuloFinal = false, marcador, altura = 210 }) => {
+}> = ({ series, rotulosX, maximo, formatoY = (v) => fmt(v), pontos = false, rotuloFinal = false, marcador, corMarcador = COR_ALERTA, altura = 210 }) => {
   const ref = useRef<SVGSVGElement>(null);
   const [foco, setFoco] = useState<number | null>(null);
   const W = 560;
@@ -170,8 +171,8 @@ export const GraficoLinhas: React.FC<{
         ))}
         {marcador && marcador.indice >= 0 && marcador.indice < n && (
           <g>
-            <line x1={x(marcador.indice)} x2={x(marcador.indice)} y1={topo} y2={H - base} stroke={COR_ALERTA} strokeDasharray="3 3" />
-            <text x={x(marcador.indice) + 6} y={topo + 11} className="fill-[#B45309]" style={{ fontSize: 11 }}>{marcador.rotulo}</text>
+            <line x1={x(marcador.indice)} x2={x(marcador.indice)} y1={topo} y2={H - base} stroke={corMarcador} strokeDasharray="3 3" />
+            <text x={x(marcador.indice) + 6} y={topo + 11} style={{ fontSize: 11, fill: corMarcador }}>{marcador.rotulo}</text>
           </g>
         )}
         {series.map((s) => {

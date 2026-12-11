@@ -8,7 +8,7 @@ import { fimDeCadaMes, nomeDoMes, pct } from '../../domain/insights/painel';
 import type { LevantamentoCtas } from '../../domain/parametros/valores';
 import { OFFICIAL_STATUSES, STATUS_CONFIGS, type OfficialStatus } from '../../utils/statusUtils';
 import { Botao } from '../ui/Botao';
-import { Anel, COR_ALERTA, COR_PROGRESSO, curto, GraficoLinhas, LinhaPequena, Rosca, Variacao, type SerieLinha } from './graficos';
+import { Anel, COR_PROGRESSO, curto, GraficoLinhas, LinhaPequena, Rosca, Variacao, type SerieLinha } from './graficos';
 import type { PainelGovernanca } from './usePainelGovernanca';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR');
@@ -50,7 +50,6 @@ export const BlocoResumo: React.FC<{ texto: string; mes: string; produto?: strin
   <section className="bg-white border border-[#E6E9EE] border-l-4 rounded-2xl px-6 py-5 sm:px-7 sm:py-6" style={{ borderLeftColor: COR_PROGRESSO }}>
     <p className="text-[12.5px] font-semibold text-omni-muted">Resumo de {mes}{produto ? ` · ${produto}` : ''}</p>
     <p className="text-[18px] sm:text-[19px] leading-[1.55] text-omni-ink mt-2 max-w-[1050px] tracking-[-0.005em]"><ComNegrito texto={texto} /></p>
-    <p className="text-[12px] text-omni-muted mt-3">Texto montado pelo OMNI a partir dos números abaixo, sem IA.</p>
   </section>
 );
 
@@ -285,12 +284,12 @@ export const BlocoConversoes: React.FC<{ gov: PainelGovernanca; irGovernanca: ()
   const caiu = top.some((l) => l.situacao.aba === 'queda');
   let cinza = 0;
   return (
-    <Cartao titulo="Eventos de conversão no GA4" dica={`Disparos por dia, últimos ${dias} dias. Em laranja, o que caiu ou parou.`} className="h-full">
+    <Cartao titulo="Eventos de conversão no GA4" dica={`Disparos por dia, últimos ${dias} dias. Em vermelho, o que caiu ou parou.`} className="h-full">
       {top.length === 0 ? (
         <SemFonte texto="Nenhum evento desta propriedade está marcado como conversão no GA4." />
       ) : (
-        <GraficoLinhas rotulosX={rotulos} formatoY={curto} marcador={caiu ? { indice: dias - 7, rotulo: 'últimos 7 dias' } : null}
-          series={top.map((l) => ({ nome: l.nome, valores: l.serie, cor: l.situacao.aba === 'queda' ? COR_ALERTA : CORES_CONVERSAO[cinza++ % CORES_CONVERSAO.length] }))} />
+        <GraficoLinhas rotulosX={rotulos} formatoY={curto} marcador={caiu ? { indice: dias - 7, rotulo: 'últimos 7 dias' } : null} corMarcador={COR_PROGRESSO}
+          series={top.map((l) => ({ nome: l.nome, valores: l.serie, cor: l.situacao.aba === 'queda' ? COR_PROGRESSO : CORES_CONVERSAO[cinza++ % CORES_CONVERSAO.length] }))} />
       )}
     </Cartao>
   );
@@ -338,7 +337,6 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
         </tr></thead>
         <tbody>
           {gov.gtm.conteineres.map((c) => {
-            const baixo = c.governada !== null && c.governada < 70;
             return (
               <tr key={`${c.conteiner.contaId}:${c.conteiner.id}`} className="border-t border-[#F0F2F5] hover:bg-omni-mist cursor-pointer" onClick={irTags}>
                 <td className="py-2.5 px-2"><b className="font-semibold text-omni-ink">{c.conteiner.nome}</b><span className="block text-[11.5px] text-omni-muted">{c.conteiner.publicId}</span></td>
@@ -346,8 +344,8 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
                 <td className="py-2.5 px-2">
                   {c.governada === null ? <span className="text-[12px] text-omni-muted">sem Custom Event</span> : (
                     <span className="flex items-center gap-2">
-                      <span className="flex-1 h-1.5 rounded-full bg-[#EEF0F3] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${c.governada}%`, background: baixo ? COR_ALERTA : COR_PROGRESSO }} /></span>
-                      <b className={`text-[12.5px] tabular-nums ${baixo ? 'text-[#B45309]' : 'text-omni-ink'}`}>{c.governada}%</b>
+                      <span className="flex-1 h-1.5 rounded-full bg-[#FBE7EA] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${c.governada}%`, background: COR_PROGRESSO }} /></span>
+                      <b className="text-[12.5px] tabular-nums text-omni-ink">{c.governada}%</b>
                     </span>
                   )}
                 </td>
