@@ -10,6 +10,7 @@ import {
 } from '../domain/health/documentationHealth';
 import { STATUS_CONFIGS } from '../domain/status';
 import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
+import { Segmento } from './ui/Botao';
 
 interface Props {
   artifacts: Artifact[];
@@ -130,9 +131,10 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
   return (
     <div className="space-y-6 pb-16">
       {/* Cabeçalho com "Como funciona" */}
-      <div className="max-w-3xl">
+      <div className="max-w-3xl pt-6">
+        <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Governança › Documentação</nav>
         <div className="flex items-center gap-2">
-          <h2 className="text-xl font-heading font-bold text-omni-ink">
+          <h2 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">
             Saúde dos mapas{product ? `: ${product}` : ''}
           </h2>
           <button
@@ -239,26 +241,8 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
           title="Onde está o desperdício"
           className="lg:col-span-7"
           hint={
-            <div className="inline-flex rounded-lg border border-omni-line p-0.5 shrink-0" role="group" aria-label="Agrupar desperdício por">
-              {(
-                [
-                  ['produto', 'Produto'],
-                  ['responsavel', 'Responsável'],
-                ] as const
-              ).map(([id, text]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setGroupBy(id)}
-                  aria-pressed={groupBy === id}
-                  className={`px-2.5 h-7 rounded-md text-xs font-semibold cursor-pointer ${
-                    groupBy === id ? 'bg-omni-ink text-white' : 'text-omni-ink-secondary hover:text-omni-ink'
-                  }`}
-                >
-                  {text}
-                </button>
-              ))}
-            </div>
+            <Segmento<'produto' | 'responsavel'> rotulo="Agrupar desperdício por" valor={groupBy} onChange={setGroupBy}
+              opcoes={[{ id: 'produto', rotulo: 'Produto' }, { id: 'responsavel', rotulo: 'Responsável' }]} />
           }
         >
           <p className="text-xs text-omni-muted -mt-2">Mapas em desperdício e quantas telas eles somam. Clique para abrir os mapas.</p>
@@ -292,29 +276,8 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
         title="Mapas para revisar"
         hint={<span className="text-xs text-omni-muted">Do mais antigo para o mais recente</span>}
       >
-        <div className="flex flex-wrap gap-1.5 -mt-1">
-          {(['TODOS', 'DESPERDICIO', 'CORRECAO_ESQUECIDA', 'PARADO'] as const).map((k) => {
-            const active = kindFilter === k;
-            return (
-              <button
-                key={k}
-                type="button"
-                onClick={() => {
-                  setKindFilter(k);
-                  setShowAll(false);
-                }}
-                aria-pressed={active}
-                className={`px-3 py-1.5 rounded-xl text-xs font-ui font-medium border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-red-50 text-omni-bordo border-omni-bordo/40 font-semibold'
-                    : 'bg-white text-omni-ink-secondary border-omni-line hover:text-omni-ink'
-                }`}
-              >
-                {k === 'TODOS' ? 'Todos' : HEALTH_KIND_LABEL[k]}
-              </button>
-            );
-          })}
-        </div>
+        <Segmento<HealthKind | 'TODOS'> className="-mt-1" valor={kindFilter} onChange={(k) => { setKindFilter(k); setShowAll(false); }}
+          opcoes={(['TODOS', 'DESPERDICIO', 'CORRECAO_ESQUECIDA', 'PARADO'] as const).map((k) => ({ id: k, rotulo: k === 'TODOS' ? 'Todos' : HEALTH_KIND_LABEL[k] }))} />
 
         {list.length === 0 ? (
           <p className="text-sm text-omni-muted py-6 text-center">Nenhum mapa nesta situação com os limites escolhidos.</p>

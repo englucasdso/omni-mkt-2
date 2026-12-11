@@ -7,6 +7,7 @@ import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEt
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
+import { Botao } from '../ui/Botao';
 
 type Aba = 'todas' | 'custom' | 'padrao' | 'semMapa' | 'pausadas' | 'recentes';
 
@@ -199,7 +200,7 @@ export const TagsTriggersView: React.FC<{
             <div className="flex flex-wrap items-center gap-2 mt-4" role="tablist" aria-label="Filtrar por contêiner">
               {[{ k: '', rotulo: `Todos · ${conteineres.length}` }, ...conteineres.map((c) => ({ k: chaveConteiner(c), rotulo: `${c.nome} · ${c.publicId}` }))].map((o) => (
                 <button key={o.k || 'todos'} type="button" role="tab" aria-selected={filtroConteiner === o.k} onClick={() => setFiltroConteiner(o.k)}
-                  className={`text-xs font-semibold px-3 py-1.5 rounded-full cursor-pointer transition-colors ${filtroConteiner === o.k ? 'bg-omni-ink text-white' : 'bg-[#F1F3F6] text-omni-ink-secondary hover:bg-[#E6E9EE]'}`}>
+                  className={`h-8 px-3 rounded-full text-[12.5px] cursor-pointer transition-colors ${filtroConteiner === o.k ? 'bg-omni-ink text-white font-semibold' : 'bg-white border border-[#D5D9E0] text-omni-ink font-medium hover:bg-omni-mist'}`}>
                   {o.rotulo}
                 </button>
               ))}
@@ -223,10 +224,7 @@ export const TagsTriggersView: React.FC<{
                 </p>
               </div>
               {semMapa.length > 0 && (
-                <button type="button" onClick={() => setAba('semMapa')}
-                  className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full border border-[#F6D7A8] bg-[#FFFBF4] text-xs font-semibold text-[#B45309] hover:bg-[#FDF1DE] cursor-pointer">
-                  <TriangleAlert className="w-3.5 h-3.5" /> Ver as {fmt(semMapa.length)} sem mapa
-                </button>
+                <Botao onClick={() => setAba('semMapa')} icone={TriangleAlert} className="shrink-0">Ver as {fmt(semMapa.length)} sem mapa</Botao>
               )}
             </div>
           )}

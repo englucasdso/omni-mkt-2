@@ -5,6 +5,7 @@ import {
   BookOpen, Check, CheckCheck, ChevronDown, ChevronUp, CircleCheck, ExternalLink, FileText, Link2, Plus, Trash2, Upload, X,
 } from 'lucide-react';
 import { PageHeader } from './PageHeader';
+import { Botao } from './ui/Botao';
 import { ExtractorHowTo } from './ExtractorHowTo';
 import {
   fetchDocuments, createDocument, updateDocument, reviewDocument, deleteDocument, importDocuments,
@@ -449,8 +450,8 @@ export const DocumentControlView: React.FC = () => {
 
   const actions = canEdit ? (
     <>
-      <button type="button" onClick={() => setDrawer('novo')} className={`${btnGhost} h-10 px-4 text-sm`}><Plus className="w-4 h-4" />Cadastrar</button>
-      <button type="button" onClick={() => setImporting('varios')} className={`${btnPrimary} h-10 px-4 text-sm`}><Upload className="w-4 h-4" />Importar do Confluence</button>
+      <Botao icone={Plus} onClick={() => setDrawer('novo')}>Cadastrar</Botao>
+      <Botao tipo="primario" icone={Upload} onClick={() => setImporting('varios')}>Importar do Confluence</Botao>
     </>
   ) : null;
 
@@ -460,7 +461,7 @@ export const DocumentControlView: React.FC = () => {
 
   return (
     <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 pb-16">
-      <PageHeader title="Documentos" subtitle={subtitle} actions={actions} />
+      <PageHeader title="Documentos" caminho={["Governança", "Documentação"]} subtitle={subtitle} actions={actions} />
 
       {error && <p role="alert" className="mb-4 text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-4 py-3">{error}</p>}
 

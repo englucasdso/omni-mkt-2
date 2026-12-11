@@ -7,6 +7,7 @@ import { Skeleton } from './Skeleton';
 import { fetchStandards, peekStandards, describeError } from '../services/api';
 import { shortDocTitle } from '../domain/padroes/sanitize';
 import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
+import { PageHeader } from './PageHeader';
 
 interface Props {
   artifacts: Artifact[];
@@ -80,15 +81,11 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
   return (
     <div className="space-y-6 pb-16">
       {/* Cabeçalho */}
-      <div className="max-w-2xl">
-        <h2 className="text-xl font-heading font-bold text-omni-ink">Padrões</h2>
-        <p className="text-sm text-omni-ink-secondary mt-1 leading-relaxed">
-          Regras de parâmetros tiradas {hasDocs ? `de ${fmt(docs.length)} ${docs.length === 1 ? 'documento importado' : 'documentos importados'}` : 'dos documentos importados'} do Confluence.
-        </p>
-      </div>
+      <PageHeader title="Padrões" caminho={['Governança', 'Documentação']}
+        subtitle={`Regras de parâmetros tiradas ${hasDocs ? `de ${fmt(docs.length)} ${docs.length === 1 ? 'documento importado' : 'documentos importados'}` : 'dos documentos importados'} do Confluence.`} />
 
-      <div role="note" className="flex items-center gap-2.5 rounded-xl border border-[#F6D3D9] bg-[#FFF6F7] px-4 py-2.5 text-sm text-omni-ink-secondary">
-        <Info className="w-4 h-4 text-omni-bordo shrink-0" />
+      <div role="note" className="flex items-center gap-2.5 rounded-xl border border-omni-line bg-white px-4 py-2.5 text-sm text-omni-ink-secondary">
+        <Info className="w-4 h-4 text-omni-muted shrink-0" />
         <p>Para subir ou atualizar um padrão, use {goDocs}. Para ler os documentos, use Conhecimento › Trilhas.</p>
       </div>
 

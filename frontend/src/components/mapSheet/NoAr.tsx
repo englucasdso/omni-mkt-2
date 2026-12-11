@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { gravarConteinerEscolhido, gravarPropriedadeEscolhida, type FontesDoMapa, type GtmTag, type GtmTags } from '../../services/governanca';
 import type { NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { ROTULO_VIA } from '../../domain/governanca/cruzamento';
+import { classeBotao } from '../ui/Botao';
 
 /**
  * O mapa "no ar": o que o GA4 e o Tag Manager apontados no cabeçalho do mapa mostram.
@@ -134,7 +135,7 @@ export const LinksNoAr: React.FC<{ fontes: FontesDoMapa | null }> = ({ fontes })
   const ga4 = fontes?.ga4?.encontrado ? fontes.ga4.propriedade : null;
   const gtm = fontes?.gtm?.encontrado ? fontes.gtm.conteiner : null;
   if (!ga4 && !gtm) return null;
-  const cls = 'flex items-center gap-1.5 px-2 py-1 rounded-md text-[12.5px] font-semibold text-omni-bordo hover:bg-omni-mist';
+  const cls = classeBotao('secundario', 'w-full !justify-start mb-1.5');
   return (
     <div className="mt-3 pt-3 border-t border-omni-line-subtle print:hidden">
       <p className="text-[11.5px] text-omni-muted px-2 mb-1">Abrir este mapa em</p>

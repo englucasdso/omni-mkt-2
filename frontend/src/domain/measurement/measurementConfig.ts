@@ -6,7 +6,7 @@ export interface MeasurementConfig {
   shortLabel: string;
   description: string;
   badgeClasses: string;
-  /** Cor da série em gráficos (mesma família do selo). Laranja e violeta são exclusivos da mensuração. */
+  /** Cor de identificação (bolinha da etiqueta e série nos gráficos). Só decora: a etiqueta é neutra, porque mensuração não é status. */
   hex: string;
   order: number;
 }
@@ -17,8 +17,8 @@ export const MEASUREMENT_CONFIGS: Record<MeasurementClass, MeasurementConfig> = 
     label: 'GA4',
     shortLabel: 'GA4',
     description: 'Padrão moderno Google Analytics 4 (dataLayer compatível).',
-    badgeClasses: 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800',
-    hex: '#ea580c',
+    badgeClasses: 'bg-[#F1F3F6] text-omni-ink border-transparent dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    hex: '#2563EB',
     order: 1
   },
   GA3: {
@@ -26,7 +26,7 @@ export const MEASUREMENT_CONFIGS: Record<MeasurementClass, MeasurementConfig> = 
     label: 'Universal Analytics (GA3)',
     shortLabel: 'Universal Analytics (GA3)',
     description: 'Padrão legado Universal Analytics.',
-    badgeClasses: 'bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800',
+    badgeClasses: 'bg-[#F1F3F6] text-omni-ink border-transparent dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     hex: '#7c3aed',
     order: 2
   },
@@ -35,8 +35,8 @@ export const MEASUREMENT_CONFIGS: Record<MeasurementClass, MeasurementConfig> = 
     label: 'Híbrido',
     shortLabel: 'Híbrido',
     description: 'Coexistência de mensuração GA4 e Universal Analytics.',
-    badgeClasses: 'bg-orange-50 text-violet-700 border-violet-300 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800',
-    hex: '#ea580c',
+    badgeClasses: 'bg-[#F1F3F6] text-omni-ink border-transparent dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    hex: '#0E7490',
     order: 3
   },
   NAO_CLASSIFICADO: {
@@ -44,7 +44,7 @@ export const MEASUREMENT_CONFIGS: Record<MeasurementClass, MeasurementConfig> = 
     label: 'Não classificado',
     shortLabel: 'Não classificado',
     description: 'Sem assinatura ou evidência técnica conclusiva de mensuração.',
-    badgeClasses: 'bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700',
+    badgeClasses: 'bg-[#F1F3F6] text-omni-ink border-transparent dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
     hex: '#cbd5e1',
     order: 4
   }

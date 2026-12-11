@@ -1,41 +1,38 @@
 import React from 'react';
+import { ChevronRight } from 'lucide-react';
+import { AcoesDoTopo } from './ui/Botao';
 
 export interface PageHeaderProps {
   title: string;
   subtitle?: string;
   badge?: React.ReactNode;
+  /** Botões da tela: vão para a barra de cima, junto com os filtros */
   actions?: React.ReactNode;
+  /** Caminho no menu, ex.: ["Mapas", "Cards"] */
+  caminho?: string[];
 }
 
-export const PageHeader: React.FC<PageHeaderProps> = ({
-  title,
-  subtitle,
-  badge,
-  actions,
-}) => {
-  return (
-    <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-6 pb-6 w-full">
-      <div className="flex items-start sm:items-center gap-3 min-w-0">
-        <div className="min-w-0">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink truncate leading-tight">
-              {title}
-            </h1>
-            {badge}
-          </div>
-          {subtitle && (
-            <p className="text-sm text-omni-ink-secondary mt-1 font-sans leading-relaxed max-w-3xl">
-              {subtitle}
-            </p>
-          )}
-        </div>
-      </div>
-
-      {actions && (
-        <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-          {actions}
-        </div>
-      )}
-    </header>
-  );
-};
+/**
+ * Cabeçalho padrão das telas: caminho "Área › Tela", título igual ao nome no menu
+ * e uma linha de explicação. As ações ficam na barra de cima.
+ */
+export const PageHeader: React.FC<PageHeaderProps> = ({ title, subtitle, badge, actions, caminho }) => (
+  <header className="pt-6 pb-6 w-full">
+    {caminho && caminho.length > 0 && (
+      <nav aria-label="Caminho" className="flex items-center gap-1.5 text-xs text-omni-muted font-ui mb-1.5">
+        {caminho.map((c, i) => (
+          <React.Fragment key={c + i}>
+            {i > 0 && <ChevronRight className="w-3 h-3" aria-hidden="true" />}
+            <span>{c}</span>
+          </React.Fragment>
+        ))}
+      </nav>
+    )}
+    <div className="flex items-center gap-3 flex-wrap">
+      <h1 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">{title}</h1>
+      {badge}
+    </div>
+    {subtitle && <p className="text-sm text-omni-ink-secondary mt-1 font-sans leading-relaxed max-w-3xl">{subtitle}</p>}
+    {actions && <AcoesDoTopo>{actions}</AcoesDoTopo>}
+  </header>
+);

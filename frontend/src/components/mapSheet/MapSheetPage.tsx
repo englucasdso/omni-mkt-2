@@ -15,6 +15,7 @@ import { StatusCounts } from '../badges/StatusCounts';
 import { useNoArDoMapa, type NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { chaveEvento } from '../../domain/governanca/cruzamento';
 import { CelulaGa4, CelulaGtm, FaixaNoAr, LinksNoAr, QuadroNoAr } from './NoAr';
+import { BotaoLink, classeBotao } from '../ui/Botao';
 
 /**
  * Visão do mapa para leitura e exportação: página própria (/mapa/:id), com link
@@ -333,7 +334,7 @@ export const MapSheetPage: React.FC = () => {
     ['Figma', header.figma ? <a href={header.figma} target="_blank" rel="noreferrer" className="text-omni-bordo hover:underline">Abrir no Figma</a> : ''],
   ];
 
-  const btn = 'h-9 px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 transition-colors';
+  const btn = 'h-9 px-3.5 rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors';
 
   return (
     <div className="omni-sheet min-h-screen bg-omni-mist print:bg-white">
@@ -341,7 +342,8 @@ export const MapSheetPage: React.FC = () => {
       <header className="bg-white border-b border-omni-line px-4 sm:px-8 py-3 flex flex-wrap items-center gap-3 print:hidden sticky top-0 z-10">
         <Link to="/cards" className="inline-flex items-center gap-1.5 text-sm text-omni-ink-secondary hover:text-omni-ink"><ArrowLeft className="w-4 h-4" />OMNI</Link>
         <div className="flex-1" />
-        <button type="button" onClick={copyLink} className={`${btn} border border-omni-line text-omni-ink hover:bg-omni-mist`}>
+        {map.link && <BotaoLink href={map.link} target="_blank" rel="noreferrer" icone={ExternalLink}>Abrir no Confluence</BotaoLink>}
+        <button type="button" onClick={copyLink} className={classeBotao('secundario')}>
           {linkCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}{linkCopied ? 'Link copiado' : 'Copiar link'}
         </button>
         <MenuExportar btn={btn} onPdf={() => window.print()} onJson={exportJson} onYaml={exportYaml} />
@@ -361,8 +363,7 @@ export const MapSheetPage: React.FC = () => {
             <h1 className="text-2xl sm:text-3xl font-heading font-bold text-omni-ink leading-tight">{map.titulo}</h1>
             <p className="text-xs text-omni-muted mt-1.5">
               Versão {map.versao} · atualizado em {formatUltimaSincronizacao(map.ultima_atualizacao)}
-              {map.responsavel && map.responsavel !== '-' ? ` por ${map.responsavel}` : ''} ·{' '}
-              <a href={map.link} target="_blank" rel="noreferrer" className="text-omni-bordo hover:underline inline-flex items-center gap-0.5">Abrir no Confluence<ExternalLink className="w-3 h-3" /></a>
+              {map.responsavel && map.responsavel !== '-' ? ` por ${map.responsavel}` : ''}
             </p>
           </div>
 
