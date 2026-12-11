@@ -473,9 +473,6 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                     {group.title && (
                       <div className="px-2 pb-1 pt-1 text-[11px] font-ui font-semibold text-omni-muted">{group.title}</div>
                     )}
-                    {group.question && (
-                      <div className="px-2 -mt-0.5 pb-1.5 text-[11px] font-ui italic text-[#A0A6B0]">{group.question}</div>
-                    )}
                     <ul className="space-y-0.5">
                       {items.map((item) => {
                         const Icon = item.icon;
