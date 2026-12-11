@@ -61,15 +61,14 @@ export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
     }
     fetchGa4Propriedades()
       .then(async ({ itens }) => {
-        const p = (Array.isArray(itens) ? itens : []).find((x) => x.id === id) || { id, nome: id, conta: '' };
+        const p = itens.find((x) => x.id === id) || { id, nome: id, conta: '' };
         if (!vivo) return;
         setPropriedade(p);
         const [ev, rg, dp] = await Promise.allSettled([fetchGa4Eventos(p.id), fetchGa4Regras(p.id), fetchDepara(p.id)]);
         if (!vivo) return;
-        if (rg.status === 'fulfilled') setRegras(Array.isArray(rg.value?.regras) ? rg.value.regras : []);
-        if (dp.status === 'fulfilled') setManual(dp.value?.vinculos || {});
-        if (ev.status === 'fulfilled' && Array.isArray(ev.value?.eventos)) { setEventos(ev.value); setGa4Estado({ estado: 'pronto' }); }
-        else if (ev.status === 'fulfilled') setGa4Estado({ estado: 'erro', mensagem: 'O servidor devolveu uma leitura do GA4 sem eventos.' });
+        if (rg.status === 'fulfilled') setRegras(rg.value.regras);
+        if (dp.status === 'fulfilled') setManual(dp.value.vinculos || {});
+        if (ev.status === 'fulfilled') { setEventos(ev.value); setGa4Estado({ estado: 'pronto' }); }
         else setGa4Estado({ estado: 'erro', mensagem: msg(ev.reason) });
       })
       .catch((e) => { if (vivo) { setGa4Estado({ estado: 'erro', mensagem: msg(e) }); setGtmEstado({ estado: 'erro', mensagem: msg(e) }); } });
@@ -80,9 +79,9 @@ export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
     if (!chaves.length) { setGtmEstado({ estado: 'sem_escolha' }); return () => { vivo = false; }; }
     fetchGtmConteineres()
       .then(async ({ itens }) => {
-        const escolhidos = (Array.isArray(itens) ? itens : []).filter((c) => chaves.includes(chaveConteiner(c)));
+        const escolhidos = itens.filter((c) => chaves.includes(chaveConteiner(c)));
         const lidas = await Promise.all(escolhidos.map((c) => fetchGtmTags(c.contaId, c.id)
-          .then((r) => ({ conteiner: c, tags: Array.isArray(r?.tags) ? r.tags : [], publicadaEm: r?.versao?.publicadaEm || null }))
+          .then((r) => ({ conteiner: c, tags: r.tags, publicadaEm: r.versao?.publicadaEm || null }))
           .catch(() => null)));
         if (!vivo) return;
         const ok = lidas.filter((l): l is LeituraTags => Boolean(l));

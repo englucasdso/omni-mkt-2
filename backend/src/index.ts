@@ -48,12 +48,6 @@ async function startServer() {
   app.use("/api/prints", printsRoutes);
   app.use("/api/ga4", ga4Routes);
   app.use("/api/governanca", governancaRoutes);
-  // Rota de API que não existe responde em JSON (e não com a página do app),
-  // para a tela mostrar o motivo em vez de quebrar. Comum logo depois de atualizar sem reiniciar.
-  app.use("/api", (req, res) => {
-    console.warn(`[API] Rota não encontrada: ${req.method} ${req.originalUrl}`);
-    res.status(404).json({ error: "Esta função não existe no servidor do OMNI em execução. Se os arquivos acabaram de ser atualizados, reinicie o servidor." });
-  });
 
 
   // Integração e Servimento do Frontend (Visão do Usuário)
