@@ -1,83 +1,237 @@
-import React, { useEffect, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
-import { fetchGa4Propriedades, fetchGtmConteineres, GovernancaErro, type Ga4Propriedade, type GtmConteiner } from '../../services/governanca';
-
-const comoErro = (e: unknown) => (e instanceof GovernancaErro ? e : new GovernancaErro(String((e as Error)?.message || e), null));
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, ChevronDown, Minus, Search, TriangleAlert, X } from 'lucide-react';
+import type { Artifact } from '../../types';
+import { isMap } from '../../domain/artifacts';
+import { mapHeader } from '../../domain/export/mapContract';
+import {
+  chaveConteiner, fetchGa4Propriedades, fetchGtmConteineres, fetchRelacao, GovernancaErro,
+  gravarConteineresEscolhidos, gravarPropriedadeEscolhida, lerConteineresEscolhidos, lerConteinerEscolhido, lerPropriedadeEscolhida,
+  type Ga4Propriedade, type GtmConteiner, type RelacaoFontes,
+} from '../../services/governanca';
 
 /**
- * Seletores do canto superior direito: qual propriedade do GA4 e qual contêiner
- * do Tag Manager as telas de Governança analisam. A escolha fica guardada no navegador.
+ * Seletor único das telas de Governança: a propriedade do GA4 e os contêineres do Tag Manager.
+ * Um GA4 pode ter vários GTMs: os ligados a ele pelos cabeçalhos dos mapas vêm todos marcados.
+ * Tem busca por nome, ID da propriedade, G- e GTM-. A escolha fica guardada no navegador.
  */
-const selectCls = 'appearance-none h-8 pl-3 pr-8 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi cursor-pointer max-w-[340px] truncate';
 
-const Caixa: React.FC<{ rotulo: string; children: React.ReactNode }> = ({ rotulo, children }) => (
-  <label className="flex items-center gap-2 text-xs font-ui text-omni-muted">
-    <span className="shrink-0">{rotulo}</span>
-    <span className="relative">
-      {children}
-      <ChevronDown className="w-3.5 h-3.5 text-omni-muted absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
-    </span>
-  </label>
+const comoErro = (e: unknown) => (e instanceof GovernancaErro ? e : new GovernancaErro(String((e as Error)?.message || e), null));
+const sem = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
+
+/** Contêineres ligados à propriedade, do que tem mais mapas para o que tem menos */
+function ligados(rel: RelacaoFontes | null, pid: string, todos: GtmConteiner[]) {
+  const r = rel?.propriedades[pid];
+  if (!r) return [] as { c: GtmConteiner; mapas: number }[];
+  return Object.entries(r.conteineres)
+    .map(([k, mapas]) => ({ c: todos.find((c) => chaveConteiner(c) === k)!, mapas: mapas.length }))
+    .filter((x) => x.c)
+    .sort((a, b) => b.mapas - a.mapas);
+}
+
+const Caixinha: React.FC<{ estado: 'sim' | 'nao' | 'parte' }> = ({ estado }) => (
+  <span className={`w-4 h-4 rounded-[4px] border-[1.5px] shrink-0 flex items-center justify-center ${estado === 'sim' ? 'bg-omni-rubi border-omni-rubi' : estado === 'parte' ? 'border-omni-rubi bg-white' : 'border-[#C4C9D2] bg-white'}`}>
+    {estado === 'sim' && <Check className="w-3 h-3 text-white" strokeWidth={3.5} />}
+    {estado === 'parte' && <Minus className="w-3 h-3 text-omni-rubi" strokeWidth={3.5} />}
+  </span>
 );
 
-export const Ga4PropertyPicker: React.FC<{ value: string; onChange: (p: Ga4Propriedade | null) => void; onErro?: (e: GovernancaErro | null) => void }> = ({ value, onChange, onErro }) => {
-  const [itens, setItens] = useState<Ga4Propriedade[] | null>(null);
-  const [erro, setErro] = useState('');
-  useEffect(() => {
-    fetchGa4Propriedades()
-      .then((r) => {
-        onErro?.(null);
-        setItens(r.itens);
-        // Sem escolha guardada (ou escolha que sumiu): fica a primeira
-        const atual = r.itens.find((p) => p.id === value) || r.itens[0] || null;
-        onChange(atual);
-      })
-      .catch((e) => { const er = comoErro(e); setErro(er.message); onErro?.(er); onChange(null); });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (erro) return <span className="text-xs text-omni-muted" title={erro}>GA4 indisponível agora</span>;
-  if (!itens) return <span className="text-xs text-omni-muted">Carregando propriedades…</span>;
-  if (!itens.length) return <span className="text-xs text-omni-muted">Nenhuma propriedade liberada para o login</span>;
-  return (
-    <Caixa rotulo="Propriedade GA4">
-      <select className={selectCls} value={value} onChange={(e) => onChange(itens.find((p) => p.id === e.target.value) || null)}>
-        {[...new Set(itens.map((p) => p.conta))].map((conta) => (
-          <optgroup key={conta} label={conta}>
-            {itens.filter((p) => p.conta === conta).map((p) => <option key={p.id} value={p.id}>{p.nome} ({p.id})</option>)}
-          </optgroup>
-        ))}
-      </select>
-    </Caixa>
-  );
-};
+export const FonteSeletor: React.FC<{
+  artifacts: Artifact[];
+  propriedade: Ga4Propriedade | null;
+  conteineres: GtmConteiner[];
+  onChange: (p: Ga4Propriedade | null, c: GtmConteiner[]) => void;
+  onErroGa4?: (e: GovernancaErro | null) => void;
+  onErroGtm?: (e: GovernancaErro | null) => void;
+}> = ({ artifacts, propriedade, conteineres, onChange, onErroGa4, onErroGtm }) => {
+  const [props, setProps] = useState<Ga4Propriedade[] | null>(null);
+  const [conts, setConts] = useState<GtmConteiner[]>([]);
+  const [rel, setRel] = useState<RelacaoFontes | null>(null);
+  const [erroGa4, setErroGa4] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const [busca, setBusca] = useState('');
+  const [rascunhoP, setRascunhoP] = useState<Ga4Propriedade | null>(null);
+  const [rascunhoC, setRascunhoC] = useState<string[]>([]);
+  const ref = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
 
-export const GtmContainerPicker: React.FC<{ value: string; onChange: (c: GtmConteiner | null) => void; onErro?: (e: GovernancaErro | null) => void }> = ({ value, onChange, onErro }) => {
-  const [itens, setItens] = useState<GtmConteiner[] | null>(null);
-  const [erro, setErro] = useState('');
-  const chave = (c: GtmConteiner) => `${c.contaId}:${c.id}`;
+  // Cabeçalho de cada mapa (GA4 e GTM como estão no Confluence)
+  const cabecalhos = useMemo(() => artifacts.filter((a) => isMap(a)).map((a) => {
+    const h = mapHeader(a);
+    return { id: String(a.id), ga4: h.ga4 || '', gtm: h.gtm || '' };
+  }).filter((m) => m.ga4 || m.gtm), [artifacts]);
+
+  // Leitura inicial: propriedades, contêineres e a relação entre eles pelos mapas
   useEffect(() => {
-    fetchGtmConteineres()
-      .then((r) => {
-        onErro?.(null);
-        setItens(r.itens);
-        const atual = r.itens.find((c) => chave(c) === value) || r.itens[0] || null;
-        onChange(atual);
-      })
-      .catch((e) => { const er = comoErro(e); setErro(er.message); onErro?.(er); onChange(null); });
+    let vivo = true;
+    (async () => {
+      const [p, c] = await Promise.all([
+        fetchGa4Propriedades().then((r) => { onErroGa4?.(null); return r.itens; }).catch((e) => { const er = comoErro(e); if (vivo) setErroGa4(er.message); onErroGa4?.(er); return null; }),
+        fetchGtmConteineres().then((r) => { onErroGtm?.(null); return r.itens; }).catch((e) => { onErroGtm?.(comoErro(e)); return [] as GtmConteiner[]; }),
+      ]);
+      if (!vivo) return;
+      setProps(p || []);
+      setConts(c);
+      const r = cabecalhos.length ? await fetchRelacao(cabecalhos).catch(() => null) : null;
+      if (!vivo) return;
+      setRel(r);
+      // Escolha guardada: a propriedade e os contêineres dela; sem nada guardado, a primeira com mapas
+      const guardada = lerPropriedadeEscolhida();
+      const comMapas = (p || []).filter((x) => r?.propriedades[x.id]).sort((a, b) => (r!.propriedades[b.id].mapas.length - r!.propriedades[a.id].mapas.length));
+      const prop = (p || []).find((x) => x.id === guardada) || comMapas[0] || (p || [])[0] || null;
+      onChange(prop, escolhaInicial(prop, c, r));
+    })();
+    return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  if (erro) return <span className="text-xs text-omni-muted" title={erro}>Tag Manager indisponível agora</span>;
-  if (!itens) return <span className="text-xs text-omni-muted">Carregando contêineres…</span>;
-  if (!itens.length) return <span className="text-xs text-omni-muted">Nenhum contêiner liberado para o login</span>;
+  }, [cabecalhos.length]);
+
+  function escolhaInicial(prop: Ga4Propriedade | null, todos: GtmConteiner[], r: RelacaoFontes | null): GtmConteiner[] {
+    const salvo = lerConteineresEscolhidos();
+    if (prop && salvo?.propriedade === prop.id) {
+      const lista = salvo.conteineres.map((k) => todos.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
+      if (lista.length) return lista;
+    }
+    const doGa4 = prop ? ligados(r, prop.id, todos).map((x) => x.c) : [];
+    if (doGa4.length) return doGa4;
+    // Propriedade sem contêiner nos mapas: fica o último contêiner que a pessoa viu
+    const antigo = todos.find((c) => chaveConteiner(c) === lerConteinerEscolhido());
+    return antigo ? [antigo] : [];
+  }
+
+  // Fechar ao clicar fora ou com Esc
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', esc);
+    setTimeout(() => campo.current?.focus(), 0);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+
+  const abrir = () => {
+    setRascunhoP(propriedade);
+    setRascunhoC(conteineres.map(chaveConteiner));
+    setBusca('');
+    setAberto(true);
+  };
+  const escolherPropriedade = (p: Ga4Propriedade) => {
+    setRascunhoP(p);
+    setRascunhoC(ligados(rel, p.id, conts).map((x) => chaveConteiner(x.c)));
+  };
+  const aplicar = () => {
+    const lista = rascunhoC.map((k) => conts.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
+    if (rascunhoP) { gravarPropriedadeEscolhida(rascunhoP.id); gravarConteineresEscolhidos(rascunhoP.id, rascunhoC); }
+    onChange(rascunhoP, lista);
+    setAberto(false);
+  };
+
+  if (erroGa4 && !conts.length) return <span className="text-xs text-omni-muted" title={erroGa4}>GA4 e Tag Manager indisponíveis agora</span>;
+  if (!props) return <span className="text-xs text-omni-muted">Carregando propriedades e contêineres…</span>;
+
+  // Busca: nome, ID da propriedade, G- (pelos fluxos) e GTM-
+  const q = sem(busca.trim());
+  const bate = (...txt: (string | undefined)[]) => !q || txt.some((t) => t && sem(t).includes(q));
+  const listaP = props.filter((p) => bate(p.nome, p.id, p.conta, ...(rel?.medicoes[p.id] || []))
+    || (q && ligados(rel, p.id, conts).some((x) => bate(x.c.publicId, x.c.nome))));
+  const doGa4 = rascunhoP ? ligados(rel, rascunhoP.id, conts) : [];
+  const chavesGa4 = new Set(doGa4.map((x) => chaveConteiner(x.c)));
+  const ligadosVisiveis = doGa4.filter((x) => bate(x.c.nome, x.c.publicId, x.c.conta));
+  // Outros contêineres só aparecem na busca (ou quando o GA4 não tem nenhum ligado)
+  const outros = conts.filter((c) => !chavesGa4.has(chaveConteiner(c)) && (q ? bate(c.nome, c.publicId, c.conta) : !doGa4.length));
+  const semGtm = rascunhoP ? rel?.propriedades[rascunhoP.id]?.semGtm.length || 0 : 0;
+  const marcados = doGa4.filter((x) => rascunhoC.includes(chaveConteiner(x.c))).length;
+  const estadoTodos: 'sim' | 'nao' | 'parte' = !doGa4.length || marcados === 0 ? 'nao' : marcados === doGa4.length ? 'sim' : 'parte';
+  const alternar = (k: string) => setRascunhoC((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]));
+  const alternarTodos = () => setRascunhoC((l) => (estadoTodos === 'sim' ? l.filter((k) => !chavesGa4.has(k)) : [...new Set([...l, ...chavesGa4])]));
+
+  const rotuloConts = conteineres.length === 0 ? 'nenhum contêiner' : conteineres.length === 1 ? `${conteineres[0].nome} · ${conteineres[0].publicId}` : plural(conteineres.length, 'contêiner', 'contêineres');
+  const linha = 'w-full flex items-center gap-2.5 px-2.5 min-h-[48px] rounded-lg text-left text-[13px] leading-tight cursor-pointer';
+
   return (
-    <Caixa rotulo="Contêiner">
-      <select className={selectCls} value={value} onChange={(e) => onChange(itens.find((c) => chave(c) === e.target.value) || null)}>
-        {[...new Set(itens.map((c) => c.conta))].map((conta) => (
-          <optgroup key={conta} label={conta}>
-            {itens.filter((c) => c.conta === conta).map((c) => <option key={chave(c)} value={chave(c)}>{c.nome} ({c.publicId})</option>)}
-          </optgroup>
-        ))}
-      </select>
-    </Caixa>
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => (aberto ? setAberto(false) : abrir())} aria-expanded={aberto}
+        className="h-9 flex items-center gap-2 pl-3 pr-2.5 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink hover:border-omni-rubi/50 cursor-pointer max-w-[560px]">
+        <span className="text-omni-muted shrink-0">Fonte</span>
+        <b className="font-semibold truncate">{propriedade ? propriedade.nome : 'Escolha um GA4'}</b>
+        <span className="text-omni-muted shrink-0">+</span>
+        <span className="truncate">{rotuloConts}</span>
+        <ChevronDown className="w-3.5 h-3.5 text-omni-muted shrink-0" aria-hidden="true" />
+      </button>
+
+      {aberto && (
+        <div className="absolute right-0 top-11 z-50 w-[760px] max-w-[calc(100vw-120px)] bg-white border border-omni-line rounded-2xl shadow-overlay p-4">
+          <div className="relative">
+            <Search className="w-4 h-4 text-omni-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+            <input ref={campo} type="text" value={busca} onChange={(e) => setBusca(e.target.value)}
+              placeholder="Buscar por nome, ID da propriedade, G- ou GTM-" aria-label="Buscar propriedade ou contêiner"
+              className="w-full h-10 pl-9 pr-8 border-[1.5px] border-omni-line rounded-lg text-[13.5px] text-omni-ink placeholder:text-omni-muted focus:outline-none focus:border-omni-rubi" />
+            {busca && <button type="button" onClick={() => setBusca('')} aria-label="Limpar busca" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-omni-muted hover:text-omni-ink cursor-pointer"><X className="w-3.5 h-3.5" /></button>}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 mt-3">
+            <div className="max-h-[340px] overflow-y-auto pr-1">
+              <p className="text-[11.5px] font-semibold text-omni-muted px-2 py-1">Propriedade do GA4</p>
+              {listaP.length === 0 && <p className="text-xs text-omni-muted px-2 py-2">Nenhuma propriedade com “{busca}”.</p>}
+              {listaP.map((p) => {
+                const r = rel?.propriedades[p.id];
+                const nG = r ? Object.keys(r.conteineres).length : 0;
+                return (
+                  <button key={p.id} type="button" onClick={() => escolherPropriedade(p)}
+                    className={`${linha} ${rascunhoP?.id === p.id ? 'bg-omni-rubi/10' : 'hover:bg-omni-mist'}`}>
+                    <span className="flex-1 min-w-0 py-1.5"><span className="block font-semibold text-omni-ink truncate">{p.nome}</span><span className="block font-mono text-[11.5px] text-omni-muted mt-0.5">{p.id}</span></span>
+                    <span className="text-xs text-omni-muted shrink-0">{r ? `${plural(r.mapas.length, 'mapa', 'mapas')} · ${plural(nG, 'GTM', 'GTMs')}` : 'sem mapas'}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="border-l border-omni-line-subtle pl-4 max-h-[340px] overflow-y-auto pr-1">
+              <p className="text-[11.5px] font-semibold text-omni-muted px-2 py-1">{rascunhoP ? `Contêineres ligados a ${rascunhoP.nome} pelos mapas` : 'Contêineres'}</p>
+              {doGa4.length > 0 && (
+                <>
+                  <button type="button" onClick={alternarTodos} className={`${linha} hover:bg-omni-mist border-b border-omni-line-subtle rounded-none mb-1`}>
+                    <Caixinha estado={estadoTodos} /><span className="flex-1 font-semibold text-omni-ink">Todos os contêineres</span>
+                    <span className="text-xs text-omni-muted">{plural(doGa4.length, 'contêiner', 'contêineres')}</span>
+                  </button>
+                  {ligadosVisiveis.map(({ c, mapas }) => (
+                    <button key={chaveConteiner(c)} type="button" onClick={() => alternar(chaveConteiner(c))} className={`${linha} hover:bg-omni-mist`}>
+                      <Caixinha estado={rascunhoC.includes(chaveConteiner(c)) ? 'sim' : 'nao'} />
+                      <span className="flex-1 min-w-0 py-1.5"><span className="block font-semibold text-omni-ink truncate">{c.nome}</span><span className="block font-mono text-[11.5px] text-omni-muted mt-0.5">{c.publicId}</span></span>
+                      <span className="text-xs text-omni-muted shrink-0">{plural(mapas, 'mapa', 'mapas')}</span>
+                    </button>
+                  ))}
+                </>
+              )}
+              {rascunhoP && !doGa4.length && <p className="text-xs text-omni-muted px-2 py-1.5">Nenhum mapa desta propriedade informa o GTM. Escolha o contêiner abaixo.</p>}
+              {outros.length > 0 && (
+                <>
+                  <p className="text-[11.5px] font-semibold text-omni-muted px-2 pt-3 pb-1">{doGa4.length ? 'Outros contêineres' : 'Contêineres que o OMNI acessa'}</p>
+                  {outros.map((c) => (
+                    <button key={chaveConteiner(c)} type="button" onClick={() => alternar(chaveConteiner(c))} className={`${linha} hover:bg-omni-mist`}>
+                      <Caixinha estado={rascunhoC.includes(chaveConteiner(c)) ? 'sim' : 'nao'} />
+                      <span className="flex-1 min-w-0 py-1.5"><span className="block font-semibold text-omni-ink truncate">{c.nome}</span><span className="block font-mono text-[11.5px] text-omni-muted mt-0.5">{c.publicId}</span></span>
+                    </button>
+                  ))}
+                </>
+              )}
+              {semGtm > 0 && (
+                <p className="flex gap-1.5 items-start text-[12.5px] text-[#B45309] px-2 pt-3"><TriangleAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  {plural(semGtm, 'mapa desta propriedade não informa', 'mapas desta propriedade não informam')} o GTM no cabeçalho
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 border-t border-omni-line-subtle mt-3 pt-3">
+            <button type="button" onClick={() => setAberto(false)} className="h-8 px-3.5 rounded-full border border-omni-line text-xs font-semibold text-omni-ink-secondary hover:bg-omni-mist cursor-pointer">Cancelar</button>
+            <button type="button" onClick={aplicar} disabled={!rascunhoP}
+              className="h-8 px-3.5 rounded-full bg-omni-rubi text-white text-xs font-semibold hover:bg-omni-bordo disabled:opacity-50 cursor-pointer">
+              Aplicar{rascunhoC.length ? ` · ${plural(rascunhoC.length, 'contêiner', 'contêineres')}` : ''}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

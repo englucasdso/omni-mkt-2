@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, CircleAlert, ExternalLink, Info, Link2, Star, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
-import { fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags, GovernancaErro, salvarDepara, type Ga4Eventos, type Ga4Evento, type Ga4Propriedade, type Ga4Regra, type GtmTag, type VinculoManual } from '../../services/governanca';
+import { chaveConteiner, fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchTagsDosConteineres, GovernancaErro, type GtmConteiner, salvarDepara, type Ga4Eventos, type Ga4Evento, type Ga4Propriedade, type Ga4Regra, type GtmTag, type VinculoManual } from '../../services/governanca';
 import { chaveEvento, descreverCondicao, indiceDeEventos, pareceConversao, ROTULO_VIA, telasComValores, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { getStatusStyle } from '../../utils/statusUtils';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
@@ -33,8 +33,10 @@ export const ConversionEventsView: React.FC<{
   /** Falha ao listar as fontes (proxy, login...): mostrada no lugar da tela */
   erroFonte?: GovernancaErro | null;
   /** Contêiner do Tag Manager escolhido (para ligar evento → mapa pelo acionador) */
-  conteinerGtm?: { contaId: string; id: string } | null;
-}> = ({ artifacts, propriedade, onOpenMap, erroFonte, conteinerGtm }) => {
+  conteineres?: GtmConteiner[];
+  /** Busca do topo, que vale para todas as telas de Governança */
+  buscaGlobal?: string;
+}> = ({ artifacts, propriedade, onOpenMap, erroFonte, conteineres, buscaGlobal = '' }) => {
   const [dados, setDados] = useState<Ga4Eventos | null>(null);
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -68,9 +70,11 @@ export const ConversionEventsView: React.FC<{
 
   useEffect(() => {
     setTagsGtm([]);
-    if (!conteinerGtm) return;
-    fetchGtmTags(conteinerGtm.contaId, conteinerGtm.id).then((r) => setTagsGtm(r.tags)).catch(() => setTagsGtm([]));
-  }, [conteinerGtm?.contaId, conteinerGtm?.id]);
+    if (!conteineres?.length) return;
+    let vivo = true;
+    fetchTagsDosConteineres(conteineres).then((t) => { if (vivo) setTagsGtm(t); });
+    return () => { vivo = false; };
+  }, [(conteineres || []).map(chaveConteiner).join(',')]);
 
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
   const telas = useMemo(() => telasComValores(artifacts), [artifacts]);
@@ -105,10 +109,11 @@ export const ConversionEventsView: React.FC<{
   const semDisparo = conversoes.filter((l) => l.evento.total === 0).length;
   const semMapa = conversoes.filter((l) => !l.onde).length;
   const candidatos = linhas.filter((l) => l.candidato).length;
-  const termo = paraBusca(busca.trim());
+  const termos = [paraBusca(buscaGlobal.trim()), paraBusca(busca.trim())].filter(Boolean);
+  const termo = termos.join(' ');
   const visiveis = linhas
     .filter((l) => (aba === 'alerta' ? l.alerta : aba === 'candidatos' ? l.candidato : true))
-    .filter((l) => !termo || paraBusca([l.evento.nome, l.situacao.texto, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')).includes(termo));
+    .filter((l) => { const txt = paraBusca([l.evento.nome, l.situacao.texto, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')); return termos.every((t) => txt.includes(t)); });
 
   return (
     <div className="pb-20">
@@ -214,7 +219,7 @@ export const ConversionEventsView: React.FC<{
                           regras={regras.filter((r) => r.evento === l.evento.nome)}
                           regrasErro={regrasErro}
                           tags={tagsGtm.filter((t) => t.ga4Evento && chaveEvento(t.nomeEvento) === chaveEvento(l.evento.nome))}
-                          temConteiner={Boolean(conteinerGtm)}
+                          temConteiner={Boolean(conteineres?.length)}
                           artifacts={artifacts}
                           onOpenMap={onOpenMap}
                           onAlterarVinculo={(mapa, tela, ligar) => alterarVinculo(l.evento.nome, mapa, tela, ligar)}
@@ -227,7 +232,7 @@ export const ConversionEventsView: React.FC<{
                 })}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={5} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda conversão tem disparo e mapa.' : aba === 'candidatos' ? 'Nenhum evento com cara de conversão fora da lista.' : 'Nenhum evento de conversão marcado nesta propriedade.'}
+                    {termo ? 'Nada encontrado para essa busca.' : aba === 'alerta' ? 'Nenhum alerta: toda conversão tem disparo e mapa.' : aba === 'candidatos' ? 'Nenhum evento com cara de conversão fora da lista.' : 'Nenhum evento de conversão marcado nesta propriedade.'}
                   </td></tr>
                 )}
               </tbody>

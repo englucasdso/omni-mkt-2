@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 
 process.env.OMNI_SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-'));
-const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade, guardado, validadeDe, limparCache } = await import('../src/integrations/ga4/governanca.js');
+const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade, montarRelacao, guardado, validadeDe, limparCache } = await import('../src/integrations/ga4/governanca.js');
 
 const hoje = new Date(2026, 11, 8); // 08/12/2026: série vai de 08/11 a 07/12
 const linha = (nome, data, n) => ({ dimensionValues: [{ value: nome }, { value: data }], metricValues: [{ value: String(n) }] });
@@ -108,4 +108,29 @@ test('Cache do Google: se o Google falhar, responde a última leitura boa com av
 test('Cache do Google: configuração fica 6 horas, disparos 30 minutos', () => {
   assert.equal(validadeDe('ga4:dimensoes:123'), 6 * 60 * 60_000);
   assert.equal(validadeDe('ga4:eventos:123'), 30 * 60_000);
+});
+
+test('Relação GA4 ↔ GTM pelos mapas: um GA4 pode ter vários GTMs, e só vale o que o cabeçalho informa', () => {
+  const indice = {
+    propriedades: [{ id: '557615973', nome: 'PF Web', conta: 'Bradesco' }, { id: '412093311', nome: 'PF App', conta: 'Bradesco' }],
+    fluxos: [{ propriedade: '557615973', fluxo: '9988776655', nome: 'Site', medicao: 'G-ABC1234', app: '' }],
+  };
+  const conteineres = [
+    { conta: 'B', contaId: '1', id: '10', publicId: 'GTM-183879', nome: 'Site' },
+    { conta: 'B', contaId: '1', id: '11', publicId: 'GTM-5K2LQ', nome: 'Next' },
+  ];
+  const r = montarRelacao([
+    { id: 'a', ga4: 'G-ABC1234', gtm: 'GTM-183879' },
+    { id: 'b', ga4: 'Stream 9988776655', gtm: 'gtm-5k2lq' },
+    { id: 'c', ga4: '557615973', gtm: '' },
+    { id: 'd', ga4: '412093311', gtm: 'GTM-183879, GTM-5K2LQ' },
+    { id: 'e', ga4: '', gtm: 'GTM-183879' },
+    { id: 'f', ga4: 'G-NAOEXISTE', gtm: 'GTM-183879' },
+  ], indice, conteineres);
+  const web = r.propriedades['557615973'];
+  assert.deepEqual(web.mapas, ['a', 'b', 'c']);
+  assert.deepEqual(web.conteineres, { '1:10': ['a'], '1:11': ['b'] });
+  assert.deepEqual(web.semGtm, ['c']);
+  assert.deepEqual(r.propriedades['412093311'].conteineres, { '1:10': ['d'], '1:11': ['d'] });
+  assert.deepEqual(r.semGa4, ['e', 'f']);
 });

@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact } from '../../types';
-import { fetchDepara, fetchGa4Regras, fetchGtmTags, type Ga4Propriedade, type Ga4Regra, type GtmTag, type VinculoManual } from '../../services/governanca';
+import { chaveConteiner, fetchDepara, fetchGa4Regras, fetchTagsDosConteineres, type Ga4Propriedade, type Ga4Regra, type GtmConteiner, type GtmTag, type VinculoManual } from '../../services/governanca';
 import { indiceDeEventos, telasComValores, type ContextoVinculo } from './cruzamento';
 
 /**
  * Tudo o que o de-para evento do GA4 → mapa precisa: regras de "Criar evento",
- * tags do contêiner escolhido e vínculos manuais. Cada fonte que falhar fica vazia,
+ * tags dos contêineres escolhidos e vínculos manuais. Cada fonte que falhar fica vazia,
  * e o cruzamento segue com as outras.
  */
 export function useContextoVinculo(
   artifacts: Artifact[],
   propriedade: Ga4Propriedade | null,
-  conteinerGtm: { contaId: string; id: string } | null | undefined,
+  conteineres: GtmConteiner[] | undefined,
 ) {
   const [regras, setRegras] = useState<Ga4Regra[]>([]);
   const [regrasErro, setRegrasErro] = useState('');
@@ -27,9 +27,11 @@ export function useContextoVinculo(
 
   useEffect(() => {
     setTags([]);
-    if (!conteinerGtm) return;
-    fetchGtmTags(conteinerGtm.contaId, conteinerGtm.id).then((r) => setTags(r.tags)).catch(() => setTags([]));
-  }, [conteinerGtm?.contaId, conteinerGtm?.id]);
+    if (!conteineres?.length) return;
+    let vivo = true;
+    fetchTagsDosConteineres(conteineres).then((t) => { if (vivo) setTags(t); });
+    return () => { vivo = false; };
+  }, [(conteineres || []).map(chaveConteiner).join(',')]);
 
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
   const telas = useMemo(() => telasComValores(artifacts), [artifacts]);

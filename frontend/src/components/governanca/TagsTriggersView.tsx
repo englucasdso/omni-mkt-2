@@ -1,25 +1,33 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronRight, ExternalLink, GitCompareArrows, History, Link2Off, Pause, Tags, TriangleAlert } from 'lucide-react';
 import type { Artifact } from '../../types';
-import { fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
+import { chaveConteiner, fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
-type Aba = 'todas' | 'alerta' | 'recentes';
+type Aba = 'todas' | 'custom' | 'padrao' | 'semMapa' | 'pausadas' | 'recentes';
 
 interface Linha {
   tag: GtmTag;
+  conteiner: GtmConteiner;
+  /** Acionada por evento do dataLayer (Custom Event): é a que precisa ter mapa */
+  customEvent: boolean;
+  /** Eventos do dataLayer dos acionadores (o de-para com o código do mapa) */
+  eventosDataLayer: string[];
   onde: OndeNoMapa | null;
   mapas: OndeNoMapa[];
   situacao: { tipo: TipoSituacao; texto: string };
   alerta: boolean;
 }
 
+interface Leitura { conteiner: GtmConteiner; dados: GtmTags | null; erro: GovernancaErro | null }
+
 /** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
 const ehAdmin = () => podeComo('admin');
 const DIAS_RECENTES = 30;
+const comoErro = (e: any) => (e instanceof GovernancaErro ? e : new GovernancaErro(String(e?.message || e), null));
 
 /** Nome legível do tipo de tag do Tag Manager. */
 function tipoTag(t: GtmTag): string {
@@ -31,71 +39,85 @@ function tipoTag(t: GtmTag): string {
 }
 
 /**
- * Tags e acionadores: o que está implementado no contêiner (versão publicada),
- * cruzado com os mapas: tag sem mapa, tag parada e mudança recente.
+ * Tags e acionadores: o que está implementado nos contêineres escolhidos (versão publicada),
+ * cruzado com os mapas. Tag acionada por evento do dataLayer (Custom Event) precisa ter mapa;
+ * a de gatilho padrão (Page View, clique, timer) fica fora da conta.
  */
 export const TagsTriggersView: React.FC<{
   artifacts: Artifact[];
-  conteiner: GtmConteiner | null;
+  conteineres: GtmConteiner[];
   onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
   /** Falha ao listar as fontes (proxy, login...): mostrada no lugar da tela */
   erroFonte?: GovernancaErro | null;
-}> = ({ artifacts, conteiner, onOpenMap, erroFonte }) => {
-  const [dados, setDados] = useState<GtmTags | null>(null);
-  const [erro, setErro] = useState<GovernancaErro | null>(null);
+  /** Busca do topo, que vale para todas as telas de Governança */
+  buscaGlobal?: string;
+}> = ({ artifacts, conteineres, onOpenMap, erroFonte, buscaGlobal = '' }) => {
+  const [leituras, setLeituras] = useState<Leitura[] | null>(null);
   const [carregando, setCarregando] = useState(false);
-  const [aba, setAba] = useState<Aba>('todas');
+  const [aba, setAba] = useState<Aba>('custom');
   const [busca, setBusca] = useState('');
   const [aberta, setAberta] = useState<string | null>(null);
+  const [filtroConteiner, setFiltroConteiner] = useState<string>('');
+  const chaves = conteineres.map(chaveConteiner).join(',');
 
   const ler = useCallback((atualizar?: boolean) => {
-    if (!conteiner) return;
+    if (!conteineres.length) return;
     setCarregando(true);
-    setErro(null);
-    fetchGtmTags(conteiner.contaId, conteiner.id, atualizar)
-      .then(setDados)
-      .catch((e) => { setDados(null); setErro(e instanceof GovernancaErro ? e : new GovernancaErro(String(e?.message || e), null)); })
+    Promise.all(conteineres.map((c) => fetchGtmTags(c.contaId, c.id, atualizar)
+      .then((dados) => ({ conteiner: c, dados, erro: null }))
+      .catch((e) => ({ conteiner: c, dados: null, erro: comoErro(e) }))))
+      .then(setLeituras)
       .finally(() => setCarregando(false));
-  }, [conteiner]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaves]);
 
-  useEffect(() => { setDados(null); ler(); }, [ler]);
+  useEffect(() => { setLeituras(null); setFiltroConteiner(''); ler(); }, [ler]);
 
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
+  const varios = conteineres.length > 1;
+  const lidas = (leituras || []).filter((l) => l.dados);
+  const falhas = (leituras || []).filter((l) => l.erro);
 
-  const linhas: Linha[] = useMemo(() => {
-    if (!dados) return [];
-    return dados.tags.map((tag) => {
-      // Pelo acionador (evento do dataLayer que está no mapa) e, depois, pelo nome do evento
-      const mapas: OndeNoMapa[] = [];
-      if (tag.ga4Evento) {
-        const vistos = new Set<string>();
-        const porNome = tag.eventoDinamico ? [] : (indice.get(chaveEvento(tag.nomeEvento)) || []).map((o) => ({ ...o, via: 'nome' as const, detalhe: 'o mesmo nome aparece no código de disparo' }));
-        for (const o of [...mapasPeloAcionador(tag, indice), ...porNome]) {
-          if (vistos.has(o.mapa.id)) continue;
-          vistos.add(o.mapa.id);
-          mapas.push(o);
-        }
+  const todasLinhas: Linha[] = useMemo(() => lidas.flatMap(({ conteiner, dados }) => dados!.tags.map((tag) => {
+    const eventosDataLayer = (tag.acionadoresDetalhe || []).map((a) => a.eventoDataLayer?.valor || '').filter(Boolean);
+    const customEvent = tag.ga4Evento && eventosDataLayer.length > 0;
+    // Pelo acionador (evento do dataLayer que está no mapa) e, depois, pelo nome do evento
+    const mapas: OndeNoMapa[] = [];
+    if (tag.ga4Evento) {
+      const vistos = new Set<string>();
+      const porNome = tag.eventoDinamico ? [] : (indice.get(chaveEvento(tag.nomeEvento)) || []).map((o) => ({ ...o, via: 'nome' as const, detalhe: 'o mesmo nome aparece no código de disparo' }));
+      for (const o of [...mapasPeloAcionador(tag, indice), ...porNome]) {
+        if (vistos.has(o.mapa.id)) continue;
+        vistos.add(o.mapa.id);
+        mapas.push(o);
       }
-      const onde = mapas[0] || null;
-      let situacao: Linha['situacao'];
-      if (tag.acionadores.length === 0) situacao = { tipo: 'alerta', texto: 'Sem acionador' };
-      else if (tag.pausada) situacao = { tipo: 'neutro', texto: 'Pausada' };
-      else if (!tag.ga4Evento) situacao = { tipo: 'neutro', texto: 'Fora do escopo de mapas' };
-      else if (tag.eventoDinamico && !onde) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
-      else if (!onde) situacao = { tipo: 'alerta', texto: 'Sem mapa (órfã)' };
-      else situacao = { tipo: 'ok', texto: 'Documentada' };
-      return { tag, onde, mapas, situacao, alerta: situacao.tipo === 'alerta' };
-    });
-  }, [dados, indice]);
+    }
+    const onde = mapas[0] || null;
+    let situacao: Linha['situacao'];
+    if (tag.acionadores.length === 0) situacao = { tipo: 'alerta', texto: 'Sem acionador' };
+    else if (tag.pausada) situacao = { tipo: 'neutro', texto: 'Pausada' };
+    else if (!tag.ga4Evento) situacao = { tipo: 'neutro', texto: 'Fora do escopo de mapas' };
+    else if (onde) situacao = { tipo: 'ok', texto: 'Documentada' };
+    else if (customEvent) situacao = { tipo: 'alerta', texto: 'Custom Event sem mapa' };
+    else if (tag.eventoDinamico) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
+    else situacao = { tipo: 'neutro', texto: 'Gatilho padrão' };
+    return { tag, conteiner, customEvent, eventosDataLayer, onde, mapas, situacao, alerta: situacao.tipo === 'alerta' };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  })), [leituras, indice]);
 
-  const ativas = linhas.filter((l) => !l.tag.pausada).length;
-  const orfas = linhas.filter((l) => l.situacao.texto === 'Sem mapa (órfã)').length;
+  // Filtro rápido por contêiner (com mais de um escolhido)
+  const linhas = filtroConteiner ? todasLinhas.filter((l) => chaveConteiner(l.conteiner) === filtroConteiner) : todasLinhas;
+  const ativas = linhas.filter((l) => !l.tag.pausada);
+  const custom = ativas.filter((l) => l.customEvent);
+  const customComMapa = custom.filter((l) => l.mapas.length > 0).length;
+  const semMapa = custom.filter((l) => l.mapas.length === 0);
+  const padrao = ativas.filter((l) => l.tag.ga4Evento && !l.customEvent);
   const semAcionador = linhas.filter((l) => l.tag.acionadores.length === 0).length;
   const pausadas = linhas.filter((l) => l.tag.pausada);
   const pausadasComMapa = pausadas.filter((l) => l.mapas.length > 0).length;
+  const governada = custom.length ? Math.round((customComMapa / custom.length) * 100) : null;
 
   // Mapa × implementação: eventos documentados nos mapas versus tags de evento GA4
-  // (o evento do mapa tem tag quando é o nome do evento da tag ou o evento do dataLayer que a aciona)
   const cruzamento = useMemo(() => {
     const doMapa = new Set(indice.keys());
     const nasTags = new Set<string>();
@@ -106,91 +128,139 @@ export const TagsTriggersView: React.FC<{
     }
     let comTag = 0;
     doMapa.forEach((k) => { if (nasTags.has(k)) comTag += 1; });
-    return {
-      totalMapa: doMapa.size,
-      comTag,
-      semTag: doMapa.size - comTag,
-      tagsSemMapa: orfas,
-      dinamicas: linhas.filter((l) => l.tag.eventoDinamico).length,
-    };
-  }, [indice, linhas, orfas]);
+    return { totalMapa: doMapa.size, comTag, semTag: doMapa.size - comTag, dinamicas: linhas.filter((l) => l.tag.eventoDinamico).length };
+  }, [indice, linhas]);
 
   // Mudança recente sem o mapa acompanhar: tag alterada depois da última atualização do mapa
-  const desatualizados = useMemo(() => linhas.filter((l) => l.onde && l.tag.alteradaEm && l.onde.mapa.ultima_atualizacao
-    && new Date(l.tag.alteradaEm) > new Date(l.onde.mapa.ultima_atualizacao)), [linhas]);
+  const desatualizados = linhas.filter((l) => l.onde && l.tag.alteradaEm && l.onde.mapa.ultima_atualizacao
+    && new Date(l.tag.alteradaEm) > new Date(l.onde.mapa.ultima_atualizacao));
 
   const limiteRecente = Date.now() - DIAS_RECENTES * 86_400_000;
-  const termo = paraBusca(busca.trim());
+  const recentes = linhas.filter((l) => l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente);
+  // Busca do topo e da lista: tag, evento GA4, evento do dataLayer (de-para), mapa e contêiner
+  const termos = [paraBusca(buscaGlobal.trim()), paraBusca(busca.trim())].filter(Boolean);
+  const textoBusca = (l: Linha) => paraBusca([l.tag.nome, l.tag.nomeEvento, l.situacao.texto, l.conteiner.nome, l.conteiner.publicId, ...l.tag.acionadores, ...l.eventosDataLayer, ...l.mapas.map((m) => m.mapa.titulo)].join(' '));
+  const daAba = (l: Linha) => aba === 'custom' ? l.customEvent && !l.tag.pausada
+    : aba === 'padrao' ? l.tag.ga4Evento && !l.customEvent && !l.tag.pausada
+    : aba === 'semMapa' ? l.customEvent && !l.tag.pausada && l.mapas.length === 0
+    : aba === 'pausadas' ? l.tag.pausada
+    : aba === 'recentes' ? Boolean(l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente)
+    : true;
   const visiveis = linhas
-    .filter((l) => (aba === 'alerta' ? l.alerta : aba === 'recentes' ? Boolean(l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente) : true))
-    .filter((l) => !termo || paraBusca([l.tag.nome, l.tag.nomeEvento, l.situacao.texto, ...l.tag.acionadores, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')).includes(termo))
+    .filter(daAba)
+    .filter((l) => termos.every((t) => textoBusca(l).includes(t)))
     .sort((a, b) => Number(b.alerta) - Number(a.alerta) || (b.tag.alteradaEm || '').localeCompare(a.tag.alteradaEm || ''));
+  const versaoUnica = (filtroConteiner ? lidas.find((l) => chaveConteiner(l.conteiner) === filtroConteiner) : lidas.length === 1 ? lidas[0] : null)?.dados || null;
+  const colunas = varios ? 6 : 5;
 
   return (
     <div className="pb-20">
       <CabecalhoGovernanca
         grupo="Implementação e mudanças"
         titulo="Tags e acionadores"
-        texto="O que está implementado no contêiner, cruzado com os mapas: tag sem mapa, tag parada e mudança recente."
+        texto="O que está publicado no Tag Manager, cruzado com os mapas que apontam para estes contêineres e esta propriedade."
         ajuda={<>
-          <p>A lista traz as tags da versão publicada do contêiner (a que está no ar). Só as tags de evento GA4 são cruzadas com os mapas, pelo nome do evento.</p>
-          <Legenda tipo="ok" rotulo="Documentada">Tag de evento GA4 com acionador ligada a um mapa: pelo evento do dataLayer que dispara o acionador (o mesmo do código do mapa) ou pelo nome do evento.</Legenda>
-          <Legenda tipo="alerta" rotulo="Sem mapa (órfã)">Tag de evento GA4 publicada, mas nenhum mapa do OMNI tem esse nome de evento. Implementação sem documentação.</Legenda>
+          <p>A lista traz as tags da versão publicada de cada contêiner escolhido em Fonte. As tags acionadas por evento do dataLayer (Custom Event) são as que precisam de mapa; as de gatilho padrão (Page View, clique, timer) ficam fora da conta.</p>
+          <Legenda tipo="ok" rotulo="Documentada">Tag ligada a um mapa: pelo evento do dataLayer que dispara o acionador (o mesmo do código do mapa) ou pelo nome do evento.</Legenda>
+          <Legenda tipo="alerta" rotulo="Custom Event sem mapa">Tag acionada por evento do dataLayer, publicada, mas nenhum mapa do OMNI tem esse evento. Implementação sem documentação.</Legenda>
           <Legenda tipo="alerta" rotulo="Sem acionador">A tag não tem acionador: está publicada, mas nunca dispara.</Legenda>
+          <Legenda tipo="neutro" rotulo="Gatilho padrão">Tag de evento GA4 disparada por Page View, clique, timer ou outro gatilho que não é do dataLayer. Fica fora da % governada.</Legenda>
           <Legenda tipo="neutro" rotulo="Pausada">A tag foi pausada no Tag Manager e não dispara.</Legenda>
-          <Legenda tipo="neutro" rotulo="Nome de evento dinâmico">O nome do evento vem de uma variável ({'{{...}}'}) e o acionador não aponta um evento do dataLayer que esteja nos mapas.</Legenda>
           <Legenda tipo="neutro" rotulo="Fora do escopo de mapas">Tag que não é de evento GA4 (mídia, Google tag, HTML). Não é documentada nos mapas.</Legenda>
-          <p>Quando o mesmo nome de evento está em vários mapas, aparece o mais provável (GA4 e atualizado mais recentemente) e um “+N” com os outros.</p>
+          <p>A busca acha a tag pelo nome, pelo evento do GA4, pelo evento do dataLayer e pelo nome do mapa ligado.</p>
         </>}
       >
-        {conteiner && (
-          <Fonte cor="#2E7DD7" nome="Tag Manager" detalhe={`contêiner ${conteiner.publicId || conteiner.nome}${dados?.versao.id ? ` · versão publicada ${dados.versao.id}` : ''}`}
-            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
+        {conteineres.length > 0 && (
+          <Fonte cor="#2E7DD7" nome="Tag Manager"
+            detalhe={varios ? `${conteineres.length} contêineres` : `contêiner ${conteineres[0].publicId || conteineres[0].nome}${versaoUnica?.versao.id ? ` · versão publicada ${versaoUnica.versao.id}` : ''}`}
+            guardadoEm={lidas[0]?.dados?.guardadoEm} aviso={lidas.find((l) => l.dados?.aviso)?.dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
         )}
       </CabecalhoGovernanca>
 
-      {!conteiner && erroFonte && (
+      {!conteineres.length && erroFonte && (
         <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroFonte.message} dica={dicaPorEtapa(erroFonte.etapa, noServidor())} />
       )}
-      {!conteiner && !erroFonte && (
-        <AvisoFonte titulo="Escolha um contêiner do Tag Manager" mensagem="Use o seletor no canto superior direito para escolher qual contêiner analisar." />
+      {!conteineres.length && !erroFonte && (
+        <AvisoFonte titulo="Escolha um contêiner do Tag Manager" mensagem="Use o botão Fonte, no canto superior direito, para escolher o GA4 e os contêineres." />
       )}
+      {falhas.map((f) => (
+        <AvisoFonte key={chaveConteiner(f.conteiner)} titulo={`Não foi possível ler o contêiner ${f.conteiner.nome} agora`} mensagem={f.erro!.message} dica={dicaPorEtapa(f.erro!.etapa, noServidor())} />
+      ))}
 
-      {conteiner && erro && (
-        <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, noServidor())} />
-      )}
-
-      {conteiner && !erro && (
+      {conteineres.length > 0 && (lidas.length > 0 || carregando) && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[22px]">
-            {carregando && !dados ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (
+          {varios && (
+            <div className="flex flex-wrap items-center gap-2 mt-4" role="tablist" aria-label="Filtrar por contêiner">
+              {[{ k: '', rotulo: `Todos · ${conteineres.length}` }, ...conteineres.map((c) => ({ k: chaveConteiner(c), rotulo: `${c.nome} · ${c.publicId}` }))].map((o) => (
+                <button key={o.k || 'todos'} type="button" role="tab" aria-selected={filtroConteiner === o.k} onClick={() => setFiltroConteiner(o.k)}
+                  className={`text-xs font-semibold px-3 py-1.5 rounded-full cursor-pointer transition-colors ${filtroConteiner === o.k ? 'bg-omni-ink text-white' : 'bg-[#F1F3F6] text-omni-ink-secondary hover:bg-[#E6E9EE]'}`}>
+                  {o.rotulo}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* % governada: tags de Custom Event com mapa sobre o total de Custom Event */}
+          {governada !== null && (
+            <div className="mt-4 bg-white border border-[#E6E9EE] rounded-xl px-5 py-4 flex items-center gap-4">
+              <div className="relative w-14 h-14 shrink-0" aria-hidden="true">
+                <svg viewBox="0 0 36 36" className="w-14 h-14 -rotate-90">
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="#EEF0F3" strokeWidth="4" />
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="#A3122E" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${(governada / 100) * 97.4} 97.4`} />
+                </svg>
+                <span className="absolute inset-0 flex items-center justify-center text-[13px] font-bold text-omni-ink tabular-nums">{governada}%</span>
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[15px] font-bold text-omni-ink">{governada}% das tags de Custom Event estão documentadas em mapa</p>
+                <p className="text-[13px] text-omni-ink-secondary mt-0.5">
+                  {fmt(customComMapa)} de {fmt(custom.length)} tags ativas acionadas por evento do dataLayer têm mapa. As {fmt(padrao.length)} de gatilho padrão (Page View, clique, timer) ficam fora da conta.
+                </p>
+              </div>
+              {semMapa.length > 0 && (
+                <button type="button" onClick={() => setAba('semMapa')}
+                  className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full border border-[#F6D7A8] bg-[#FFFBF4] text-xs font-semibold text-[#B45309] hover:bg-[#FDF1DE] cursor-pointer">
+                  <TriangleAlert className="w-3.5 h-3.5" /> Ver as {fmt(semMapa.length)} sem mapa
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[18px]">
+            {carregando && !leituras ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (
               <>
-                <Indicador icone={Tags} rotulo="Tags ativas" valor={fmt(ativas)} detalhe="na versão publicada" onClick={() => setAba('todas')} />
-                <Indicador icone={Link2Off} rotulo="Órfãs" valor={fmt(orfas)} detalhe="evento GA4 sem mapa" alerta={orfas > 0} onClick={() => setAba('alerta')} />
-                <Indicador icone={TriangleAlert} rotulo="Sem acionador" valor={fmt(semAcionador)} detalhe="nunca disparam" alerta={semAcionador > 0} onClick={() => setAba('alerta')} />
-                <Indicador icone={Pause} rotulo="Pausadas" valor={fmt(pausadas.length)} detalhe={`mapa diz que deveriam rodar: ${fmt(pausadasComMapa)}`} />
+                <Indicador icone={Tags} rotulo="Tags ativas" valor={fmt(ativas.length)} detalhe="na versão publicada" onClick={() => setAba('todas')} ativo={aba === 'todas'} />
+                <Indicador icone={Link2Off} rotulo="Custom Event sem mapa" valor={fmt(semMapa.length)} detalhe="evento do dataLayer sem mapa" alerta={semMapa.length > 0} onClick={() => setAba('semMapa')} ativo={aba === 'semMapa'} />
+                <Indicador icone={TriangleAlert} rotulo="Sem acionador" valor={fmt(semAcionador)} detalhe="nunca disparam" alerta={semAcionador > 0} onClick={() => setAba('todas')} />
+                <Indicador icone={Pause} rotulo="Pausadas" valor={fmt(pausadas.length)} detalhe={`mapa diz que deveriam rodar: ${fmt(pausadasComMapa)}`} onClick={() => setAba('pausadas')} ativo={aba === 'pausadas'} />
               </>
             )}
           </div>
 
-          {dados && (
+          {lidas.length > 0 && (
             <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-3.5 mt-[18px]">
-              <div className="bg-white border border-[#E6E9EE] rounded-xl px-[18px] py-4">
+              <div className="bg-white border border-[#E6E9EE] rounded-xl px-[18px] py-4 min-w-0">
                 <p className="text-sm font-bold text-omni-ink flex items-center gap-2"><History className="w-4 h-4 text-omni-muted" /> Última publicação</p>
-                {dados.versao.link && (
-                  <a href={dados.versao.link} target="_blank" rel="noreferrer" className="float-right -mt-6 inline-flex items-center gap-1 text-[12.5px] font-semibold text-omni-bordo hover:underline">
-                    Ver no Tag Manager <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
-                <Linha2 rotulo={`Versão ${dados.versao.id || '—'}`} valor={dados.versao.publicadaEm ? new Date(dados.versao.publicadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} />
-                <Linha2 rotulo="Nome da versão" valor={dados.versao.nome || 'sem nome'} />
-                <Linha2 rotulo={`Alteradas nos últimos ${DIAS_RECENTES} dias`} valor={`${fmt(linhas.filter((l) => l.tag.alteradaEm && new Date(l.tag.alteradaEm).getTime() >= limiteRecente).length)} tags`} />
+                {versaoUnica ? (
+                  <>
+                    {versaoUnica.versao.link && (
+                      <a href={versaoUnica.versao.link} target="_blank" rel="noreferrer" className="float-right -mt-6 inline-flex items-center gap-1 text-[12.5px] font-semibold text-omni-bordo hover:underline">
+                        Ver no Tag Manager <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
+                    <Linha2 rotulo={`Versão ${versaoUnica.versao.id || '—'}`} valor={versaoUnica.versao.publicadaEm ? new Date(versaoUnica.versao.publicadaEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'} />
+                    <Linha2 rotulo="Nome da versão" valor={versaoUnica.versao.nome || 'sem nome'} />
+                  </>
+                ) : lidas.map((l) => (
+                  <Linha2 key={chaveConteiner(l.conteiner)} rotulo={`${l.conteiner.nome} · versão ${l.dados!.versao.id || '—'}`}
+                    valor={l.dados!.versao.publicadaEm ? new Date(l.dados!.versao.publicadaEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '—'} />
+                ))}
+                <Linha2 rotulo={`Alteradas nos últimos ${DIAS_RECENTES} dias`} valor={`${fmt(recentes.length)} tags`} />
                 {desatualizados.length > 0 ? (
                   <div className="flex justify-between items-center gap-3 text-[13px] py-[7px]">
-                    <span className="text-[#B45309] font-semibold">Mapa não atualizado depois da mudança</span>
+                    <span className="text-[#B45309] font-semibold shrink-0">Mapa não atualizado depois da mudança</span>
                     <button type="button" onClick={() => onOpenMap(desatualizados[0].onde!.mapa, desatualizados[0].onde!.telaIndice)}
-                      className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-right cursor-pointer">
-                      {desatualizados[0].onde!.mapa.titulo}{desatualizados.length > 1 ? ` e mais ${desatualizados.length - 1}` : ''} <ArrowUpRight className="w-[13px] h-[13px]" />
+                      className="text-omni-bordo hover:underline inline-flex items-center gap-1 text-right cursor-pointer min-w-0">
+                      <span className="truncate">{desatualizados[0].onde!.mapa.titulo}</span>{desatualizados.length > 1 ? <span className="shrink-0"> e mais {desatualizados.length - 1}</span> : null} <ArrowUpRight className="w-[13px] h-[13px] shrink-0" />
                     </button>
                   </div>
                 ) : <Linha2 rotulo="Mapas atrás da implementação" valor="nenhum" ultima />}
@@ -199,61 +269,80 @@ export const TagsTriggersView: React.FC<{
                 <p className="text-sm font-bold text-omni-ink flex items-center gap-2"><GitCompareArrows className="w-4 h-4 text-omni-muted" /> Mapa × implementação</p>
                 <Linha2 rotulo="Eventos do mapa com tag" valor={`${fmt(cruzamento.comTag)} de ${fmt(cruzamento.totalMapa)}`} />
                 <Linha2 rotulo="Eventos do mapa sem tag" valor={fmt(cruzamento.semTag)} alerta={cruzamento.semTag > 0} />
-                <Linha2 rotulo="Tags de evento sem mapa" valor={fmt(cruzamento.tagsSemMapa)} alerta={cruzamento.tagsSemMapa > 0} />
+                <Linha2 rotulo="Tags de Custom Event sem mapa" valor={fmt(semMapa.length)} alerta={semMapa.length > 0} />
                 <Linha2 rotulo="Tags com nome de evento dinâmico" valor={fmt(cruzamento.dinamicas)} ultima />
               </div>
             </div>
           )}
 
-          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px]">
-            <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3]">
+          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-[18px] py-3.5 border-b border-[#EEF0F3]">
               <div className="flex items-center gap-4 min-w-0">
                 <p className="text-[15px] font-bold text-omni-ink shrink-0">Tags</p>
                 <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar tag, evento ou mapa" />
               </div>
-              <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todas', rotulo: 'Todas' }, { id: 'alerta', rotulo: 'Com alerta' }, { id: 'recentes', rotulo: `Alteradas em ${DIAS_RECENTES} dias` }]} />
+              <Abas<Aba> valor={aba} onChange={setAba} opcoes={[
+                { id: 'custom', rotulo: `Custom Event · ${fmt(custom.length)}` },
+                { id: 'padrao', rotulo: `Gatilho padrão · ${fmt(padrao.length)}` },
+                { id: 'semMapa', rotulo: `Sem mapa · ${fmt(semMapa.length)}` },
+                { id: 'pausadas', rotulo: `Pausadas · ${fmt(pausadas.length)}` },
+                { id: 'recentes', rotulo: `Alteradas em ${DIAS_RECENTES} dias` },
+                { id: 'todas', rotulo: 'Todas' },
+              ]} />
             </div>
-            <table className="w-full text-[13px] border-collapse">
+            {buscaGlobal.trim() && <p className="px-[18px] pt-2.5 text-xs text-omni-muted">Filtrando pela busca do topo: “{buscaGlobal.trim()}”</p>}
+            <table className="w-full table-fixed text-[13px] border-collapse">
+              <colgroup>
+                <col style={{ width: varios ? '28%' : '32%' }} />
+                {varios && <col style={{ width: '13%' }} />}
+                <col style={{ width: varios ? '17%' : '20%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: varios ? '19%' : '23%' }} />
+                <col style={{ width: varios ? '14%' : '16%' }} />
+              </colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
                   <th className="text-left px-[18px] py-2.5">Tag</th>
-                  <th className="text-left px-[18px] py-2.5">Tipo</th>
-                  <th className="text-left px-[18px] py-2.5">Acionador</th>
-                  <th className="text-left px-[18px] py-2.5">Alterada em</th>
-                  <th className="text-left px-[18px] py-2.5">Mapa</th>
-                  <th className="text-left px-[18px] py-2.5">Situação</th>
+                  {varios && <th className="text-left px-3 py-2.5">Contêiner</th>}
+                  <th className="text-left px-3 py-2.5">Evento do dataLayer</th>
+                  <th className="text-left px-3 py-2.5">Alterada</th>
+                  <th className="text-left px-3 py-2.5">Mapa (de-para)</th>
+                  <th className="text-left px-3 py-2.5">Situação</th>
                 </tr>
               </thead>
               <tbody>
-                {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
-                  <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={6} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
+                {carregando && !leituras && [0, 1, 2, 3, 4].map((i) => (
+                  <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={colunas} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
                 {visiveis.map((l) => {
-                  const expandida = aberta === l.tag.id;
+                  const id = `${chaveConteiner(l.conteiner)}:${l.tag.id}`;
+                  const expandida = aberta === id;
                   return (
-                  <React.Fragment key={l.tag.id}>
+                  <React.Fragment key={id}>
                   <tr className={`border-b border-[#F1F3F6] cursor-pointer hover:bg-[#FBFBFC] ${expandida ? 'bg-[#FBFBFC]' : ''}`}
-                    onClick={() => setAberta(expandida ? null : l.tag.id)} aria-expanded={expandida}>
+                    onClick={() => setAberta(expandida ? null : id)} aria-expanded={expandida}>
                     <td className="px-[18px] py-[11px]">
-                      <div className="flex items-start gap-1.5">
+                      <div className="flex items-start gap-1.5 min-w-0">
                         {expandida ? <ChevronDown className="w-3.5 h-3.5 mt-0.5 text-omni-muted shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 mt-0.5 text-omni-muted shrink-0" />}
-                        <div>
-                          <span className="font-mono text-[12.5px] text-omni-ink">{l.tag.nome}</span>
-                          {l.tag.ga4Evento && l.tag.nomeEvento && l.tag.nomeEvento !== l.tag.nome && (
-                            <span className="block text-[11.5px] text-omni-muted font-mono">evento: {l.tag.nomeEvento}</span>
-                          )}
+                        <div className="min-w-0">
+                          <span className="block truncate text-omni-ink" title={l.tag.nome}>{l.tag.nome}</span>
+                          <span className="block truncate text-[11.5px] text-omni-muted font-mono" title={l.tag.nomeEvento}>
+                            {l.tag.ga4Evento ? `evento: ${l.tag.nomeEvento || '—'}` : tipoTag(l.tag)}
+                          </span>
                         </div>
                       </div>
                     </td>
-                    <td className="px-[18px] py-[11px] text-omni-ink-secondary">{tipoTag(l.tag)}</td>
-                    <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.tag.acionadores.length ? l.tag.acionadores.join(', ') : <span className="text-[#A0A6B0]">—</span>}</td>
-                    <td className="px-[18px] py-[11px] text-omni-ink-secondary tabular-nums">{dataCurta(l.tag.alteradaEm)}</td>
-                    <td className="px-[18px] py-[11px]" onClick={(e) => e.stopPropagation()}><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
-                    <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
+                    {varios && <td className="px-3 py-[11px]"><span className="inline-block max-w-full truncate align-middle text-[11.5px] font-semibold px-2 py-[3px] rounded-md bg-[#F1F3F6] text-omni-ink-secondary" title={`${l.conteiner.nome} · ${l.conteiner.publicId}`}>{l.conteiner.nome}</span></td>}
+                    <td className="px-3 py-[11px] font-mono text-[12px] text-omni-ink-secondary truncate" title={l.eventosDataLayer.join(', ') || l.tag.acionadores.join(', ')}>
+                      {l.eventosDataLayer.length ? l.eventosDataLayer.join(', ') : <span className="font-ui text-[12px] text-[#A0A6B0]">{l.tag.acionadores.length ? l.tag.acionadores.join(', ') : '—'}</span>}
+                    </td>
+                    <td className="px-3 py-[11px] text-omni-ink-secondary tabular-nums">{dataCurta(l.tag.alteradaEm)}</td>
+                    <td className="px-3 py-[11px] min-w-0" onClick={(e) => e.stopPropagation()}><div className="min-w-0 overflow-hidden"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></div></td>
+                    <td className="px-3 py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
                   {expandida && (
                     <tr className="border-b border-[#F1F3F6] bg-[#FBFBFC]">
-                      <td colSpan={6} className="px-[18px] pb-4 pt-1">
+                      <td colSpan={colunas} className="px-[18px] pb-4 pt-1">
                         <DetalheTag tag={l.tag} />
                       </td>
                     </tr>
@@ -261,16 +350,16 @@ export const TagsTriggersView: React.FC<{
                   </React.Fragment>
                   );
                 })}
-                {dados && visiveis.length === 0 && (
-                  <tr><td colSpan={6} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'alerta' ? 'Nenhum alerta: toda tag de evento tem acionador e mapa.' : aba === 'recentes' ? `Nenhuma tag alterada nos últimos ${DIAS_RECENTES} dias.` : 'Nenhuma tag na versão publicada.'}
+                {leituras && visiveis.length === 0 && (
+                  <tr><td colSpan={colunas} className="px-[18px] py-8 text-center text-sm text-omni-muted">
+                    {termos.length ? 'Nada encontrado para essa busca.' : aba === 'semMapa' ? 'Toda tag de Custom Event tem mapa.' : aba === 'pausadas' ? 'Nenhuma tag pausada.' : aba === 'recentes' ? `Nenhuma tag alterada nos últimos ${DIAS_RECENTES} dias.` : 'Nenhuma tag nesta aba.'}
                   </td></tr>
                 )}
               </tbody>
             </table>
           </div>
           <p className="text-xs text-omni-muted mt-3">
-            Lê a versão publicada do contêiner. O mapa é ligado à tag pelo evento do dataLayer que dispara o acionador ou pelo nome do evento GA4 no código de disparo.
+            Lê a versão publicada de cada contêiner. O mapa é ligado à tag pelo evento do dataLayer que dispara o acionador ou pelo nome do evento GA4 no código de disparo.
           </p>
         </>
       )}
