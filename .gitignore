@@ -28,6 +28,9 @@ backend/data/trilhas.json
 backend/data/trilhas.json.tmp
 backend/data/trilhas-progresso.json
 backend/data/trilhas-progresso.json.tmp
+# Histórico dos indicadores da Insights
+backend/data/insights-historico.json
+backend/data/insights-historico.json.tmp
 # Inventários dos outros espaços (BE...)
 backend/data/inventario-*.json
 backend/data/inventario*.json.tmp.*

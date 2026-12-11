@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { Artifact } from '../types';
 import { isMap } from '../domain/artifacts';
-import { findValueIssuesByParameter } from '../domain/quality/valueQuality';
+import { chavesDosMapas, ehCta, linhasPorValor, ocorrenciasDaChave, parecidosDaChave, type LinhaValor, type SituacaoValor } from '../domain/parametros/valores';
 import { normalizeSearchText } from '../utils/contextualSearch';
 import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
@@ -11,15 +11,7 @@ import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
  * A chave element_name vem pronta como "CTAs". Filtra por produto e subproduto (a mesma divisão da árvore).
  */
 
-type Situacao = 'padrao' | 'parecido' | 'fora' | 'dinamico';
-interface LinhaValor {
-  valor: string;
-  mapas: Artifact[];
-  telas: number;
-  eventoJunto: string;
-  situacao: Situacao;
-  parecidoCom?: string;
-}
+type Situacao = SituacaoValor;
 
 const SITUACOES: Record<Situacao, { rotulo: string; classe: string }> = {
   padrao: { rotulo: 'Padrão', classe: 'bg-[#ECFDF3] text-[#15803D]' },
@@ -27,9 +19,6 @@ const SITUACOES: Record<Situacao, { rotulo: string; classe: string }> = {
   fora: { rotulo: 'Fora do padrão', classe: 'bg-[#FFF4E5] text-[#B45309]' },
   dinamico: { rotulo: 'Dinâmico', classe: 'bg-[#F1F3F6] text-[#4A505C]' },
 };
-const ehCta = (chave: string) => /(^|\.)element_name$/i.test(chave);
-const semProduto = 'Sem produto';
-const semSub = 'Sem subproduto';
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 
 export const ParameterValuesView: React.FC<{
@@ -40,14 +29,7 @@ export const ParameterValuesView: React.FC<{
   const mapas = useMemo(() => artifacts.filter((a) => isMap(a)), [artifacts]);
 
   // Chaves usadas nos códigos de disparo, da mais usada para a menos
-  const chaves = useMemo(() => {
-    const c = new Map<string, number>();
-    for (const m of mapas) for (const t of m.screens || []) for (const s of t.snippets || []) for (const p of s.parameters || []) {
-      const k = p.path || p.name;
-      if (k) c.set(k, (c.get(k) || 0) + 1);
-    }
-    return [...c.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  }, [mapas]);
+  const chaves = useMemo(() => chavesDosMapas(mapas), [mapas]);
   const padraoChave = chaves.find(ehCta) || chaves[0] || '';
   const [chaveEscolhida, setChave] = useState('');
   const chave = chaveEscolhida && chaves.includes(chaveEscolhida) ? chaveEscolhida : padraoChave;
@@ -55,54 +37,12 @@ export const ParameterValuesView: React.FC<{
   const [subproduto, setSubproduto] = useState('');
   const [aberto, setAberto] = useState<string | null>(null);
 
-  // Evento que acompanha: o action do ga_event para CTAs; nos outros, o nome do evento
-  const chaveJunto = chave.startsWith('ga_event.') && chave !== 'ga_event.action' ? 'ga_event.action' : 'event';
-
   // Ocorrências da chave: valor, mapa, tela, produto e o evento que vai junto
-  const ocorrencias = useMemo(() => {
-    const out: { valor: string; tipo: string; mapa: Artifact; tela: string; produto: string; sub: string; junto: string }[] = [];
-    for (const m of mapas) for (const t of m.screens || []) for (const s of t.snippets || []) {
-      const ps = s.parameters || [];
-      const junto = ps.find((p) => (p.path || p.name) === chaveJunto)?.normalized_value || '';
-      for (const p of ps) {
-        if ((p.path || p.name) !== chave) continue;
-        const v = String(p.normalized_value ?? p.raw_value ?? '').trim();
-        if (!v) continue;
-        out.push({ valor: v, tipo: p.value_type, mapa: m, tela: `${m.id}:${t.screen_index}`, produto: m.produto || semProduto, sub: m.subproduto || semSub, junto });
-      }
-    }
-    return out;
-  }, [mapas, chave, chaveJunto]);
+  const ocorrencias = useMemo(() => ocorrenciasDaChave(mapas, chave), [mapas, chave]);
 
   // Mesmo CTA escrito diferente: usa a mesma regra da aba Por chave (erro de digitação e grafia)
-  const parecidos = useMemo(() => findValueIssuesByParameter(mapas).get(chave) || new Map(), [mapas, chave]);
-
-  const situacaoDe = (valor: string, tipo: string): { s: Situacao; com?: string } => {
-    if (tipo === 'PLACEHOLDER' || /^\{\{.*\}\}$/.test(valor)) return { s: 'dinamico' };
-    const issue = parecidos.get(valor);
-    if (issue) return { s: 'parecido', com: issue.suggestion };
-    if (/[A-Z\s]|[^\x00-\x7F]/.test(valor)) return { s: 'fora' };
-    return { s: 'padrao' };
-  };
-
-  const montar = (lista: typeof ocorrencias): LinhaValor[] => {
-    const por = new Map<string, { mapas: Map<string, Artifact>; telas: Set<string>; juntos: Map<string, number>; tipo: string }>();
-    for (const o of lista) {
-      const e = por.get(o.valor) || { mapas: new Map(), telas: new Set(), juntos: new Map(), tipo: o.tipo };
-      e.mapas.set(o.mapa.id, o.mapa);
-      e.telas.add(o.tela);
-      if (o.junto) e.juntos.set(o.junto, (e.juntos.get(o.junto) || 0) + 1);
-      por.set(o.valor, e);
-    }
-    return [...por.entries()].map(([valor, e]) => {
-      const sit = situacaoDe(valor, e.tipo);
-      return {
-        valor, mapas: [...e.mapas.values()], telas: e.telas.size,
-        eventoJunto: [...e.juntos.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '',
-        situacao: sit.s, parecidoCom: sit.com,
-      };
-    }).sort((a, b) => b.mapas.length - a.mapas.length);
-  };
+  const parecidos = useMemo(() => parecidosDaChave(mapas, chave), [mapas, chave]);
+  const montar = (lista: typeof ocorrencias): LinhaValor[] => linhasPorValor(lista, parecidos);
 
   // Por produto (sem o filtro): quantos valores e quanto está no padrão
   const porProduto = useMemo(() => {

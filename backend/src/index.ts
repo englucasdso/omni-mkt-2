@@ -15,6 +15,7 @@ import usersRoutes from "./routes/users.routes";
 import padroesRoutes from "./routes/padroes.routes";
 import documentosRoutes from "./routes/documentos.routes";
 import trilhasRoutes from "./routes/trilhas.routes";
+import insightsRoutes from "./routes/insights.routes";
 import printsRoutes from "./routes/prints.routes";
 import ga4Routes from "./routes/ga4.routes";
 import governancaRoutes from "./routes/governanca.routes";
@@ -43,6 +44,7 @@ async function startServer() {
   app.use("/api/padroes", padroesRoutes);
   app.use("/api/documentos", documentosRoutes);
   app.use("/api/trilhas", trilhasRoutes);
+  app.use("/api/insights", insightsRoutes);
   app.use("/api/prints", printsRoutes);
   app.use("/api/ga4", ga4Routes);
   app.use("/api/governanca", governancaRoutes);
