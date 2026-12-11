@@ -171,7 +171,7 @@ const Inicio: React.FC<{
     <div className="pb-20">
       <PageHeader title="Trilhas" caminho={['Conhecimento', 'Trilhas']}
         subtitle="Caminhos de leitura pela documentação do time. Os documentos continuam no Confluence, com os autores de cada um; aqui você segue a ordem e marca o que já leu."
-        actions={podeEditar ? <Botao icone={FileCheck2} onClick={onOpenDocuments}>Controle de documentos</Botao> : undefined} />
+        actions={podeEditar && trilhas.length > 0 ? <Botao icone={FileCheck2} onClick={onOpenDocuments}>Controle de documentos</Botao> : undefined} />
 
       {termo.length >= 2 && (
         <div className="mt-6 bg-white border border-omni-line rounded-2xl divide-y divide-omni-line-subtle max-w-[1080px]">
@@ -183,6 +183,23 @@ const Inicio: React.FC<{
               <span className="text-xs text-omni-muted shrink-0">{trilha}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {trilhas.length === 0 && (
+        <div className="mt-6 max-w-[1080px] bg-white border border-omni-line rounded-2xl p-12 text-center">
+          <FileCheck2 className="w-10 h-10 mx-auto text-omni-muted opacity-40" aria-hidden="true" />
+          <p className="mt-3 text-sm font-semibold text-omni-ink">Nenhuma trilha ainda.</p>
+          <p className="mt-1 text-sm text-omni-muted max-w-md mx-auto">
+            {podeEditar
+              ? 'As trilhas saem dos documentos cadastrados. Importe as páginas do Confluence em Controle de documentos e elas aparecem aqui.'
+              : 'As trilhas aparecem aqui quando os editores do OMNI cadastrarem os documentos.'}
+          </p>
+          {podeEditar && (
+            <div className="mt-5 flex justify-center">
+              <Botao tipo="primario" icone={FileCheck2} onClick={onOpenDocuments}>Ir para Controle de documentos</Botao>
+            </div>
+          )}
         </div>
       )}
 
@@ -208,7 +225,7 @@ const Inicio: React.FC<{
         })}
       </div>
 
-      {podeEditar && (
+      {podeEditar && trilhas.length > 0 && (
         <div className="mt-6 flex items-center gap-2 max-w-[1080px]">
           <input value={nova} onChange={(e) => setNova(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && criar()} placeholder="Nome da nova trilha"
             className="h-9 w-72 px-3 bg-white border border-omni-line rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi" />

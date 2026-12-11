@@ -1963,7 +1963,7 @@ export default function App() {
           {appState === "insights" && baseLoading && <ViewSkeleton kind="insights" />}
           {appState === "insights" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="summary pb-20"
             >
@@ -1991,7 +1991,7 @@ export default function App() {
           {appState === "produtos_analise" && baseLoading && <ViewSkeleton kind="produto" />}
           {appState === "produtos_analise" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="produtos-container pb-20"
             >
@@ -2016,7 +2016,7 @@ export default function App() {
           {appState === "parametros_analise" && baseLoading && <ViewSkeleton kind="parametro" />}
           {appState === "parametros_analise" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="parametros-container pb-20"
             >
@@ -2035,7 +2035,7 @@ export default function App() {
             {appState === "graph" && baseLoading && <ViewSkeleton kind="conexoes" />}
           {appState === "graph" && !baseLoading && (
               <motion.section 
-                initial={{ opacity: 0 }}
+                initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
                 className="graph-container pb-20 space-y-6"
               >
@@ -2060,7 +2060,7 @@ export default function App() {
           {/* Journeys Visualization Section */}
             {appState === "journeys" && (
               <motion.section 
-                initial={{ opacity: 0 }}
+                initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
                 className="journeys-container pb-20 space-y-6 flex flex-col flex-1"
                 style={{ height: 'calc(100vh - 100px)' }}
@@ -2119,7 +2119,7 @@ export default function App() {
                   "Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta."
                 )
               }
-              actions={appState === "results" ? (
+              actions={appState === "results" && totalCardsCount > 0 ? (
                 <Botao icone={Download} onClick={() => { setExportSource('cards'); setShowExportModal(true); }}>Extrair dados</Botao>
               ) : undefined}
             />
@@ -2259,7 +2259,7 @@ export default function App() {
           {appState === "inventory_table" && baseLoading && <ViewSkeleton kind="inventario" />}
           {appState === "inventory_table" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1 }}
               className="inventory-table-container pb-20"
             >
@@ -2268,7 +2268,7 @@ export default function App() {
                 title="Tabela"
                 caminho={["Mapas", "Tabela"]}
                 subtitle="A base completa em formato de tabela, com classificação, produto, responsável e data de atualização."
-                actions={<Botao icone={Download} onClick={() => { setExportSource('inventario'); setShowExportModal(true); }}>Extrair dados</Botao>}
+                actions={filteredInventory.length > 0 ? <Botao icone={Download} onClick={() => { setExportSource('inventario'); setShowExportModal(true); }}>Extrair dados</Botao> : undefined}
               />
 
               {inventorySelection && (

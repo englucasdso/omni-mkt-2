@@ -448,14 +448,16 @@ export const DocumentControlView: React.FC = () => {
     { id: 'sem_conteudo', label: 'Sem conteúdo', n: count.sem_conteudo, bg: '#EEF0F3', fg: '#3A404C' },
   ];
 
-  const actions = canEdit ? (
+  // Com a lista vazia, as ações ficam só no centro da tela (um lugar para cada coisa).
+  const actions = canEdit && rows.length > 0 ? (
     <>
       <Botao icone={Plus} onClick={() => setDrawer('novo')}>Cadastrar</Botao>
       <Botao tipo="primario" icone={Upload} onClick={() => setImporting('varios')}>Importar do Confluence</Botao>
     </>
   ) : null;
 
-  const subtitle = data
+  // Sem documento, "0 documentos · 0 vencidos" não diz nada: mostra para que serve a tela.
+  const subtitle = data && count.todos > 0
     ? `${count.todos} ${count.todos === 1 ? 'documento' : 'documentos'} · ${count.vencido} ${count.vencido === 1 ? 'vencido' : 'vencidos'} · ${count.sem_conteudo} sem conteúdo`
     : 'Documentação da MarTech com dono, ciclo de revisão e conteúdo do Confluence.';
 
@@ -475,7 +477,10 @@ export const DocumentControlView: React.FC = () => {
               : 'O cadastro é feito pelos editores do OMNI.'}
           </p>
           {canEdit && (
-            <button type="button" onClick={() => setImporting('varios')} className={`${btnPrimary} h-10 px-4 text-sm mt-5`}><Upload className="w-4 h-4" />Importar do Confluence</button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Botao tipo="primario" icone={Upload} onClick={() => setImporting('varios')}>Importar do Confluence</Botao>
+              <Botao icone={Plus} onClick={() => setDrawer('novo')}>Cadastrar à mão</Botao>
+            </div>
           )}
         </div>
       )}
@@ -483,7 +488,7 @@ export const DocumentControlView: React.FC = () => {
       {rows.length > 0 && (
         <>
           <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Filtrar documentos">
-            {chips.map((c) => {
+            {chips.filter((c) => c.id === 'todos' || c.n > 0 || filtro === c.id).map((c) => {
               const on = filtro === c.id;
               return (
                 <button key={c.id} type="button" onClick={() => setFiltro(c.id)} aria-pressed={on}
