@@ -6,6 +6,7 @@ import { buildParameterCatalog, mapsByParameter } from '../domain/padroes/standa
 import { Skeleton } from './Skeleton';
 import { fetchStandards, peekStandards, describeError } from '../services/api';
 import { shortDocTitle } from '../domain/padroes/sanitize';
+import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
 interface Props {
   artifacts: Artifact[];
@@ -61,6 +62,12 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
         (!q || [p.name, ...p.descriptions, ...p.types, ...p.examples].some((v) => norm(v).includes(q)))
     );
   }, [catalog, query, docFilter]);
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(filtered, {
+    parametro: (p) => p.name, escopo: (p) => p.types.join(', '), descricao: (p) => p.descriptions[0], exemplos: (p) => p.examples[0],
+    documentos: (p) => new Set(p.sources.map((x) => x.docId)).size, uso: (p) => (usage.get(p.name) || []).length,
+  });
+  const titulo = tituloDe(ordem);
 
   const hasDocs = docs.length > 0;
 
@@ -145,16 +152,16 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="text-left text-omni-muted border-b border-omni-line">
-                      <th className="font-medium py-2 px-2">Parâmetro</th>
-                      <th className="font-medium py-2 px-2">Escopo</th>
-                      <th className="font-medium py-2 px-2">Descrição</th>
-                      <th className="font-medium py-2 px-2">Exemplos</th>
-                      <th className="font-medium py-2 px-2">Documentos</th>
-                      <th className="font-medium py-2 px-2 text-right whitespace-nowrap">Usado em</th>
+                      {titulo('parametro', 'Parâmetro', { className: 'font-medium py-2 px-2' })}
+                      {titulo('escopo', 'Escopo', { className: 'font-medium py-2 px-2' })}
+                      {titulo('descricao', 'Descrição', { className: 'font-medium py-2 px-2' })}
+                      {titulo('exemplos', 'Exemplos', { className: 'font-medium py-2 px-2' })}
+                      {titulo('documentos', 'Documentos', { className: 'font-medium py-2 px-2' })}
+                      {titulo('uso', 'Usado em', { className: 'font-medium py-2 px-2 text-right whitespace-nowrap', direita: true })}
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.map((p) => {
+                    {ordem.ordenada.map((p) => {
                       const ids = usage.get(p.name) || [];
                       const docsTip = p.sources.map((x) => `${shortDocTitle(x.docTitle)}${x.section ? ` > ${x.section}` : ''}`).join('\n');
                       const docCount = new Set(p.sources.map((x) => x.docId)).size;

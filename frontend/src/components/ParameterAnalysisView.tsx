@@ -13,6 +13,7 @@ import {
 import { ContextualEmptyState } from './ContextualEmptyState';
 import { findValueIssuesByParameter, ValueIssue } from '../domain/quality/valueQuality';
 import { HoverHint } from './HoverHint';
+import { ParameterValuesView } from './ParameterValuesView';
 
 interface ParameterAnalysisViewProps {
   artifacts: Artifact[];
@@ -28,6 +29,8 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
   onSearchChange,
 }) => {
   const [localSearchTerm, setLocalSearchTerm] = useState('');
+  // Por chave (o que já existia) ou por valor (o que está escrito na chave, como os CTAs)
+  const [modo, setModo] = useState<'chave' | 'valor'>('chave');
   const effectiveSearchTerm = searchTerm !== undefined ? searchTerm : localSearchTerm;
   const [selectedParamKey, setSelectedParamKey] = useState<string | null>(null);
   const [selectedDistinctValue, setSelectedDistinctValue] = useState<string | null>(null);
@@ -217,11 +220,19 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader 
-        title="Por parâmetro"
-        subtitle="Onde cada parâmetro aparece, com quais valores e em quantos mapas."
+        title="Parâmetros"
+        subtitle="As chaves e os valores usados nos códigos de disparo dos mapas."
       />
+      <div className="flex gap-1 bg-[#F1F3F6] rounded-lg p-[3px] w-fit mt-1" role="tablist" aria-label="Ver parâmetros por">
+        {([['chave', 'Por chave'], ['valor', 'Por valor']] as const).map(([id, rot]) => (
+          <button key={id} type="button" role="tab" aria-selected={modo === id} onClick={() => setModo(id)}
+            className={`text-[13px] px-3 py-1.5 rounded-md cursor-pointer ${modo === id ? 'bg-white text-omni-ink font-semibold shadow-sm' : 'text-omni-ink-secondary'}`}>{rot}</button>
+        ))}
+      </div>
 
-      {filteredCatalog.length === 0 ? (
+      {modo === 'valor' ? (
+        <ParameterValuesView artifacts={artifacts} onOpenMap={onOpenMap} searchTerm={effectiveSearchTerm} />
+      ) : filteredCatalog.length === 0 ? (
         <ContextualEmptyState
           searchTerm={effectiveSearchTerm}
           onClearSearch={() => {

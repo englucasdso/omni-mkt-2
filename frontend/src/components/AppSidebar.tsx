@@ -47,6 +47,8 @@ export interface NavItem {
   label: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
+  /** Uma linha curta, embaixo do nome, dizendo o que a página mostra */
+  hint?: string;
   /** Módulo do roadmap: aparece em cinza com "breve" e não abre tela. */
   soon?: boolean;
   /** Só aparece na máquina do servidor. */
@@ -76,10 +78,10 @@ export const NAV_AREAS: NavArea[] = [
     icon: Layers,
     groups: [{
       items: [
-        { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList },
-        { id: 'inventory_table', label: 'Tabela', path: ROUTES.inventory_table, icon: Table2 },
-        { id: 'graph', label: 'Árvore', path: ROUTES.graph, icon: Network },
-        { id: 'journeys', label: 'Jornadas', path: ROUTES.journeys, icon: Route },
+        { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList, hint: 'Todos os mapas, com status e filtros' },
+        { id: 'inventory_table', label: 'Tabela', path: ROUTES.inventory_table, icon: Table2, hint: 'A base inteira em linhas, para comparar' },
+        { id: 'graph', label: 'Árvore', path: ROUTES.graph, icon: Network, hint: 'Produto, subproduto e mapa, como no Confluence' },
+        { id: 'journeys', label: 'Jornadas', path: ROUTES.journeys, icon: Route, hint: 'A sequência de telas de um mapa' },
       ],
     }],
   },
@@ -90,9 +92,9 @@ export const NAV_AREAS: NavArea[] = [
     icon: ChartPie,
     groups: [{
       items: [
-        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Boxes },
-        { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag },
-        { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles },
+        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Boxes, hint: 'Homologação e qualidade por produto' },
+        { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag, hint: 'Chaves e valores usados nos mapas, como os CTAs' },
+        { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles, hint: 'Os números da mensuração num só lugar' },
       ],
     }],
   },
@@ -106,9 +108,9 @@ export const NAV_AREAS: NavArea[] = [
         title: 'Documentação',
         question: 'Os mapas estão bem documentados?',
         items: [
-          { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse },
-          { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2 },
-          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale },
+          { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse, hint: 'O que falta ou está errado em cada mapa' },
+          { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2, hint: 'Os guias e padrões oficiais do time' },
+          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale, hint: 'Como cada parâmetro deve ser escrito' },
         ],
       },
       {
@@ -124,17 +126,17 @@ export const NAV_AREAS: NavArea[] = [
         title: 'Conversões e coleta',
         question: 'O que chega e o que importa?',
         items: [
-          { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star },
-          { id: 'recebidos', label: 'Eventos recebidos', path: ROUTES.recebidos, icon: Activity },
-          { id: 'dimensoes', label: 'Parâmetros e dimensões', path: ROUTES.dimensoes, icon: SlidersHorizontal },
+          { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star, hint: 'Conversões do GA4 com e sem mapa' },
+          { id: 'recebidos', label: 'Eventos recebidos', path: ROUTES.recebidos, icon: Activity, hint: 'Tudo o que chegou no GA4 em 30 dias' },
+          { id: 'dimensoes', label: 'Parâmetros e dimensões', path: ROUTES.dimensoes, icon: SlidersHorizontal, hint: 'O que o mapa envia e o GA4 registra' },
         ],
       },
       {
         title: 'Implementação e mudanças',
         question: 'O que está configurado e quem mexeu?',
         items: [
-          { id: 'tags', label: 'Tags e acionadores', path: ROUTES.tags, icon: Tags },
-          { id: 'historico', label: 'Histórico de mudanças', path: ROUTES.historico, icon: History },
+          { id: 'tags', label: 'Tags e acionadores', path: ROUTES.tags, icon: Tags, hint: 'O que está publicado no Tag Manager' },
+          { id: 'historico', label: 'Histórico de mudanças', path: ROUTES.historico, icon: History, hint: 'O que mudou no GA4 e no Tag Manager' },
         ],
       },
       {
@@ -153,8 +155,8 @@ export const NAV_AREAS: NavArea[] = [
     icon: GraduationCap,
     groups: [{
       items: [
-        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: BookOpen },
-        { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true },
+        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: BookOpen, hint: 'Os documentos na ordem certa para aprender' },
+        { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true, hint: 'O que quer dizer cada termo' },
       ],
     }],
   },
@@ -170,13 +172,13 @@ const SETTINGS_AREA: NavArea = {
     {
       title: 'Administração',
       items: [
-        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, adminOnly: true },
+        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, adminOnly: true, hint: 'Quem entra no OMNI e com qual papel' },
       ],
     },
     {
       title: 'Integrações',
       items: [
-        { id: 'ga4', label: 'GA4 e Tag Manager · conexão', path: ROUTES.ga4, icon: Plug, localOnly: true },
+        { id: 'ga4', label: 'GA4 e Tag Manager · conexão', path: ROUTES.ga4, icon: Plug, localOnly: true, hint: 'A conta Google que o OMNI usa para ler' },
       ],
     },
   ],
@@ -413,14 +415,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         {/* Painel da área: páginas agrupadas */}
         <div
           className={`h-full bg-white border-r border-omni-line overflow-hidden transition-[width] duration-200 ease-out
-            ${showPanel ? 'w-[232px] shadow-2xl' : 'w-0 border-r-0'}`}
+            ${showPanel ? 'w-[268px] shadow-2xl' : 'w-0 border-r-0'}`}
           aria-hidden={!showPanel}
         >
-          <div className="w-[232px] h-full flex flex-col">
+          <div className="w-[268px] h-full flex flex-col">
             <div className="flex items-start gap-2 px-4 pt-5 pb-3">
               <div className="flex-1 min-w-0">
                 <h2 className="text-[15px] font-heading font-bold text-omni-ink leading-tight">{area.title}</h2>
-                <p className="text-[11.5px] text-omni-muted font-ui mt-0.5 leading-snug">{area.id === SETTINGS_AREA.id && !isLocal ? 'Ambiente em uso' : area.description}</p>
               </div>
               {isMobileOpen && (
                 <button type="button" onClick={onCloseMobile} aria-label="Fechar menu" className="p-1.5 -mr-1.5 rounded-lg text-omni-muted hover:text-omni-ink hover:bg-omni-mist">
@@ -465,7 +466,8 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
               )}
               {area.groups.map((group, gi) => {
                 const items = group.items.filter((i) => (!i.localOnly || isLocal) && (!i.adminOnly || isAdmin) && (!i.remoteOnly || !isLocal));
-                if (items.length === 0) return null;
+                // Grupo só com itens "breve" (nada para abrir ainda) fica escondido
+                if (items.length === 0 || (group.title && items.every((i) => i.soon))) return null;
                 return (
                   <div key={group.title || gi} className={gi > 0 ? 'mt-3' : ''}>
                     {group.title && (
@@ -481,10 +483,12 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                         if (item.soon) {
                           return (
                             <li key={item.id}>
-                              <div aria-disabled="true" className="flex items-center gap-2.5 h-9 px-2 rounded-lg text-[13px] font-ui text-omni-muted/80 cursor-default">
-                                <Icon className="w-4 h-4 shrink-0" />
-                                <span className="flex-1 truncate">{item.label}</span>
-                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-omni-mist text-omni-muted">breve</span>
+                              <div aria-disabled="true" className="flex items-start gap-2.5 min-h-9 py-2 px-2 rounded-lg text-[13px] font-ui text-omni-muted/80 cursor-default">
+                                <Icon className="w-4 h-4 shrink-0 mt-px" />
+                                <span className="flex-1 min-w-0">
+                                  <span className="flex items-center gap-1.5"><span className="truncate">{item.label}</span><span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-omni-mist text-omni-muted">breve</span></span>
+                                  {item.hint && <span className="block text-[11.5px] leading-snug text-omni-muted/80 font-normal mt-0.5">{item.hint}</span>}
+                                </span>
                               </div>
                             </li>
                           );
@@ -496,12 +500,15 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
                               onClick={() => go(item)}
                               tabIndex={showPanel ? 0 : -1}
                               aria-current={isActive ? 'page' : undefined}
-                              className={`w-full flex items-center gap-2.5 h-9 px-2 rounded-lg text-[13px] font-ui text-left transition-colors cursor-pointer
+                              className={`w-full flex items-start gap-2.5 min-h-9 py-2 px-2 rounded-lg text-[13px] font-ui text-left transition-colors cursor-pointer
                                 focus:outline-none focus-visible:ring-2 focus-visible:ring-omni-rubi/40
                                 ${isActive ? 'bg-[#FBE9EC] text-[#A3122E] font-semibold' : 'text-omni-ink-secondary hover:bg-omni-mist hover:text-omni-ink font-medium'}`}
                             >
-                              <Icon className="w-4 h-4 shrink-0" />
-                              <span className="flex-1 truncate">{item.label}</span>
+                              <Icon className="w-4 h-4 shrink-0 mt-px" />
+                              <span className="flex-1 min-w-0">
+                                <span className="block truncate">{item.label}</span>
+                                {item.hint && <span className={`block text-[11.5px] leading-snug font-normal mt-0.5 ${isActive ? 'text-[#A3122E]/75' : 'text-omni-muted'}`}>{item.hint}</span>}
+                              </span>
                             </button>
                           </li>
                         );

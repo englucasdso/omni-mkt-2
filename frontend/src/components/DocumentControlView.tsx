@@ -15,6 +15,7 @@ import {
   docDeadline, formatShortDate, initials, avatarColor, montarTrilhas, posicaoNaTrilha, trilhaDoDoc, trilhaAutomatica,
 } from '../domain/documentos/status';
 import { ROUTES } from '../app/routes';
+import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
 /**
  * Governança › Documentos: o controle de toda a documentação.
@@ -421,7 +422,14 @@ export const DocumentControlView: React.FC = () => {
     em_breve: rows.filter((r) => r.key === 'em_breve').length,
     sem_conteudo: rows.filter((r) => !r.conteudo_id).length,
   };
-  const visible = rows.filter((r) => filtro === 'todos' || (filtro === 'sem_conteudo' ? !r.conteudo_id : r.key === filtro));
+  const filtrados = rows.filter((r) => filtro === 'todos' || (filtro === 'sem_conteudo' ? !r.conteudo_id : r.key === filtro));
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(filtrados, {
+    documento: (r) => r.titulo, tipo: (r) => r.tipo, dono: (r) => r.dono, revisao: (r) => r.nextReview,
+    conteudo: (r) => (r.conteudo_id ? r.conteudo_em || 'sim' : ''), trilha: (r) => r.trilha,
+  });
+  const visible = ordem.ordenada;
+  const titulo = tituloDe(ordem);
   const canEdit = Boolean(data?.podeEditar);
 
   const done = (msg: string, ids: string[] = [], kind: 'revisado' | 'importado' = 'importado') => {
@@ -495,12 +503,12 @@ export const DocumentControlView: React.FC = () => {
               <table className="w-full min-w-[980px] text-sm">
                 <thead>
                   <tr className="text-left text-[11px] font-semibold text-omni-muted bg-[#FAFBFC] border-b border-omni-line">
-                    <th className="px-4 py-2.5 rounded-tl-2xl w-[32%]">Documento</th>
-                    <th className="px-3 py-2.5">Tipo</th>
-                    <th className="px-3 py-2.5">Dono</th>
-                    <th className="px-3 py-2.5">Revisão</th>
-                    <th className="px-3 py-2.5">Conteúdo</th>
-                    <th className="px-3 py-2.5">Trilha</th>
+                    {titulo('documento', 'Documento', { className: 'px-4 py-2.5 rounded-tl-2xl w-[32%]' })}
+                    {titulo('tipo', 'Tipo', { className: 'px-3 py-2.5' })}
+                    {titulo('dono', 'Dono', { className: 'px-3 py-2.5' })}
+                    {titulo('revisao', 'Revisão', { className: 'px-3 py-2.5' })}
+                    {titulo('conteudo', 'Conteúdo', { className: 'px-3 py-2.5' })}
+                    {titulo('trilha', 'Trilha', { className: 'px-3 py-2.5' })}
                     <th className="px-4 py-2.5 rounded-tr-2xl"><span className="sr-only">Ações</span></th>
                   </tr>
                 </thead>

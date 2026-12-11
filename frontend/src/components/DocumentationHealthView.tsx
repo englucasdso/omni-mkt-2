@@ -9,6 +9,7 @@ import {
   HEALTH_KIND_LABEL,
 } from '../domain/health/documentationHealth';
 import { STATUS_CONFIGS } from '../domain/status';
+import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
 interface Props {
   artifacts: Artifact[];
@@ -99,7 +100,13 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
   const drill = (label: string, ids: string[]) => ids.length && onDrillDown(label, ids, 'cards');
 
   const listAll = kindFilter === 'TODOS' ? report.items : report.items.filter((i) => i.kind === kindFilter);
-  const list = showAll ? listAll : listAll.slice(0, 25);
+  // Ordenar clicando no título da coluna (vale para a lista inteira, antes do "ver todos")
+  const ordem = useOrdenacao(listAll, {
+    mapa: (i) => i.title, produto: (i) => i.produto, responsavel: (i) => i.responsavel, dias: (i) => i.days,
+    telas: (i) => i.totalScreens, pendentes: (i) => (i.novo || 0) + (i.correcao || 0), situacao: (i) => HEALTH_KIND_LABEL[i.kind],
+  });
+  const titulo = tituloDe(ordem);
+  const list = showAll ? ordem.ordenada : ordem.ordenada.slice(0, 25);
   const groups: HealthGroup[] = groupBy === 'produto' ? report.wasteByProduct : report.wasteByOwner;
 
   const tiles: Array<{ kind: HealthKind; title: string; detail: string }> = [
@@ -316,13 +323,13 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-omni-muted border-b border-omni-line">
-                  <th className="font-medium py-2 px-2">Mapa</th>
-                  <th className="font-medium py-2 px-2">Produto</th>
-                  <th className="font-medium py-2 px-2">Responsável</th>
-                  <th className="font-medium py-2 px-2 whitespace-nowrap">Sem atualizar</th>
-                  <th className="font-medium py-2 px-2 text-right whitespace-nowrap">Telas</th>
-                  <th className="font-medium py-2 px-2 whitespace-nowrap">Pendentes</th>
-                  <th className="font-medium py-2 px-2">Situação</th>
+                  {titulo('mapa', 'Mapa', { className: 'font-medium py-2 px-2' })}
+                  {titulo('produto', 'Produto', { className: 'font-medium py-2 px-2' })}
+                  {titulo('responsavel', 'Responsável', { className: 'font-medium py-2 px-2' })}
+                  {titulo('dias', 'Sem atualizar', { className: 'font-medium py-2 px-2 whitespace-nowrap' })}
+                  {titulo('telas', 'Telas', { className: 'font-medium py-2 px-2 text-right whitespace-nowrap', direita: true })}
+                  {titulo('pendentes', 'Pendentes', { className: 'font-medium py-2 px-2 whitespace-nowrap' })}
+                  {titulo('situacao', 'Situação', { className: 'font-medium py-2 px-2' })}
                 </tr>
               </thead>
               <tbody>

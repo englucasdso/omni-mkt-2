@@ -6,6 +6,7 @@ import { chaveEvento, type OndeNoMapa } from '../../domain/governanca/cruzamento
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
+import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
 
 type Aba = 'todos' | 'sem_registro' | 'sem_uso';
 
@@ -144,6 +145,12 @@ export const DimensionsView: React.FC<{
     .filter((l) => { const txt = paraBusca(`${l.parametro} ${l.nomeGa4} ${l.situacao.texto} ${l.tags.join(' ')}`); return termos.every((t) => txt.includes(t)); });
   const perto = (n: number, lim: number) => lim > 0 && n / lim >= 0.9;
 
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(visiveis, {
+    parametro: (l) => l.parametro, nome: (l) => l.nomeGa4, escopo: (l) => l.escopo, mapas: (l) => l.mapas.length, tags: (l) => l.tags.length, situacao: (l) => l.situacao.texto,
+  });
+  const titulo = tituloDe(ordem);
+
   return (
     <div className="pb-20">
       <CabecalhoGovernanca
@@ -193,19 +200,19 @@ export const DimensionsView: React.FC<{
               <colgroup><col className="w-[22%]" /><col className="w-[20%]" /><col className="w-[90px]" /><col /><col className="w-[110px]" /><col className="w-[170px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
-                  <th className="text-left px-[18px] py-2.5">Parâmetro</th>
-                  <th className="text-left px-[18px] py-2.5">Nome no GA4</th>
-                  <th className="text-left px-[18px] py-2.5">Escopo</th>
-                  <th className="text-left px-[18px] py-2.5">Nos mapas</th>
-                  <th className="text-left px-[18px] py-2.5">Nas tags</th>
-                  <th className="text-left px-[18px] py-2.5">Situação</th>
+                  {titulo('parametro', 'Parâmetro', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('nome', 'Nome no GA4', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('escopo', 'Escopo', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('mapas', 'Nos mapas', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('tags', 'Nas tags', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('situacao', 'Situação', { className: 'text-left px-[18px] py-2.5' })}
                 </tr>
               </thead>
               <tbody>
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={6} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.map((l) => (
+                {ordem.ordenada.map((l) => (
                   <tr key={l.chave} className="border-b border-[#F1F3F6] last:border-0">
                     <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink break-all">{l.parametro}</td>
                     <td className="px-[18px] py-[11px] text-omni-ink-secondary">{l.nomeGa4 || <span className="text-[#A0A6B0]">—</span>}</td>

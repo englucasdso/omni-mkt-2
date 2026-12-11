@@ -6,6 +6,7 @@ import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } fro
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
+import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
 
 type Aba = 'todas' | 'custom' | 'padrao' | 'semMapa' | 'pausadas' | 'recentes';
 
@@ -150,6 +151,11 @@ export const TagsTriggersView: React.FC<{
     .filter(daAba)
     .filter((l) => termos.every((t) => textoBusca(l).includes(t)))
     .sort((a, b) => Number(b.alerta) - Number(a.alerta) || (b.tag.alteradaEm || '').localeCompare(a.tag.alteradaEm || ''));
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(visiveis, {
+    tag: (l) => l.tag.nome, conteiner: (l) => l.conteiner.nome, datalayer: (l) => l.eventosDataLayer[0], alterada: (l) => l.tag.alteradaEm, mapa: (l) => l.mapas[0]?.mapa.titulo, situacao: (l) => l.situacao.texto,
+  });
+  const titulo = tituloDe(ordem);
   const versaoUnica = (filtroConteiner ? lidas.find((l) => chaveConteiner(l.conteiner) === filtroConteiner) : lidas.length === 1 ? lidas[0] : null)?.dados || null;
   const colunas = varios ? 6 : 5;
 
@@ -302,19 +308,19 @@ export const TagsTriggersView: React.FC<{
               </colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
-                  <th className="text-left px-[18px] py-2.5">Tag</th>
-                  {varios && <th className="text-left px-3 py-2.5">Contêiner</th>}
-                  <th className="text-left px-3 py-2.5">Evento do dataLayer</th>
-                  <th className="text-left px-3 py-2.5">Alterada</th>
-                  <th className="text-left px-3 py-2.5">Mapa (de-para)</th>
-                  <th className="text-left px-3 py-2.5">Situação</th>
+                  {titulo('tag', 'Tag', { className: 'text-left px-[18px] py-2.5' })}
+                  {varios && titulo('conteiner', 'Contêiner', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('datalayer', 'Evento do dataLayer', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('alterada', 'Alterada', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('mapa', 'Mapa (de-para)', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('situacao', 'Situação', { className: 'text-left px-3 py-2.5' })}
                 </tr>
               </thead>
               <tbody>
                 {carregando && !leituras && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={colunas} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.map((l) => {
+                {ordem.ordenada.map((l) => {
                   const id = `${chaveConteiner(l.conteiner)}:${l.tag.id}`;
                   const expandida = aberta === id;
                   return (

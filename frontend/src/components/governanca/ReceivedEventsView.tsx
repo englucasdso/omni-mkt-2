@@ -8,6 +8,7 @@ import { useContextoVinculo } from '../../domain/governanca/useContextoVinculo';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
+import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
 
 type Aba = 'todos' | 'fora' | 'queda' | 'sem_disparo';
 type Tipo = 'personalizados' | 'padrao';
@@ -153,6 +154,11 @@ export const ReceivedEventsView: React.FC<{
       const txt = paraBusca(`${l.nome} ${l.situacao.texto} ${l.mapas.map((o) => o.mapa.titulo).join(' ')} ${l.tags.map((t) => t.nome).join(' ')}`);
       return termos.every((t) => txt.includes(t));
     });
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(visiveis, {
+    evento: (l) => l.nome, disparos: (l) => l.total, variacao: (l) => l.variacao, mapa: (l) => l.mapas[0]?.mapa.titulo, tag: (l) => l.tags[0]?.nome, situacao: (l) => l.situacao.texto,
+  });
+  const titulo = tituloDe(ordem);
   const escolherTipo = (t: Tipo) => { setTipo(t); setAba('todos'); };
   const MAX = 300;
 
@@ -220,19 +226,19 @@ export const ReceivedEventsView: React.FC<{
               <colgroup><col className="w-[25%]" /><col className="w-[150px]" /><col className="w-[64px]" /><col /><col className="w-[21%]" /><col className="w-[150px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
-                  <th className="text-left px-[18px] py-2.5">Evento</th>
-                  <th className="text-right px-[18px] py-2.5">Disparos · 30 dias</th>
-                  <th className="text-right px-[18px] py-2.5" title="Últimos 7 dias contra os 7 anteriores">7 dias</th>
-                  <th className="text-left px-3 py-2.5">Mapa</th>
-                  <th className="text-left px-3 py-2.5">Tag no GTM (de-para)</th>
-                  <th className="text-left px-3 py-2.5">Situação</th>
+                  {titulo('evento', 'Evento', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('disparos', 'Disparos · 30 dias', { className: 'text-right px-[18px] py-2.5', direita: true })}
+                  {titulo('variacao', '7 dias', { className: 'text-right px-[18px] py-2.5', direita: true })}
+                  {titulo('mapa', 'Mapa', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('tag', 'Tag no GTM (de-para)', { className: 'text-left px-3 py-2.5' })}
+                  {titulo('situacao', 'Situação', { className: 'text-left px-3 py-2.5' })}
                 </tr>
               </thead>
               <tbody>
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={6} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.slice(0, MAX).map((l) => (
+                {ordem.ordenada.slice(0, MAX).map((l) => (
                   <tr key={`${l.recebido ? 'r' : 'm'}:${l.nome}`} className="border-b border-[#F1F3F6] last:border-0">
                     <td className="px-[18px] py-[11px] font-mono text-[12.5px] text-omni-ink break-all">{l.nome}</td>
                     <td className="px-[18px] py-[11px] text-right font-semibold tabular-nums whitespace-nowrap">
