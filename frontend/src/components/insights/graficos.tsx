@@ -2,10 +2,14 @@ import React, { useRef, useState } from 'react';
 
 /**
  * Gráficos da Insights, em SVG puro.
- * Cor de progresso: vermelho claro (não é o vermelho de Correção nem o de queda).
+ * Progresso (homologação, migração, documentado): verde claro. Positivo não pode ser vermelho,
+ * e o tom é mais claro que o verde de Validado, para não confundir com o status da tela.
+ * Vermelho claro só para queda e para o destaque da marca (faixa do resumo).
  */
-export const COR_PROGRESSO = '#E8667C';
-export const TRILHA_PROGRESSO = '#FBE7EA';
+export const COR_PROGRESSO = '#6CC79A';
+export const TRILHA_PROGRESSO = '#E6F5EC';
+export const COR_QUEDA = '#E8667C';
+export const COR_MARCA = '#E8667C';
 export const COR_ALERTA = '#D97706';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR');

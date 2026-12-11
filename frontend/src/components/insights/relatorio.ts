@@ -9,8 +9,10 @@ import type { LevantamentoCtas, OcorrenciaValor } from '../../domain/parametros/
 import { ROTULO_SITUACAO_VALOR } from '../../domain/parametros/valores';
 
 const VERMELHO = '#CC092F';
-const PROGRESSO = '#E8667C';
-const TRILHA = '#FBE7EA';
+/** Progresso em verde claro (positivo); o vermelho claro fica só na faixa do resumo. */
+const PROGRESSO = '#6CC79A';
+const TRILHA = '#E6F5EC';
+const MARCA = '#E8667C';
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 const fmt = (n: number) => n.toLocaleString('pt-BR');
@@ -41,7 +43,7 @@ h1 { font-size: 22px; letter-spacing: -.02em; margin-top: 8px; }
 .sub { font-size: 11.5px; color: #6B7280; margin-top: 3px; }
 .meta { font-size: 10px; color: #6B7280; text-align: right; line-height: 1.6; }
 h2 { font-size: 12px; font-weight: 700; margin: 16px 0 7px; }
-.resumo { font-size: 12.5px; line-height: 1.6; margin-top: 14px; padding: 10px 12px; border-left: 3px solid ${PROGRESSO}; background: #FFF8F9; }
+.resumo { font-size: 12.5px; line-height: 1.6; margin-top: 14px; padding: 10px 12px; border-left: 3px solid ${MARCA}; background: #FFF8F9; }
 .k4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
 .k3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
 .k { border: 1px solid #E6E9EE; border-radius: 9px; padding: 9px 11px; display: flex; gap: 9px; align-items: center; }
@@ -54,7 +56,7 @@ table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
 th { font-size: 9.5px; color: #6B7280; text-align: left; font-weight: 600; padding: 5px 6px; border-bottom: 1px solid #E6E9EE; }
 td { padding: 5px 6px; border-bottom: 1px solid #F0F2F5; vertical-align: middle; }
 .r { text-align: right; } .c { text-align: center; }
-.cor { display: inline-block; min-width: 46px; text-align: center; border-radius: 5px; padding: 2px 0; font-weight: 700; color: #7B0209; }
+.cor { display: inline-block; min-width: 46px; text-align: center; border-radius: 5px; padding: 2px 0; font-weight: 700; color: #14532D; }
 .chip { font-size: 9px; background: #F1F3F6; border-radius: 999px; padding: 2px 7px; white-space: nowrap; margin-right: 3px; display: inline-block; }
 .mono { font-family: 'Consolas', 'Courier New', monospace; }
 .nota { font-size: 9.5px; color: #6B7280; margin-top: 8px; line-height: 1.5; }
@@ -87,7 +89,7 @@ function anel(valor: number | null, tam = 40, esp = 5): string {
 const variacao = (v: number | null) => (v === null ? '<span class="neu">histórico começa agora</span>' : v === 0 ? '<span class="neu">estável em 30 dias</span>'
   : `<span class="${v > 0 ? 'pos' : 'neg'}">${v > 0 ? '▲' : '▼'} ${Math.abs(v)} p.p. em 30 dias</span>`);
 
-const celulaCor = (p: number | null) => (p === null ? '<span class="neu">—</span>' : `<span class="cor" style="background:rgba(204,9,47,${(0.06 + 0.34 * p / 100).toFixed(2)})">${p}%</span>`);
+const celulaCor = (p: number | null) => (p === null ? '<span class="neu">—</span>' : `<span class="cor" style="background:rgba(108,199,154,${(0.12 + 0.5 * p / 100).toFixed(2)})">${p}%</span>`);
 
 function graficoEvolucao(historico: FotoInsights[]): string {
   const meses = fimDeCadaMes(historico, 6);

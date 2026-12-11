@@ -8,7 +8,7 @@ import { fimDeCadaMes, nomeDoMes, pct } from '../../domain/insights/painel';
 import type { LevantamentoCtas } from '../../domain/parametros/valores';
 import { OFFICIAL_STATUSES, STATUS_CONFIGS, type OfficialStatus } from '../../utils/statusUtils';
 import { Botao } from '../ui/Botao';
-import { Anel, COR_PROGRESSO, curto, GraficoLinhas, LinhaPequena, Rosca, Variacao, type SerieLinha } from './graficos';
+import { Anel, COR_MARCA, COR_PROGRESSO, COR_QUEDA, curto, GraficoLinhas, LinhaPequena, Rosca, Variacao, type SerieLinha } from './graficos';
 import type { PainelGovernanca } from './usePainelGovernanca';
 
 const fmt = (n: number) => n.toLocaleString('pt-BR');
@@ -47,7 +47,7 @@ const ComNegrito: React.FC<{ texto: string }> = ({ texto }) => (
 /* ---------------- Resumo ---------------- */
 
 export const BlocoResumo: React.FC<{ texto: string; mes: string; produto?: string }> = ({ texto, mes, produto }) => (
-  <section className="bg-white border border-[#E6E9EE] border-l-4 rounded-2xl px-6 py-5 sm:px-7 sm:py-6" style={{ borderLeftColor: COR_PROGRESSO }}>
+  <section className="bg-white border border-[#E6E9EE] border-l-4 rounded-2xl px-6 py-5 sm:px-7 sm:py-6" style={{ borderLeftColor: COR_MARCA }}>
     <p className="text-[12.5px] font-semibold text-omni-muted">Resumo de {mes}{produto ? ` · ${produto}` : ''}</p>
     <p className="text-[18px] sm:text-[19px] leading-[1.55] text-omni-ink mt-2 max-w-[1050px] tracking-[-0.005em]"><ComNegrito texto={texto} /></p>
   </section>
@@ -288,8 +288,8 @@ export const BlocoConversoes: React.FC<{ gov: PainelGovernanca; irGovernanca: ()
       {top.length === 0 ? (
         <SemFonte texto="Nenhum evento desta propriedade está marcado como conversão no GA4." />
       ) : (
-        <GraficoLinhas rotulosX={rotulos} formatoY={curto} marcador={caiu ? { indice: dias - 7, rotulo: 'últimos 7 dias' } : null} corMarcador={COR_PROGRESSO}
-          series={top.map((l) => ({ nome: l.nome, valores: l.serie, cor: l.situacao.aba === 'queda' ? COR_PROGRESSO : CORES_CONVERSAO[cinza++ % CORES_CONVERSAO.length] }))} />
+        <GraficoLinhas rotulosX={rotulos} formatoY={curto} marcador={caiu ? { indice: dias - 7, rotulo: 'últimos 7 dias' } : null} corMarcador={COR_QUEDA}
+          series={top.map((l) => ({ nome: l.nome, valores: l.serie, cor: l.situacao.aba === 'queda' ? COR_QUEDA : CORES_CONVERSAO[cinza++ % CORES_CONVERSAO.length] }))} />
       )}
     </Cartao>
   );
@@ -344,7 +344,7 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
                 <td className="py-2.5 px-2">
                   {c.governada === null ? <span className="text-[12px] text-omni-muted">sem Custom Event</span> : (
                     <span className="flex items-center gap-2">
-                      <span className="flex-1 h-1.5 rounded-full bg-[#FBE7EA] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${c.governada}%`, background: COR_PROGRESSO }} /></span>
+                      <span className="flex-1 h-1.5 rounded-full bg-[#E6F5EC] overflow-hidden"><span className="block h-full rounded-full" style={{ width: `${c.governada}%`, background: COR_PROGRESSO }} /></span>
                       <b className="text-[12.5px] tabular-nums text-omni-ink">{c.governada}%</b>
                     </span>
                   )}
