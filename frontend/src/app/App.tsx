@@ -40,6 +40,7 @@ import {
 import { ContextualEmptyState } from "../components/ContextualEmptyState";
 import { AppShell } from "../components/AppShell";
 import { PageHeader } from "../components/PageHeader";
+import { Botao, Segmento } from "../components/ui/Botao";
 import { SidebarContextualArea } from "../components/SidebarContextualArea";
 import { CardFilters, EMPTY_CARD_FILTERS, countCardFilters, matchesCardFilters, buildCardFilterOptions } from "../domain/filters/cardFilters";
 import { SearchCenter } from "../components/search/SearchCenter";
@@ -1962,7 +1963,7 @@ export default function App() {
           {appState === "insights" && baseLoading && <ViewSkeleton kind="insights" />}
           {appState === "insights" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="summary pb-20"
             >
@@ -1990,7 +1991,7 @@ export default function App() {
           {appState === "produtos_analise" && baseLoading && <ViewSkeleton kind="produto" />}
           {appState === "produtos_analise" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="produtos-container pb-20"
             >
@@ -2015,7 +2016,7 @@ export default function App() {
           {appState === "parametros_analise" && baseLoading && <ViewSkeleton kind="parametro" />}
           {appState === "parametros_analise" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0, y: 15 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
               className="parametros-container pb-20"
             >
@@ -2034,12 +2035,13 @@ export default function App() {
             {appState === "graph" && baseLoading && <ViewSkeleton kind="conexoes" />}
           {appState === "graph" && !baseLoading && (
               <motion.section 
-                initial={{ opacity: 0 }}
+                initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
                 className="graph-container pb-20 space-y-6"
               >
                 <PageHeader
-                  title="Conexões"
+                  title="Árvore"
+                  caminho={["Mapas", "Árvore"]}
                   subtitle="A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos."
                 />
                 <ErrorBoundary area="as Conexões">
@@ -2058,11 +2060,12 @@ export default function App() {
           {/* Journeys Visualization Section */}
             {appState === "journeys" && (
               <motion.section 
-                initial={{ opacity: 0 }}
+                initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
                 className="journeys-container pb-20 space-y-6 flex flex-col flex-1"
                 style={{ height: 'calc(100vh - 100px)' }}
               >
+                <PageHeader title="Jornadas" caminho={["Mapas", "Jornadas"]} subtitle="A sequência de telas de um mapa, agrupada por etapa." />
                 <ErrorBoundary area="as Jornadas">
                 {/* Escolha do mapa, centralizada no topo: Produto → Subproduto → Mapa */}
                 <JourneyMapPicker
@@ -2095,7 +2098,8 @@ export default function App() {
           <ErrorBoundary area="os Cards" resetKey={appState}>
           <section className={`results space-y-6 ${appState === "results" && !loading && !baseLoading ? "" : "!hidden"}`}>
             <PageHeader
-              title="Artefatos"
+              title="Cards"
+              caminho={["Mapas", "Cards"]}
               subtitle={
                 activeSearch ? (
                   activeSearch.mode === 'conteudo' && activeSearch.queryKind === 'insight' ? (
@@ -2115,17 +2119,9 @@ export default function App() {
                   "Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta."
                 )
               }
-              actions={
-                <div className="flex items-center gap-2">
-                  <button 
-                    onClick={() => { setExportSource('cards'); setShowExportModal(true); }}
-                    className="btn-neu flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-ui font-semibold text-bradesco-red hover:text-bradesco-red-hover h-10 cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 text-bradesco-red" />
-                    Extrair Dados
-                  </button>
-                </div>
-              }
+              actions={appState === "results" && totalCardsCount > 0 ? (
+                <Botao icone={Download} onClick={() => { setExportSource('cards'); setShowExportModal(true); }}>Extrair dados</Botao>
+              ) : undefined}
             />
 
             {/* Fazer uma pergunta: o que foi procurado */}
@@ -2195,7 +2191,7 @@ export default function App() {
                         onClick={() => handleCardPageChange(1)}
                         title="Primeira página"
                         aria-label="Primeira página"
-                        className="btn-neu px-3 h-9 flex items-center justify-center rounded-xl text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
+                        className="px-3 h-9 flex items-center justify-center rounded-[10px] border border-[#D5D9E0] bg-white hover:bg-omni-mist text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
                       >
                         <ChevronsLeft className="w-4 h-4" />
                       </button>
@@ -2204,7 +2200,7 @@ export default function App() {
                         onClick={() => handleCardPageChange(cardPage - 1)}
                         title="Página anterior"
                         aria-label="Página anterior"
-                        className="btn-neu px-3 h-9 flex items-center justify-center rounded-xl text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
+                        className="px-3 h-9 flex items-center justify-center rounded-[10px] border border-[#D5D9E0] bg-white hover:bg-omni-mist text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
@@ -2219,10 +2215,10 @@ export default function App() {
                         key={pageNum}
                         onClick={() => handleCardPageChange(pageNum)}
                         aria-current={isActive ? "page" : undefined}
-                        className={`min-w-9 h-9 px-3 flex items-center justify-center rounded-xl text-xs font-ui font-bold transition-all cursor-pointer ${
+                        className={`min-w-9 h-9 px-3 flex items-center justify-center rounded-[10px] text-xs font-ui font-bold transition-all cursor-pointer ${
                           isActive
-                            ? "bg-bradesco-red text-white shadow-neu-raised border border-bradesco-red font-extrabold"
-                            : "btn-neu text-gray-700 dark:text-slate-300 hover:text-bradesco-red"
+                            ? "bg-omni-ink text-white border border-omni-ink font-extrabold"
+                            : "bg-white border border-[#D5D9E0] text-gray-700 hover:bg-omni-mist"
                         }`}
                       >
                         {pageNum}
@@ -2237,7 +2233,7 @@ export default function App() {
                         onClick={() => handleCardPageChange(cardPage + 1)}
                         title="Próxima página"
                         aria-label="Próxima página"
-                        className="btn-neu px-3 h-9 flex items-center justify-center rounded-xl text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
+                        className="px-3 h-9 flex items-center justify-center rounded-[10px] border border-[#D5D9E0] bg-white hover:bg-omni-mist text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
                       >
                         <ChevronRight className="w-4 h-4" />
                       </button>
@@ -2246,7 +2242,7 @@ export default function App() {
                         onClick={() => handleCardPageChange(totalCardPages)}
                         title="Última página"
                         aria-label="Última página"
-                        className="btn-neu px-3 h-9 flex items-center justify-center rounded-xl text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
+                        className="px-3 h-9 flex items-center justify-center rounded-[10px] border border-[#D5D9E0] bg-white hover:bg-omni-mist text-xs font-ui font-bold text-gray-700 dark:text-slate-200 hover:text-bradesco-red cursor-pointer"
                       >
                         <ChevronsRight className="w-4 h-4" />
                       </button>
@@ -2263,23 +2259,16 @@ export default function App() {
           {appState === "inventory_table" && baseLoading && <ViewSkeleton kind="inventario" />}
           {appState === "inventory_table" && !baseLoading && (
             <motion.section 
-              initial={{ opacity: 0 }}
+              initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1 }}
               className="inventory-table-container pb-20"
             >
               {/* Header Padronizado com PageHeader */}
               <PageHeader
-                title="Inventário"
+                title="Tabela"
+                caminho={["Mapas", "Tabela"]}
                 subtitle="A base completa em formato de tabela, com classificação, produto, responsável e data de atualização."
-                actions={
-                  <button 
-                    onClick={() => { setExportSource('inventario'); setShowExportModal(true); }}
-                    className="btn-neu flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-medium text-omni-bordo hover:text-omni-rubi hover:bg-red-50/50 h-8 cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Extrair dados</span>
-                  </button>
-                }
+                actions={filteredInventory.length > 0 ? <Botao icone={Download} onClick={() => { setExportSource('inventario'); setShowExportModal(true); }}>Extrair dados</Botao> : undefined}
               />
 
               {inventorySelection && (

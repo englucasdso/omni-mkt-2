@@ -11,6 +11,14 @@ const Panel: React.FC<{ className?: string; children?: React.ReactNode }> = ({ c
   <div className={`panel ${className}`}>{children}</div>
 );
 
+/** O seletor "Por chave / Por valor" já no lugar e com o texto real: ele não depende dos dados. */
+const Segmento: React.FC = () => (
+  <div className="inline-flex gap-[3px] bg-[#F1F3F6] rounded-[10px] p-[3px] font-ui text-[12.5px]">
+    <span className="h-[30px] px-3 rounded-lg flex items-center bg-white text-omni-ink font-semibold shadow-[0_1px_2px_rgba(0,0,0,0.08)]">Por chave</span>
+    <span className="h-[30px] px-3 rounded-lg flex items-center text-omni-ink-secondary font-medium">Por valor</span>
+  </div>
+);
+
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 /*
@@ -103,11 +111,13 @@ const ProdutoSkeleton: React.FC = () => (
 
 /** Por parâmetro: linhas de 79 px à esquerda e o detalhe (648 px) à direita. */
 const ParametroSkeleton: React.FC = () => (
+  <>
+  <Segmento />
   <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
     <div className="lg:col-span-5 flex flex-col gap-3">
       {range(8).map((i) => (
         <div key={i} className="p-4 rounded-2xl border border-omni-line bg-white h-[79px]">
-          <div className="flex justify-between"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-5 w-12 rounded-md" /></div>
+          <div className="flex justify-between"><Skeleton className="h-3.5 w-28" /><Skeleton className="h-5 w-12 rounded-full" /></div>
           <Skeleton className="h-3 w-52 mt-3" />
         </div>
       ))}
@@ -117,12 +127,13 @@ const ParametroSkeleton: React.FC = () => (
         <div className="space-y-2"><Skeleton className="h-3 w-36" /><Skeleton className="h-6 w-28" /></div>
         <div className="grid grid-cols-3 gap-3">{range(3).map((i) => <Skeleton key={i} className="h-[72px] rounded-xl" />)}</div>
         <Skeleton className="h-3 w-48" />
-        <Skeleton className="h-12 w-full rounded-xl" />
+        <Skeleton className="h-14 w-full rounded-2xl" />
         <Skeleton className="h-3 w-48" />
-        {range(3).map((i) => <Skeleton key={i} className="h-14 w-full rounded-xl" />)}
+        <div className="space-y-2">{range(3).map((i) => <Skeleton key={i} className="h-[66px] w-full rounded-xl" />)}</div>
       </Panel>
     </div>
   </div>
+  </>
 );
 
 /** Saúde dos mapas: três situações (136 px), a nota, dois painéis (258 px) e a lista. */
@@ -150,19 +161,20 @@ const ConexoesSkeleton: React.FC = () => (
 
 export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' | 'parametro' | 'saude' | 'conexoes' | 'jornadas' | 'documentos' | 'padroes' | 'trilhas' | 'acessos' | 'ga4' | 'conversoes' | 'tags' | 'dimensoes' | 'recebidos' | 'historico';
 
-const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
-  cards: { title: 'Artefatos', subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
-  inventario: { title: 'Inventário', subtitle: 'A base completa em formato de tabela, com classificação, produto, responsável e data de atualização.' },
-  insights: { title: 'Insights', subtitle: 'Tamanho do inventário, homologação, o que ainda é Universal Analytics e onde agir primeiro. Clique em um número para abrir os artefatos.' },
-  produto: { title: 'Por produto', subtitle: 'Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4.' },
-  parametro: { title: 'Por parâmetro', subtitle: 'Onde cada parâmetro aparece, com quais valores e em quantos mapas.' },
-  saude: { title: 'Saúde dos mapas', subtitle: 'Mapas que pararam no meio do caminho: sem atualização há muito tempo e com telas que ainda não foram validadas.' },
-  conexoes: { title: 'Conexões', subtitle: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos.' },
-  jornadas: { title: 'Jornadas', subtitle: '' },
-  documentos: { title: 'Documentos', subtitle: '' },
-  padroes: { title: 'Padrões', subtitle: '' },
-  trilhas: { title: 'Trilhas', subtitle: '' },
-  acessos: { title: 'Acessos', subtitle: 'Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail.' },
+/** Os mesmos títulos, caminhos e textos das telas reais, para nada mudar de lugar quando os dados chegam. */
+const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string; caminho?: string[] }> = {
+  cards: { title: 'Cards', caminho: ['Mapas', 'Cards'], subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
+  inventario: { title: 'Tabela', caminho: ['Mapas', 'Tabela'], subtitle: 'A base completa em formato de tabela, com classificação, produto, responsável e data de atualização.' },
+  insights: { title: 'Insights', caminho: ['Análises', 'Insights'], subtitle: 'Tamanho do inventário, homologação, o que ainda é Universal Analytics e onde agir primeiro. Clique em um número para abrir os artefatos.' },
+  produto: { title: 'Produtos', caminho: ['Análises', 'Produtos'], subtitle: 'Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4.' },
+  parametro: { title: 'Parâmetros', caminho: ['Análises', 'Parâmetros'], subtitle: 'As chaves e os valores usados nos códigos de disparo dos mapas.' },
+  saude: { title: 'Saúde dos mapas', caminho: ['Governança', 'Documentação'], subtitle: '' },
+  conexoes: { title: 'Árvore', caminho: ['Mapas', 'Árvore'], subtitle: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos.' },
+  jornadas: { title: 'Jornadas', caminho: ['Mapas', 'Jornadas'], subtitle: 'A sequência de telas de um mapa, agrupada por etapa.' },
+  documentos: { title: 'Documentos', caminho: ['Governança', 'Documentação'], subtitle: 'Documentação da MarTech com dono, ciclo de revisão e conteúdo do Confluence.' },
+  padroes: { title: 'Padrões', caminho: ['Governança', 'Documentação'], subtitle: 'Regras de parâmetros tiradas dos documentos importados do Confluence.' },
+  trilhas: { title: 'Trilhas', caminho: ['Conhecimento', 'Trilhas'], subtitle: 'Caminhos de leitura pela documentação do time. Os documentos continuam no Confluence, com os autores de cada um; aqui você segue a ordem e marca o que já leu.' },
+  acessos: { title: 'Acessos', caminho: ['Configurações', 'Administração'], subtitle: 'Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail.' },
   ga4: { title: 'GA4 e Tag Manager · conexão', subtitle: '' },
   conversoes: { title: 'Eventos de conversão', subtitle: '' },
   tags: { title: 'Tags e acionadores', subtitle: '' },
@@ -171,8 +183,8 @@ const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string }> = {
   historico: { title: 'Histórico de mudanças', subtitle: '' },
 };
 
-/** Telas sem cabeçalho padrão: o esqueleto mostra só o formato do conteúdo. */
-const SEM_CABECALHO: ViewSkeletonKind[] = ['jornadas', 'documentos', 'trilhas', 'conversoes', 'tags', 'dimensoes', 'recebidos', 'historico'];
+/** Telas de Governança: o próprio esqueleto desenha o cabeçalho delas. */
+const SEM_CABECALHO: ViewSkeletonKind[] = ['conversoes', 'tags', 'dimensoes', 'recebidos', 'historico'];
 
 /** Jornadas: os três seletores no topo e a área do quadro. */
 const JornadasSkeleton: React.FC = () => (
@@ -217,13 +229,14 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
   const h = HEADERS[kind];
   return (
     <div role="status" aria-live="polite" className={kind === 'inventario' ? 'pb-20' : 'space-y-6 pb-20'}>
-      {showHeader && kind !== 'saude' && !SEM_CABECALHO.includes(kind) && (kind === 'padroes' || kind === 'ga4'
+      {showHeader && kind !== 'saude' && !SEM_CABECALHO.includes(kind) && (kind === 'ga4'
         ? <h2 className="text-xl font-heading font-bold text-omni-ink">{h.title}</h2>
-        : <PageHeader title={h.title} subtitle={h.subtitle || undefined} />)}
+        : <PageHeader title={h.title} caminho={h.caminho} subtitle={h.subtitle || undefined} />)}
       {showHeader && kind === 'saude' && (
-        <div className="max-w-3xl">
-          <h2 className="text-xl font-heading font-bold text-omni-ink leading-7">{h.title}</h2>
-          <p className="text-sm text-omni-ink-secondary mt-1 leading-relaxed">{h.subtitle}</p>
+        <div className="max-w-3xl pt-6">
+          <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Governança › Documentação</nav>
+          <h2 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">{h.title}</h2>
+          <Skeleton className="h-3.5 w-[520px] max-w-full mt-3" />
         </div>
       )}
       {kind === 'cards' && <CardListSkeleton />}

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { ROTULO_VIA, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { AcoesDoTopo, Botao, Segmento } from '../ui/Botao';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -119,10 +120,11 @@ export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guard
       {guardadoEm && <> · lido às {new Date(guardadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>}
     </span>
     {podeAtualizar && onAtualizar && (
-      <button type="button" onClick={onAtualizar} disabled={atualizando}
-        className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-omni-bordo hover:underline disabled:opacity-50 cursor-pointer">
-        <RefreshCw className={`w-3.5 h-3.5 ${atualizando ? 'animate-spin' : ''}`} /> {atualizando ? 'Lendo...' : 'Ler de novo'}
-      </button>
+      <AcoesDoTopo>
+        <Botao onClick={onAtualizar} disabled={atualizando} icone={({ className }) => <RefreshCw className={`${className} ${atualizando ? 'animate-spin' : ''}`} />}>
+          {atualizando ? 'Lendo...' : `Ler ${nome} de novo`}
+        </Botao>
+      </AcoesDoTopo>
     )}
       {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
   </div>
@@ -154,17 +156,8 @@ export const Situacao: React.FC<{ tipo: TipoSituacao; children: React.ReactNode 
 );
 
 export function Abas<T extends string>({ valor, opcoes, onChange }: { valor: T; opcoes: { id: T; rotulo: string }[]; onChange: (v: T) => void }) {
-  return (
-    <div className="flex gap-1.5" role="tablist">
-      {opcoes.map((o) => (
-        <button key={o.id} type="button" role="tab" aria-selected={valor === o.id} onClick={() => onChange(o.id)}
-          className={`text-[12.5px] px-3 py-1.5 rounded-lg border cursor-pointer transition-colors ${
-            valor === o.id ? 'bg-omni-ink text-white border-omni-ink' : 'text-omni-ink-secondary border-omni-line hover:border-omni-ink/40'}`}>
-          {o.rotulo}
-        </button>
-      ))}
-    </div>
-  );
+  // Padrão do OMNI: abas de lista sempre no segmento cinza
+  return <Segmento valor={valor} onChange={onChange} opcoes={opcoes} />;
 }
 
 /** Minilinha de tendência dos 30 dias. */

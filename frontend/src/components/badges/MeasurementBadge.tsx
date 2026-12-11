@@ -20,6 +20,7 @@ export const MeasurementBadge: React.FC<MeasurementBadgeProps> = ({
       className={`inline-flex items-center font-ui font-medium rounded-md border tracking-wide ${config.badgeClasses} ${sizeClasses} ${className}`}
       title={config.description}
     >
+      <span className="w-1.5 h-1.5 rounded-full mr-1.5 shrink-0" style={{ background: config.hex }} aria-hidden="true" />
       {config.label}
     </span>
   );

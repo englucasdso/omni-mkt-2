@@ -19,6 +19,7 @@ import { resolveMeasurementClass } from '../domain/measurement/measurementResolv
 import { MEASUREMENT_CONFIGS } from '../domain/measurement/measurementConfig';
 import { resolveArtifactTaxonomy } from '../utils/taxonomyResolver';
 import { ContextualEmptyState } from './ContextualEmptyState';
+import { classeBotao } from './ui/Botao';
 
 interface ProductAnalysisViewProps {
   artifacts: Artifact[];
@@ -374,7 +375,8 @@ export const ProductAnalysisView: React.FC<ProductAnalysisViewProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       <PageHeader
-        title="Por produto"
+        title="Produtos"
+        caminho={["Análises", "Produtos"]}
         subtitle="Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4."
       />
 
@@ -461,9 +463,9 @@ export const ProductAnalysisView: React.FC<ProductAnalysisViewProps> = ({
 
                 <button 
                   onClick={() => onSelectProduct(activeProduct.produto)}
-                  className="btn-neu px-4 py-2 rounded-xl text-xs font-ui font-semibold text-bradesco-red hover:text-bradesco-red-hover flex items-center gap-1.5 cursor-pointer"
+                  className={classeBotao('secundario')}
                 >
-                  Ver no inventário <ArrowUpRight className="w-3.5 h-3.5" />
+                  <ArrowUpRight className="w-4 h-4" /> Ver os mapas na Tabela
                 </button>
               </div>
 
@@ -480,10 +482,10 @@ export const ProductAnalysisView: React.FC<ProductAnalysisViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setEffectiveSubproduto('TODOS')}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-ui font-medium transition-all cursor-pointer ${
+                      className={`h-8 px-3 rounded-full text-[12.5px] font-ui transition-colors cursor-pointer ${
                         effectiveSubproduto === 'TODOS'
-                          ? 'bg-red-50 text-omni-bordo border border-omni-bordo/40 font-semibold'
-                          : 'btn-neu text-omni-ink-secondary hover:text-omni-ink'
+                          ? 'bg-omni-ink text-white font-semibold'
+                          : 'bg-white border border-[#D5D9E0] text-omni-ink font-medium hover:bg-omni-mist'
                       }`}
                     >
                       Todos
@@ -495,10 +497,10 @@ export const ProductAnalysisView: React.FC<ProductAnalysisViewProps> = ({
                           key={pathItem.key}
                           type="button"
                           onClick={() => setEffectiveSubproduto(pathItem.key)}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-ui font-medium transition-all cursor-pointer ${
+                          className={`h-8 px-3 rounded-full text-[12.5px] font-ui transition-colors cursor-pointer ${
                             isPathSelected
-                              ? 'bg-red-50 text-omni-bordo border border-omni-bordo/40 font-semibold'
-                              : 'btn-neu text-omni-ink-secondary hover:text-omni-ink'
+                              ? 'bg-omni-ink text-white font-semibold'
+                              : 'bg-white border border-[#D5D9E0] text-omni-ink font-medium hover:bg-omni-mist'
                           }`}
                         >
                           {pathItem.displayText}

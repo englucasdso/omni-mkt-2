@@ -1,3 +1,4 @@
+import { classeBotao } from './ui/Botao';
 import React from 'react';
 import { Search, RotateCcw, X } from 'lucide-react';
 
@@ -73,7 +74,7 @@ export const ContextualEmptyState: React.FC<ContextualEmptyStateProps> = ({
             <button
               type="button"
               onClick={onClearSearch}
-              className="btn-neu inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-ui font-semibold text-gray-700 dark:text-slate-200 hover:text-gray-900 cursor-pointer"
+              className={classeBotao('secundario')}
             >
               <X className="w-3.5 h-3.5 text-gray-400" />
               Limpar busca
@@ -84,7 +85,7 @@ export const ContextualEmptyState: React.FC<ContextualEmptyStateProps> = ({
             <button
               type="button"
               onClick={onClearFilters}
-              className="btn-neu inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-ui font-semibold text-[#7B0209] hover:text-[#5E0207] cursor-pointer"
+              className={classeBotao('secundario')}
             >
               <RotateCcw className="w-3.5 h-3.5 text-[#7B0209]" />
               Limpar filtros

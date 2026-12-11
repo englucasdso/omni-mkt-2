@@ -66,7 +66,7 @@ export const AccessControlView: React.FC = () => {
 
   return (
     <div className="w-full max-w-[1100px] mx-auto px-4 sm:px-8 pb-16">
-      <PageHeader title="Acessos" subtitle="Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail." />
+      <PageHeader title="Acessos" caminho={["Configurações", "Administração"]} subtitle="Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail." />
 
       {error && <p role="alert" className="mb-4 text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-4 py-3">{error}</p>}
 

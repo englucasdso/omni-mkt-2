@@ -126,25 +126,13 @@ export const AppShell: React.FC<AppShellProps> = ({
           </span>
         </div>
 
-        {/* Barra Superior Sticky Desktop: só aparece quando a tela tem busca/filtros (à direita) */}
-        {hasFilters && contextualContent && (
-          <header className="sticky top-0 z-20 hidden md:flex items-center justify-end min-h-[60px] px-6 lg:px-8 bg-omni-mist/85 backdrop-blur-md border-b border-omni-line transition-all">
-            <div className="omni-filterbar flex-1 min-w-0 py-2">
-              {contextualContent}
-            </div>
-          </header>
-        )}
-        {/* Sem barra: mesmo espaço no topo, para o título não pular ao trocar de aba */}
-        {!(hasFilters && contextualContent) && <div className="hidden md:block h-[60px] shrink-0" aria-hidden="true" />}
-
-        {/* Barra de Filtros Mobile (quando aplicável) */}
-        {hasFilters && contextualContent && (
-          <div className="md:hidden px-4 py-3 bg-white border-b border-omni-line shadow-2xs">
-            <div className="omni-filterbar w-full">
-              {contextualContent}
-            </div>
+        {/* Barra superior: busca e filtros da tela à esquerda, ações da tela à direita (cada tela declara as suas com AcoesDoTopo) */}
+        <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 min-h-[60px] px-4 sm:px-6 lg:px-8 py-2 bg-omni-mist/85 backdrop-blur-md border-b border-omni-line transition-all">
+          <div className="omni-filterbar flex-1 min-w-0">
+            {hasFilters && contextualContent}
           </div>
-        )}
+          <div id="omni-acoes-topo" className="flex flex-wrap items-center justify-end gap-2 empty:hidden" />
+        </header>
 
         {/* Conteúdo Principal */}
         <main className="flex-1 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-2">

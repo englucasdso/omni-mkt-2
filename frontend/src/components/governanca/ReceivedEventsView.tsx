@@ -3,6 +3,7 @@ import { Activity, ExternalLink, FileQuestion, Sparkles, TrendingDown, Unplug } 
 import type { Artifact } from '../../types';
 import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Propriedade, type GtmConteiner, type GtmTag } from '../../services/governanca';
 import { linkGa4 } from '../mapSheet/NoAr';
+import { AcoesDoTopo, BotaoLink, Segmento } from '../ui/Botao';
 import { chaveEvento, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { useContextoVinculo } from '../../domain/governanca/useContextoVinculo';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
@@ -181,10 +182,9 @@ export const ReceivedEventsView: React.FC<{
           <div className="flex flex-wrap items-end gap-2">
             <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
               guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
-            <a href={linkGa4(propriedade.id)} target="_blank" rel="noreferrer"
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-omni-rubi text-white text-xs font-semibold hover:bg-omni-bordo">
-              <ExternalLink className="w-3.5 h-3.5" /> Abrir os eventos no GA4
-            </a>
+            <AcoesDoTopo>
+              <BotaoLink href={linkGa4(propriedade.id)} target="_blank" rel="noreferrer" icone={ExternalLink}>Abrir os eventos no GA4</BotaoLink>
+            </AcoesDoTopo>
           </div>
         )}
       </CabecalhoGovernanca>
@@ -211,12 +211,7 @@ export const ReceivedEventsView: React.FC<{
             <div className="flex flex-wrap items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3] gap-3">
               <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <p className="text-[15px] font-bold text-omni-ink shrink-0">Eventos</p>
-                <div className="flex gap-1 bg-[#F1F3F6] rounded-lg p-[3px]" role="tablist" aria-label="Tipo de evento">
-                  {([['personalizados', `Personalizados · ${fmt(qtdPersonalizados)}`], ['padrao', `Padrão do GA4 · ${fmt(qtdPadrao)}`]] as [Tipo, string][]).map(([id, rot]) => (
-                    <button key={id} type="button" role="tab" aria-selected={tipo === id} onClick={() => escolherTipo(id)}
-                      className={`text-[12.5px] px-2.5 py-1 rounded-md cursor-pointer ${tipo === id ? 'bg-white text-omni-ink font-semibold shadow-sm' : 'text-omni-ink-secondary'}`}>{rot}</button>
-                  ))}
-                </div>
+                <Segmento<Tipo> valor={tipo} onChange={escolherTipo} rotulo="Tipo de evento" opcoes={[{ id: 'personalizados', rotulo: `Personalizados · ${fmt(qtdPersonalizados)}` }, { id: 'padrao', rotulo: `Padrão do GA4 · ${fmt(qtdPadrao)}` }]} />
                 <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar evento, mapa ou tag" />
               </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'fora', rotulo: 'Fora do mapa' }, { id: 'queda', rotulo: 'Parou ou caiu' }, { id: 'sem_disparo', rotulo: 'Sem disparo' }]} />

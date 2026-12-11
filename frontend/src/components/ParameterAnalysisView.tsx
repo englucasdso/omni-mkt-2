@@ -14,6 +14,7 @@ import { ContextualEmptyState } from './ContextualEmptyState';
 import { findValueIssuesByParameter, ValueIssue } from '../domain/quality/valueQuality';
 import { HoverHint } from './HoverHint';
 import { ParameterValuesView } from './ParameterValuesView';
+import { Segmento } from './ui/Botao';
 
 interface ParameterAnalysisViewProps {
   artifacts: Artifact[];
@@ -221,14 +222,10 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
     <div className="space-y-6 animate-fade-in">
       <PageHeader 
         title="Parâmetros"
+        caminho={["Análises", "Parâmetros"]}
         subtitle="As chaves e os valores usados nos códigos de disparo dos mapas."
       />
-      <div className="flex gap-1 bg-[#F1F3F6] rounded-lg p-[3px] w-fit mt-1" role="tablist" aria-label="Ver parâmetros por">
-        {([['chave', 'Por chave'], ['valor', 'Por valor']] as const).map(([id, rot]) => (
-          <button key={id} type="button" role="tab" aria-selected={modo === id} onClick={() => setModo(id)}
-            className={`text-[13px] px-3 py-1.5 rounded-md cursor-pointer ${modo === id ? 'bg-white text-omni-ink font-semibold shadow-sm' : 'text-omni-ink-secondary'}`}>{rot}</button>
-        ))}
-      </div>
+      <Segmento<'chave' | 'valor'> rotulo="Ver parâmetros por" valor={modo} onChange={setModo} opcoes={[{ id: 'chave', rotulo: 'Por chave' }, { id: 'valor', rotulo: 'Por valor' }]} />
 
       {modo === 'valor' ? (
         <ParameterValuesView artifacts={artifacts} onOpenMap={onOpenMap} searchTerm={effectiveSearchTerm} />
@@ -396,7 +393,7 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
                       : 'Mapas onde o parâmetro está presente'}
                   </h4>
                   {selectedDistinctValue && (
-                    <span className="text-[10px] font-medium bg-red-100 text-bradesco-red px-2 py-0.5 rounded-full border border-red-200">
+                    <span className="text-[10px] font-medium bg-[#F1F3F6] text-omni-ink px-2 py-0.5 rounded-full">
                       {activeParamFilteredMaps.length} encontrados
                     </span>
                   )}

@@ -23,6 +23,7 @@ import { getDocumentationFreshness, daysSinceUpdate, getFreshnessBucketId } from
 import { findValueIssuesByParameter } from '../domain/quality/valueQuality';
 import { StatusDistribution } from './badges/StatusDistribution';
 import { formatDataBR } from '../utils/helpers';
+import { classeBotao } from './ui/Botao';
 
 export type DrillTarget = 'cards' | 'inventario';
 
@@ -143,7 +144,7 @@ const HighlightsButton: React.FC<{
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="h-9 px-3 rounded-lg border border-omni-line bg-white text-xs font-semibold text-omni-ink inline-flex items-center gap-2 hover:border-amber-300 cursor-pointer shadow-neu-card"
+        className={classeBotao('secundario')}
       >
         <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
         Destaques
@@ -715,6 +716,7 @@ export const CanonicalInsightsDashboard: React.FC<CanonicalInsightsDashboardProp
     <div className="space-y-6 animate-fade-in w-full min-w-0 max-w-full overflow-x-hidden">
       <PageHeader
         title="Insights"
+        caminho={["Análises", "Insights"]}
         subtitle="Tamanho do inventário, homologação, o que ainda é Universal Analytics e onde agir primeiro. Clique em um número para abrir os artefatos."
         actions={<HighlightsButton items={highlights} onPick={onDrillDown} />}
       />
