@@ -7,6 +7,7 @@ import { getStatusStyle } from '../../utils/statusUtils';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
+import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
 
 type Aba = 'todos' | 'alerta' | 'candidatos';
 
@@ -115,6 +116,12 @@ export const ConversionEventsView: React.FC<{
     .filter((l) => (aba === 'alerta' ? l.alerta : aba === 'candidatos' ? l.candidato : true))
     .filter((l) => { const txt = paraBusca([l.evento.nome, l.situacao.texto, ...l.mapas.map((m) => m.mapa.titulo)].join(' ')); return termos.every((t) => txt.includes(t)); });
 
+  // Ordenar clicando no título da coluna
+  const ordem = useOrdenacao(visiveis, {
+    evento: (l) => l.evento.nome, disparos: (l) => l.evento.total, mapa: (l) => l.onde?.mapa.titulo, status: (l) => l.onde?.status, situacao: (l) => l.situacao.texto,
+  });
+  const titulo = tituloDe(ordem);
+
   return (
     <div className="pb-20">
       <CabecalhoGovernanca
@@ -173,18 +180,18 @@ export const ConversionEventsView: React.FC<{
               <colgroup><col className="w-[32%]" /><col className="w-[170px]" /><col /><col className="w-[130px]" /><col className="w-[170px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
-                  <th className="text-left px-[18px] py-2.5 pl-[36px]">Evento</th>
-                  <th className="text-right px-[18px] py-2.5">Disparos · {dados?.dias || 30} dias</th>
-                  <th className="text-left px-[18px] py-2.5">Mapa</th>
-                  <th className="text-left px-[18px] py-2.5">Status no mapa</th>
-                  <th className="text-left px-[18px] py-2.5">Situação</th>
+                  {titulo('evento', 'Evento', { className: 'text-left px-[18px] py-2.5 pl-[36px]' })}
+                  {titulo('disparos', `Disparos · ${dados?.dias || 30} dias`, { className: 'text-right px-[18px] py-2.5', direita: true })}
+                  {titulo('mapa', 'Mapa', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('status', 'Status no mapa', { className: 'text-left px-[18px] py-2.5' })}
+                  {titulo('situacao', 'Situação', { className: 'text-left px-[18px] py-2.5' })}
                 </tr>
               </thead>
               <tbody>
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
                   <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={5} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
-                {visiveis.map((l) => {
+                {ordem.ordenada.map((l) => {
                   const expandido = aberto === l.evento.nome;
                   return (
                   <React.Fragment key={l.evento.nome}>

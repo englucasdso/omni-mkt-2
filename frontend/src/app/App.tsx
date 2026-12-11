@@ -19,7 +19,7 @@ import { HealthSidebarFilters } from "../components/HealthSidebarFilters";
 import { DEFAULT_HEALTH_THRESHOLDS } from "../domain/health/documentationHealth";
 import { ErrorBoundary } from "../resilience/ErrorBoundary";
 import { lazyView, preloadLazyViews } from "../utils/lazyView";
-import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
+import { ChevronsUpDown, X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
 import { FonteSeletor } from "../components/governanca/FontePicker";
@@ -1483,10 +1483,15 @@ export default function App() {
     setInsightsMeasurementFilter("all");
   };
 
+  // Seta de ordenação da Tabela: vermelha na coluna ordenada, clara nas outras
+  const setaOrdem = (campo: string) => inventorySort.field === campo
+    ? (inventorySort.direction === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)
+    : <ChevronsUpDown className="w-3 h-3 opacity-40" />;
   const handleSort = (field: keyof Artifact | string) => {
     setInventorySort(prev => {
+      // 1º clique A→Z, 2º Z→A, 3º volta à ordem original
       if (prev.field === field) {
-        return { field, direction: prev.direction === 'asc' ? 'desc' : 'asc' };
+        return prev.direction === 'asc' ? { field, direction: 'desc' } : { field: 'null', direction: 'asc' };
       }
       return { field, direction: 'asc' };
     });
@@ -2334,44 +2339,44 @@ export default function App() {
                               <div className="resizable-header min-w-[320px]">
                                 <span onClick={() => handleSort('titulo')} className="flex items-center gap-1.5 cursor-pointer hover:text-omni-bordo transition-colors w-max">
                                   Título e ID
-                                  {inventorySort.field === 'titulo' && (inventorySort.direction === 'asc' ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />)}
+                                  {setaOrdem('titulo')}
                                 </span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'titulo')} />
                             </th>
                             <th style={{ width: columnWidths['artifact_type'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header min-w-[110px]">
-                                <span onClick={() => handleSort('artifact_type')} className="cursor-pointer hover:text-omni-bordo transition-colors">Tipo</span>
+                                <span onClick={() => handleSort('artifact_type')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'artifact_type' ? 'text-[#A3122E] font-bold' : ''}`}>Tipo{setaOrdem('artifact_type')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'artifact_type')} />
                             </th>
                             <th style={{ width: columnWidths['measurement_class'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header min-w-[120px]">
-                                <span onClick={() => handleSort('measurement_class')} className="cursor-pointer hover:text-omni-bordo transition-colors">Mensuração</span>
+                                <span onClick={() => handleSort('measurement_class')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'measurement_class' ? 'text-[#A3122E] font-bold' : ''}`}>Mensuração{setaOrdem('measurement_class')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'measurement_class')} />
                             </th>
                             <th style={{ width: columnWidths['produto'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header">
-                                <span onClick={() => handleSort('produto')} className="cursor-pointer hover:text-omni-bordo transition-colors">Produto</span>
+                                <span onClick={() => handleSort('produto')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'produto' ? 'text-[#A3122E] font-bold' : ''}`}>Produto{setaOrdem('produto')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'produto')} />
                             </th>
                             <th style={{ width: columnWidths['subproduto'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header">
-                                <span onClick={() => handleSort('subproduto')} className="cursor-pointer hover:text-omni-bordo transition-colors">Subproduto</span>
+                                <span onClick={() => handleSort('subproduto')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'subproduto' ? 'text-[#A3122E] font-bold' : ''}`}>Subproduto{setaOrdem('subproduto')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'subproduto')} />
                             </th>
                             <th style={{ width: columnWidths['responsavel'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header">
-                                <span onClick={() => handleSort('responsavel')} className="cursor-pointer hover:text-omni-bordo transition-colors">Responsável</span>
+                                <span onClick={() => handleSort('responsavel')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'responsavel' ? 'text-[#A3122E] font-bold' : ''}`}>Responsável{setaOrdem('responsavel')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'responsavel')} />
                             </th>
                             <th style={{ width: columnWidths['ultima_atualizacao'] }} className="text-xs font-semibold text-omni-muted relative py-3 px-4">
                               <div className="resizable-header">
-                                <span onClick={() => handleSort('ultima_atualizacao')} className="cursor-pointer hover:text-omni-bordo transition-colors">Atualizado em</span>
+                                <span onClick={() => handleSort('ultima_atualizacao')} title="Ordenar por esta coluna" className={`flex items-center gap-1 cursor-pointer hover:text-omni-bordo transition-colors w-max ${inventorySort.field === 'ultima_atualizacao' ? 'text-[#A3122E] font-bold' : ''}`}>Atualizado em{setaOrdem('ultima_atualizacao')}</span>
                               </div>
                               <div className="column-resize-handle" onMouseDown={(e) => startResize(e, 'ultima_atualizacao')} />
                             </th>

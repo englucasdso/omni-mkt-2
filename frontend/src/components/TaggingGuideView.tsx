@@ -8,6 +8,7 @@ import { shortDocTitle } from '../domain/padroes/sanitize';
 import { fetchStandards, fetchDocuments, peekStandards, peekDocuments, describeError } from '../services/api';
 import { Skeleton } from './Skeleton';
 import { ControlledDoc, DOC_STATUS, docDeadline, formatShortDate, montarTrilhas } from '../domain/documentos/status';
+import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
 interface Props {
   artifacts: Artifact[];
@@ -105,6 +106,12 @@ const TableBlock: React.FC<{
   onDrillDown: Props['onDrillDown'];
 }> = ({ block, usage, onDrillDown }) => {
   const paramTable = isParameterTable(block.headers);
+  // Ordenar clicando no título da coluna (as colunas vêm do documento)
+  const usoDe = (row: string[]) => { const n = paramTable ? parameterName(String(row[0] || '').split('\n')[0]) : ''; return n ? (usage.get(n) || []).length : 0; };
+  const getters: Record<string, (row: string[]) => string | number> = Object.fromEntries(block.headers.map((_, i) => [String(i), (row: string[]) => String(row[i] ?? '')]));
+  getters.uso = usoDe;
+  const ordem = useOrdenacao(block.rows as string[][], getters);
+  const titulo = tituloDe(ordem);
   return (
     <div className="rounded-xl border border-omni-line overflow-hidden">
       <div className="overflow-x-auto custom-scrollbar">
@@ -112,21 +119,13 @@ const TableBlock: React.FC<{
           {block.headers.length > 0 && (
             <thead className="bg-omni-mist">
               <tr>
-                {block.headers.map((h, i) => (
-                  <th key={i} className="text-left font-semibold text-omni-ink px-3.5 py-2.5 border-b border-omni-line whitespace-nowrap">
-                    {h}
-                  </th>
-                ))}
-                {paramTable && (
-                  <th className="text-right font-semibold text-omni-ink px-3.5 py-2.5 border-b border-omni-line whitespace-nowrap">
-                    Nos mapas
-                  </th>
-                )}
+                {block.headers.map((h, i) => titulo(String(i), h, { className: 'text-left font-semibold text-omni-ink px-3.5 py-2.5 border-b border-omni-line whitespace-nowrap' }))}
+                {paramTable && titulo('uso', 'Nos mapas', { className: 'text-right font-semibold text-omni-ink px-3.5 py-2.5 border-b border-omni-line whitespace-nowrap', direita: true })}
               </tr>
             </thead>
           )}
           <tbody>
-            {block.rows.map((row, r) => {
+            {ordem.ordenada.map((row, r) => {
               const name = paramTable ? parameterName(String(row[0] || '').split('\n')[0]) : '';
               const ids = name ? usage.get(name) || [] : [];
               return (

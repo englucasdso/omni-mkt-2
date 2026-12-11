@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, Copy, Check, ExternalLink, FileJson, FileText, ImageOff, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Copy, Check, Download, ExternalLink, ImageOff, Loader2 } from 'lucide-react';
 import { Artifact, ScreenItem, SnippetItem } from '../../types';
 import { fetchInventory } from '../../services/api';
 import { getActiveWorkspaceId, setActiveWorkspaceId, FALLBACK_WORKSPACES } from '../../services/workspace';
@@ -344,11 +344,7 @@ export const MapSheetPage: React.FC = () => {
         <button type="button" onClick={copyLink} className={`${btn} border border-omni-line text-omni-ink hover:bg-omni-mist`}>
           {linkCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}{linkCopied ? 'Link copiado' : 'Copiar link'}
         </button>
-        <button type="button" onClick={exportJson} className={`${btn} border border-omni-line text-omni-ink hover:bg-omni-mist`}><FileJson className="w-4 h-4" />JSON</button>
-        <button type="button" onClick={exportYaml} className={`${btn} border border-omni-line text-omni-ink hover:bg-omni-mist`}><FileText className="w-4 h-4" />YAML</button>
-        <button type="button" onClick={() => window.print()} className={`${btn} bg-omni-rubi text-white hover:bg-omni-bordo`} title="Abre a impressão: escolha &quot;Salvar como PDF&quot;">
-          <Printer className="w-4 h-4" />PDF
-        </button>
+        <MenuExportar btn={btn} onPdf={() => window.print()} onJson={exportJson} onYaml={exportYaml} />
       </header>
 
       {/* Capa / resumo */}
@@ -514,6 +510,44 @@ export const MapSheetPage: React.FC = () => {
           </p>
         </main>
       </div>
+    </div>
+  );
+};
+
+/** Um botão vermelho "Exportar" que abre os formatos: PDF (pela impressão), JSON e YAML. */
+const MenuExportar: React.FC<{ btn: string; onPdf: () => void; onJson: () => void; onYaml: () => void }> = ({ btn, onPdf, onJson, onYaml }) => {
+  const [aberto, setAberto] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setAberto(false); };
+    document.addEventListener('mousedown', fora);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, [aberto]);
+  const opcoes: [string, string, string, string, () => void][] = [
+    ['PDF', 'Para ler e imprimir', 'bg-[#FBE9EC] text-[#A3122E]', 'Abre a impressão: escolha "Salvar como PDF"', onPdf],
+    ['JSON', 'Para sistemas e automação', 'bg-[#EFF4FF] text-[#1D4ED8]', '', onJson],
+    ['YAML', 'Para revisar o contrato do mapa', 'bg-[#ECFDF3] text-[#15803D]', '', onYaml],
+  ];
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-haspopup="menu" aria-expanded={aberto}
+        className={`${btn} bg-omni-rubi text-white hover:bg-omni-bordo cursor-pointer`}>
+        <Download className="w-4 h-4" />Exportar<ChevronDown className={`w-4 h-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />
+      </button>
+      {aberto && (
+        <div role="menu" className="absolute right-0 top-11 z-20 w-[260px] bg-white border border-omni-line rounded-xl shadow-overlay p-1.5">
+          {opcoes.map(([nome, desc, cor, titulo, acao]) => (
+            <button key={nome} type="button" role="menuitem" title={titulo || undefined} onClick={() => { setAberto(false); acao(); }}
+              className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-left hover:bg-omni-mist cursor-pointer">
+              <span className={`w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-extrabold shrink-0 ${cor}`}>{nome}</span>
+              <span><span className="block text-[13px] font-semibold text-omni-ink">{nome}</span><span className="block text-[11.5px] text-omni-muted">{desc}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

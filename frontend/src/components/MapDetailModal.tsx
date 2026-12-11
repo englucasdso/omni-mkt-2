@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StatusBadge, OsStatus } from './badges/StatusBadge';
 import { HomologationBadge } from './badges/HomologationBadge';
 import { motion } from 'motion/react';
-import { 
+import { Eye, 
   X, ExternalLink, FileText, Layers, Tag, Code2, Copy, Check, 
   ChevronDown, ChevronUp, Image as ImageIcon, ArrowRight,
   Network
@@ -233,11 +233,11 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                   href={`/mapa/${encodeURIComponent(item.id)}?espaco=${getActiveWorkspaceId()}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-gray-200 dark:border-slate-700 text-xs font-ui font-medium text-gray-700 dark:text-slate-300 hover:text-bradesco-red hover:border-bradesco-red/40 bg-white dark:bg-slate-800 transition-colors"
-                  title="Abrir a visão do mapa em outra aba, com Exportar JSON, YAML e PDF"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-omni-rubi text-white text-xs font-ui font-semibold hover:bg-omni-bordo transition-colors"
+                  title="Abrir a visualização do mapa em outra aba (de lá dá para exportar em PDF, JSON e YAML)"
                 >
-                  <FileText className="w-3.5 h-3.5" />
-                  Exportar
+                  <Eye className="w-3.5 h-3.5" />
+                  Visualizar mapa
                 </a>
               )}
               {item.link && (
