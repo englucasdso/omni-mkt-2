@@ -65,6 +65,8 @@ router.put('/depara', (req, res) => {
 });
 
 router.get('/gtm/conteineres', (req, res) => responder(res, 'contêineres do Tag Manager', () => gov.conteineresGtm(opcoes(req))));
+// Relação GA4 ↔ GTM pelos mapas: o corpo leva o cabeçalho de cada mapa ({ id, ga4, gtm })
+router.post('/relacao', (req, res) => responder(res, 'relação GA4 e GTM', () => gov.relacaoMapas(req.body?.mapas, opcoes(req))));
 // Fontes de um mapa: o GA4 e o GTM que o cabeçalho do mapa aponta
 router.get('/mapa/fontes', (req, res) => responder(res, 'fontes do mapa', () => gov.fontesDoMapa(req.query.ga4, req.query.gtm, opcoes(req))));
 router.get('/gtm/historico', (req, res) => responder(res, 'histórico do Tag Manager', () => gov.historicoGtm(req.query.conta, req.query.conteiner, opcoes(req))));

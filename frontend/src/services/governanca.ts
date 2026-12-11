@@ -124,6 +124,27 @@ export const fetchGtmHistorico = (contaId: string, conteinerId: string, atualiza
   get<GtmHistorico>(`/gtm/historico?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
 export const fetchFontesDoMapa = (ga4: string, gtm: string) =>
   get<FontesDoMapa>(`/mapa/fontes?ga4=${encodeURIComponent(ga4)}&gtm=${encodeURIComponent(gtm)}`);
+/** Relação GA4 ↔ GTM pelos cabeçalhos dos mapas (chave do contêiner: "contaId:id") */
+export interface RelacaoFontes {
+  propriedades: Record<string, { mapas: string[]; conteineres: Record<string, string[]>; semGtm: string[] }>;
+  semGa4: string[];
+  /** IDs de medição (G-...) de cada propriedade, para a busca */
+  medicoes: Record<string, string[]>;
+}
+export async function fetchRelacao(mapas: { id: string; ga4: string; gtm: string }[]): Promise<RelacaoFontes> {
+  const r = await fetch('/api/governanca/relacao', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapas }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new GovernancaErro(body?.error || `Falha ao consultar (${r.status}).`, body?.etapa || null);
+  return body as RelacaoFontes;
+}
+export const chaveConteiner = (c: { contaId: string; id: string }) => `${c.contaId}:${c.id}`;
+/** Tag com o contêiner de onde veio (quando mais de um contêiner está escolhido) */
+export interface GtmTagDoConteiner extends GtmTag { conteiner: GtmConteiner }
+/** Tags de vários contêineres juntas; contêiner que falhar fica de fora */
+export async function fetchTagsDosConteineres(lista: GtmConteiner[], atualizar?: boolean): Promise<GtmTagDoConteiner[]> {
+  const partes = await Promise.all(lista.map((c) => fetchGtmTags(c.contaId, c.id, atualizar).then((r) => r.tags.map((t) => ({ ...t, conteiner: c }))).catch(() => [] as GtmTagDoConteiner[])));
+  return partes.flat();
+}
 export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/conteineres');
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
@@ -138,3 +159,9 @@ export const gravarPropriedadeEscolhida = (v: string) => gravar(K_PROP, v);
 /** Contêiner guardado como "contaId:conteinerId" */
 export const lerConteinerEscolhido = () => ler(K_CONT);
 export const gravarConteinerEscolhido = (v: string) => gravar(K_CONT, v);
+/** Contêineres escolhidos para uma propriedade (vários): { propriedade, conteineres: ["contaId:id"] } */
+const K_CONTS = 'omni.governanca.gtms';
+export function lerConteineresEscolhidos(): { propriedade: string; conteineres: string[] } | null {
+  try { const v = JSON.parse(ler(K_CONTS) || 'null'); return v && Array.isArray(v.conteineres) ? v : null; } catch { return null; }
+}
+export const gravarConteineresEscolhidos = (propriedade: string, conteineres: string[]) => gravar(K_CONTS, JSON.stringify({ propriedade, conteineres }));

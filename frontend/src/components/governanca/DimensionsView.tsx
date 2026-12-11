@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Gauge, SlidersHorizontal, Unplug } from 'lucide-react';
 import type { Artifact } from '../../types';
-import { fetchGa4Dimensoes, fetchGtmTags, GovernancaErro, type Ga4Dimensoes, type Ga4Propriedade, type GtmTag } from '../../services/governanca';
+import { chaveConteiner, fetchGa4Dimensoes, fetchTagsDosConteineres, GovernancaErro, type GtmConteiner, type Ga4Dimensoes, type Ga4Propriedade, type GtmTag } from '../../services/governanca';
 import { chaveEvento, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
@@ -40,9 +40,11 @@ export const DimensionsView: React.FC<{
   artifacts: Artifact[];
   propriedade: Ga4Propriedade | null;
   erroFonte?: GovernancaErro | null;
-  conteinerGtm?: { contaId: string; id: string } | null;
+  conteineres?: GtmConteiner[];
+  /** Busca do topo, que vale para todas as telas de Governança */
+  buscaGlobal?: string;
   onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
-}> = ({ artifacts, propriedade, erroFonte, conteinerGtm, onOpenMap }) => {
+}> = ({ artifacts, propriedade, erroFonte, conteineres, onOpenMap, buscaGlobal = '' }) => {
   const [dados, setDados] = useState<Ga4Dimensoes | null>(null);
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
@@ -63,9 +65,11 @@ export const DimensionsView: React.FC<{
 
   useEffect(() => {
     setTags([]);
-    if (!conteinerGtm) return;
-    fetchGtmTags(conteinerGtm.contaId, conteinerGtm.id).then((r) => setTags(r.tags)).catch(() => setTags([]));
-  }, [conteinerGtm?.contaId, conteinerGtm?.id]);
+    if (!conteineres?.length) return;
+    let vivo = true;
+    fetchTagsDosConteineres(conteineres).then((t) => { if (vivo) setTags(t); });
+    return () => { vivo = false; };
+  }, [(conteineres || []).map(chaveConteiner).join(',')]);
 
   // Parâmetro (pelo nome final) → telas dos mapas que o enviam
   const nosMapas = useMemo(() => {
@@ -133,10 +137,11 @@ export const DimensionsView: React.FC<{
   const usuario = porEscopo('USER');
   const semRegistro = linhas.filter((l) => !l.registrada).length;
   const semUso = linhas.filter((l) => l.registrada && !l.mapas.length && !l.tags.length).length;
-  const termo = paraBusca(busca.trim());
+  const termos = [paraBusca(buscaGlobal.trim()), paraBusca(busca.trim())].filter(Boolean);
+  const termo = termos.join(' ');
   const visiveis = linhas
     .filter((l) => (aba === 'sem_registro' ? !l.registrada : aba === 'sem_uso' ? l.registrada && !l.mapas.length && !l.tags.length : true))
-    .filter((l) => !termo || paraBusca(`${l.parametro} ${l.nomeGa4} ${l.situacao.texto} ${l.tags.join(' ')}`).includes(termo));
+    .filter((l) => { const txt = paraBusca(`${l.parametro} ${l.nomeGa4} ${l.situacao.texto} ${l.tags.join(' ')}`); return termos.every((t) => txt.includes(t)); });
   const perto = (n: number, lim: number) => lim > 0 && n / lim >= 0.9;
 
   return (
@@ -216,14 +221,14 @@ export const DimensionsView: React.FC<{
                 ))}
                 {dados && visiveis.length === 0 && (
                   <tr><td colSpan={6} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'sem_registro' ? 'Todo parâmetro dos mapas e das tags está registrado.' : aba === 'sem_uso' ? 'Toda dimensão registrada aparece em algum mapa ou tag.' : 'Nenhum parâmetro encontrado.'}
+                    {termo ? 'Nada encontrado para essa busca.' : aba === 'sem_registro' ? 'Todo parâmetro dos mapas e das tags está registrado.' : aba === 'sem_uso' ? 'Toda dimensão registrada aparece em algum mapa ou tag.' : 'Nenhum parâmetro encontrado.'}
                   </td></tr>
                 )}
               </tbody>
             </table>
           </div>
           <p className="text-xs text-omni-muted mt-3">
-            Mapas em Universal Analytics ficam de fora. {conteinerGtm ? 'As tags são as do contêiner escolhido em Tags e acionadores.' : 'Escolha um contêiner em Tags e acionadores para incluir os parâmetros das tags.'}
+            Mapas em Universal Analytics ficam de fora. {conteineres?.length ? 'As tags são as dos contêineres escolhidos em Fonte.' : 'Escolha um contêiner em Fonte para incluir os parâmetros das tags.'}
           </p>
         </>
       )}

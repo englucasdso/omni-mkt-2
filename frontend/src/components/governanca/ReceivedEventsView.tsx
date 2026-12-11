@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Activity, FileQuestion, TrendingDown, Unplug } from 'lucide-react';
+import { Activity, ExternalLink, FileQuestion, Sparkles, TrendingDown, Unplug } from 'lucide-react';
 import type { Artifact } from '../../types';
-import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Propriedade } from '../../services/governanca';
+import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Propriedade, type GtmConteiner, type GtmTag } from '../../services/governanca';
+import { linkGa4 } from '../mapSheet/NoAr';
 import { chaveEvento, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { useContextoVinculo } from '../../domain/governanca/useContextoVinculo';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
@@ -9,6 +10,7 @@ import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 
 type Aba = 'todos' | 'fora' | 'queda' | 'sem_disparo';
+type Tipo = 'personalizados' | 'padrao';
 
 /** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
 const ehAdmin = () => podeComo('admin');
@@ -27,6 +29,10 @@ interface Linha {
   serie: number[];
   variacao: number | null;
   mapas: OndeNoMapa[];
+  /** Tags do GTM que enviam o evento (ou que o evento do dataLayer aciona) */
+  tags: GtmTag[];
+  /** Evento padrão do GA4 (coletado sozinho): não precisa de mapa */
+  padrao: boolean;
   recebido: boolean;
   situacao: { tipo: TipoSituacao; texto: string; aba: Aba | null };
 }
@@ -52,15 +58,18 @@ export const ReceivedEventsView: React.FC<{
   artifacts: Artifact[];
   propriedade: Ga4Propriedade | null;
   erroFonte?: GovernancaErro | null;
-  conteinerGtm?: { contaId: string; id: string } | null;
+  conteineres?: GtmConteiner[];
   onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
-}> = ({ artifacts, propriedade, erroFonte, conteinerGtm, onOpenMap }) => {
+  /** Busca do topo, que vale para todas as telas de Governança */
+  buscaGlobal?: string;
+}> = ({ artifacts, propriedade, erroFonte, conteineres, onOpenMap, buscaGlobal = '' }) => {
   const [dados, setDados] = useState<Ga4Eventos | null>(null);
   const [erro, setErro] = useState<GovernancaErro | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [aba, setAba] = useState<Aba>('todos');
+  const [tipo, setTipo] = useState<Tipo>('personalizados');
   const [busca, setBusca] = useState('');
-  const { ctx } = useContextoVinculo(artifacts, propriedade, conteinerGtm);
+  const { ctx } = useContextoVinculo(artifacts, propriedade, conteineres);
 
   const ler = useCallback((atualizar?: boolean) => {
     if (!propriedade) return;
@@ -75,6 +84,15 @@ export const ReceivedEventsView: React.FC<{
 
   const linhas: Linha[] = useMemo(() => {
     if (!dados) return [];
+    // Tags por nome do evento GA4 e pelo evento do dataLayer que as aciona (de-para)
+    const porEvento = new Map<string, GtmTag[]>();
+    const porDataLayer = new Map<string, GtmTag[]>();
+    const junta = (m: Map<string, GtmTag[]>, k: string, t: GtmTag) => { const l = m.get(k) || []; if (!l.includes(t)) l.push(t); m.set(k, l); };
+    for (const t of ctx.tags) {
+      if (!t.ga4Evento) continue;
+      if (!t.eventoDinamico && t.nomeEvento) junta(porEvento, chaveEvento(t.nomeEvento), t);
+      for (const a of t.acionadoresDetalhe || []) if (a.eventoDataLayer?.valor) junta(porDataLayer, chaveEvento(a.eventoDataLayer.valor), t);
+    }
     const recebidos = dados.eventos.filter((e) => e.total > 0);
     const nomesRecebidos = new Set(recebidos.map((e) => chaveEvento(e.nome)));
     const out: Linha[] = recebidos.map((e) => {
@@ -87,7 +105,7 @@ export const ReceivedEventsView: React.FC<{
       else if (mapas.length) situacao = { tipo: 'ok', texto: 'Documentado', aba: null };
       else if (AUTOMATICOS.has(k)) situacao = { tipo: 'neutro', texto: 'Coletado pelo GA4', aba: null };
       else situacao = { tipo: 'candidato', texto: 'Fora do mapa', aba: 'fora' };
-      return { nome: e.nome, total: e.total, serie: e.serie, variacao, mapas, recebido: true, situacao };
+      return { nome: e.nome, total: e.total, serie: e.serie, variacao, mapas, tags: porEvento.get(k) || [], padrao: AUTOMATICOS.has(k), recebido: true, situacao };
     });
 
     // O que os mapas (GA4) documentam e não chegou com esse nome. Conta como chegando quando
@@ -111,7 +129,7 @@ export const ReceivedEventsView: React.FC<{
       const tela = (lista[0].mapa.screens || []).find((t) => t.screen_index === lista[0].telaIndice);
       const nome = (tela?.snippets || []).map((s) => s.event_raw).find((e) => e && chaveEvento(e) === k);
       out.push({
-        nome: String(nome || k), total: 0, serie: new Array(dados.dias).fill(0), variacao: null, mapas: lista, recebido: false,
+        nome: String(nome || k), total: 0, serie: new Array(dados.dias).fill(0), variacao: null, mapas: lista, tags: porDataLayer.get(k) || porEvento.get(k) || [], padrao: false, recebido: false,
         situacao: { tipo: 'neutro', texto: 'No mapa, sem disparo', aba: 'sem_disparo' },
       });
     });
@@ -120,14 +138,22 @@ export const ReceivedEventsView: React.FC<{
     return out.sort((a, b) => peso(a) - peso(b) || b.total - a.total || a.nome.localeCompare(b.nome));
   }, [dados, ctx]);
 
-  const recebidos = linhas.filter((l) => l.recebido).length;
-  const fora = linhas.filter((l) => l.situacao.aba === 'fora').length;
-  const queda = linhas.filter((l) => l.situacao.aba === 'queda').length;
-  const semDisparo = linhas.filter((l) => l.situacao.aba === 'sem_disparo').length;
-  const termo = paraBusca(busca.trim());
-  const visiveis = linhas
+  const qtdPersonalizados = linhas.filter((l) => l.recebido && !l.padrao).length;
+  const qtdPadrao = linhas.filter((l) => l.recebido && l.padrao).length;
+  const doTipo = linhas.filter((l) => (tipo === 'padrao' ? l.padrao : !l.padrao));
+  const fora = doTipo.filter((l) => l.situacao.aba === 'fora').length;
+  const queda = doTipo.filter((l) => l.situacao.aba === 'queda').length;
+  const semDisparo = doTipo.filter((l) => l.situacao.aba === 'sem_disparo').length;
+  // Busca do topo e da lista: evento, situação, mapa e tag do GTM
+  const termos = [paraBusca(buscaGlobal.trim()), paraBusca(busca.trim())].filter(Boolean);
+  const termo = termos.join(' ');
+  const visiveis = doTipo
     .filter((l) => (aba === 'todos' ? true : l.situacao.aba === aba))
-    .filter((l) => !termo || paraBusca(`${l.nome} ${l.situacao.texto} ${l.mapas.map((o) => o.mapa.titulo).join(' ')}`).includes(termo));
+    .filter((l) => {
+      const txt = paraBusca(`${l.nome} ${l.situacao.texto} ${l.mapas.map((o) => o.mapa.titulo).join(' ')} ${l.tags.map((t) => t.nome).join(' ')}`);
+      return termos.every((t) => txt.includes(t));
+    });
+  const escolherTipo = (t: Tipo) => { setTipo(t); setAba('todos'); };
   const MAX = 300;
 
   return (
@@ -146,8 +172,14 @@ export const ReceivedEventsView: React.FC<{
         </>}
       >
         {propriedade && (
-          <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
-            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
+          <div className="flex flex-wrap items-end gap-2">
+            <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
+              guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
+            <a href={linkGa4(propriedade.id)} target="_blank" rel="noreferrer"
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-omni-rubi text-white text-xs font-semibold hover:bg-omni-bordo">
+              <ExternalLink className="w-3.5 h-3.5" /> Abrir os eventos no GA4
+            </a>
+          </div>
         )}
       </CabecalhoGovernanca>
 
@@ -157,39 +189,48 @@ export const ReceivedEventsView: React.FC<{
 
       {propriedade && !erro && (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[22px]">
-            {carregando && !dados ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 mt-[22px]">
+            {carregando && !dados ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (
               <>
-                <Indicador icone={Activity} rotulo="Eventos recebidos" valor={fmt(recebidos)} detalhe="nomes diferentes em 30 dias" ativo={aba === 'todos'} onClick={() => setAba('todos')} />
-                <Indicador icone={FileQuestion} rotulo="Fora do mapa" valor={fmt(fora)} detalhe="chegam sem documentação" ativo={aba === 'fora'} onClick={() => setAba('fora')} />
+                <Indicador icone={Activity} rotulo="Personalizados" valor={fmt(qtdPersonalizados)} detalhe="eventos do banco em 30 dias" ativo={tipo === 'personalizados' && aba === 'todos'} onClick={() => escolherTipo('personalizados')} />
+                <Indicador icone={Sparkles} rotulo="Padrão do GA4" valor={fmt(qtdPadrao)} detalhe="page_view, scroll, session_start…" ativo={tipo === 'padrao' && aba === 'todos'} onClick={() => escolherTipo('padrao')} />
+                <Indicador icone={FileQuestion} rotulo="Fora do mapa" valor={fmt(fora)} detalhe="personalizados sem mapa" ativo={aba === 'fora'} onClick={() => { setTipo('personalizados'); setAba('fora'); }} />
                 <Indicador icone={TrendingDown} rotulo="Parou ou caiu" valor={fmt(queda)} detalhe="nos últimos dias" alerta={queda > 0} ativo={aba === 'queda'} onClick={() => setAba('queda')} />
                 <Indicador icone={Unplug} rotulo="No mapa, sem disparo" valor={fmt(semDisparo)} detalhe="documentados que não chegam" ativo={aba === 'sem_disparo'} onClick={() => setAba('sem_disparo')} />
               </>
             )}
           </div>
 
-          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px]">
-            <div className="flex items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3] gap-3">
-              <div className="flex items-center gap-4 min-w-0">
+          <div className="bg-white border border-[#E6E9EE] rounded-xl mt-[18px] overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between px-[18px] py-3.5 border-b border-[#EEF0F3] gap-3">
+              <div className="flex flex-wrap items-center gap-3 min-w-0">
                 <p className="text-[15px] font-bold text-omni-ink shrink-0">Eventos</p>
-                <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar evento ou mapa" />
+                <div className="flex gap-1 bg-[#F1F3F6] rounded-lg p-[3px]" role="tablist" aria-label="Tipo de evento">
+                  {([['personalizados', `Personalizados · ${fmt(qtdPersonalizados)}`], ['padrao', `Padrão do GA4 · ${fmt(qtdPadrao)}`]] as [Tipo, string][]).map(([id, rot]) => (
+                    <button key={id} type="button" role="tab" aria-selected={tipo === id} onClick={() => escolherTipo(id)}
+                      className={`text-[12.5px] px-2.5 py-1 rounded-md cursor-pointer ${tipo === id ? 'bg-white text-omni-ink font-semibold shadow-sm' : 'text-omni-ink-secondary'}`}>{rot}</button>
+                  ))}
+                </div>
+                <BuscaLista valor={busca} onChange={setBusca} placeholder="Buscar evento, mapa ou tag" />
               </div>
               <Abas<Aba> valor={aba} onChange={setAba} opcoes={[{ id: 'todos', rotulo: 'Todos' }, { id: 'fora', rotulo: 'Fora do mapa' }, { id: 'queda', rotulo: 'Parou ou caiu' }, { id: 'sem_disparo', rotulo: 'Sem disparo' }]} />
             </div>
+            {buscaGlobal.trim() && <p className="px-[18px] pt-2.5 text-xs text-omni-muted">Filtrando pela busca do topo: “{buscaGlobal.trim()}”</p>}
             <table className="w-full table-fixed text-[13px] border-collapse">
-              <colgroup><col className="w-[34%]" /><col className="w-[170px]" /><col className="w-[76px]" /><col /><col className="w-[170px]" /></colgroup>
+              <colgroup><col className="w-[25%]" /><col className="w-[150px]" /><col className="w-[64px]" /><col /><col className="w-[21%]" /><col className="w-[150px]" /></colgroup>
               <thead>
                 <tr className="bg-[#FAFBFC] border-b border-[#EEF0F3] text-[11.5px] font-semibold text-[#8A919C]">
                   <th className="text-left px-[18px] py-2.5">Evento</th>
                   <th className="text-right px-[18px] py-2.5">Disparos · 30 dias</th>
                   <th className="text-right px-[18px] py-2.5" title="Últimos 7 dias contra os 7 anteriores">7 dias</th>
-                  <th className="text-left px-[18px] py-2.5">Mapa</th>
-                  <th className="text-left px-[18px] py-2.5">Situação</th>
+                  <th className="text-left px-3 py-2.5">Mapa</th>
+                  <th className="text-left px-3 py-2.5">Tag no GTM (de-para)</th>
+                  <th className="text-left px-3 py-2.5">Situação</th>
                 </tr>
               </thead>
               <tbody>
                 {carregando && !dados && [0, 1, 2, 3, 4].map((i) => (
-                  <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={5} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
+                  <tr key={i} className="border-b border-[#F1F3F6]"><td colSpan={6} className="px-[18px] py-3"><Skeleton className="h-4 w-full" /></td></tr>
                 ))}
                 {visiveis.slice(0, MAX).map((l) => (
                   <tr key={`${l.recebido ? 'r' : 'm'}:${l.nome}`} className="border-b border-[#F1F3F6] last:border-0">
@@ -200,13 +241,14 @@ export const ReceivedEventsView: React.FC<{
                     <td className={`px-[18px] py-[11px] text-right tabular-nums text-[12.5px] ${l.variacao !== null && l.variacao <= -50 ? 'text-[#B45309] font-semibold' : 'text-omni-ink-secondary'}`}>
                       {l.variacao === null ? <span className="text-[#A0A6B0]">—</span> : `${l.variacao > 0 ? '+' : ''}${fmt(l.variacao)}%`}
                     </td>
-                    <td className="px-[18px] py-[11px] min-w-0"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></td>
-                    <td className="px-[18px] py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
+                    <td className="px-3 py-[11px] min-w-0"><div className="min-w-0 overflow-hidden"><MapasDoEvento lista={l.mapas} onOpenMap={onOpenMap} /></div></td>
+                    <td className="px-3 py-[11px] min-w-0"><TagsDoEvento tags={l.tags} /></td>
+                    <td className="px-3 py-[11px]"><Situacao tipo={l.situacao.tipo}>{l.situacao.texto}</Situacao></td>
                   </tr>
                 ))}
                 {dados && visiveis.length === 0 && (
-                  <tr><td colSpan={5} className="px-[18px] py-8 text-center text-sm text-omni-muted">
-                    {termo ? `Nada encontrado para “${busca.trim()}”.` : aba === 'fora' ? 'Todo evento recebido está ligado a um mapa.' : aba === 'queda' ? 'Nenhum evento parou ou caiu.' : aba === 'sem_disparo' ? 'Todo evento dos mapas chegou no GA4.' : 'Nenhum evento recebido.'}
+                  <tr><td colSpan={6} className="px-[18px] py-8 text-center text-sm text-omni-muted">
+                    {termo ? 'Nada encontrado para essa busca.' : aba === 'fora' ? 'Todo evento recebido está ligado a um mapa.' : aba === 'queda' ? 'Nenhum evento parou ou caiu.' : aba === 'sem_disparo' ? 'Todo evento dos mapas chegou no GA4.' : 'Nenhum evento recebido.'}
                   </td></tr>
                 )}
               </tbody>
@@ -214,10 +256,24 @@ export const ReceivedEventsView: React.FC<{
             {visiveis.length > MAX && <p className="px-[18px] py-3 text-xs text-omni-muted border-t border-[#EEF0F3]">Mostrando {fmt(MAX)} de {fmt(visiveis.length)}. Use a busca para achar o resto.</p>}
           </div>
           <p className="text-xs text-omni-muted mt-3">
-            Mapas em Universal Analytics ficam de fora do “sem disparo”. {conteinerGtm ? 'As tags são as do contêiner escolhido em Tags e acionadores.' : 'Escolha um contêiner em Tags e acionadores para o OMNI considerar as tags no cruzamento.'}
+            Mapas em Universal Analytics ficam de fora do “sem disparo”. {conteineres?.length ? 'As tags são as dos contêineres escolhidos em Fonte.' : 'Escolha um contêiner em Fonte para o OMNI considerar as tags no cruzamento.'}
           </p>
         </>
       )}
     </div>
+  );
+};
+
+/** Tags do GTM ligadas ao evento: a primeira com link e "+N" com as outras no título. */
+const TagsDoEvento: React.FC<{ tags: GtmTag[] }> = ({ tags }) => {
+  if (!tags.length) return <span className="text-[#A0A6B0]">—</span>;
+  const [t, ...outras] = tags;
+  return (
+    <span className="flex items-center gap-1.5 min-w-0" title={tags.map((x) => x.nome).join('\n')}>
+      {t.link
+        ? <a href={t.link} target="_blank" rel="noreferrer" className="truncate text-omni-ink hover:text-omni-bordo hover:underline">{t.nome}</a>
+        : <span className="truncate text-omni-ink">{t.nome}</span>}
+      {outras.length > 0 && <span className="shrink-0 text-[11px] font-semibold text-omni-muted bg-[#F1F3F6] rounded px-1.5">+{outras.length}</span>}
+    </span>
   );
 };

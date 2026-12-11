@@ -22,8 +22,8 @@ import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
-import { Ga4PropertyPicker, GtmContainerPicker } from "../components/governanca/FontePicker";
-import { lerPropriedadeEscolhida, gravarPropriedadeEscolhida, lerConteinerEscolhido, gravarConteinerEscolhido, type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
+import { FonteSeletor } from "../components/governanca/FontePicker";
+import { gravarConteinerEscolhido, type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
 import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
@@ -449,16 +449,16 @@ export default function App() {
   // Governança: propriedade do GA4 e contêiner do Tag Manager escolhidos no canto superior direito
   const [ga4Propriedade, setGa4Propriedade] = useState<Ga4Propriedade | null>(null);
   const [ga4Erro, setGa4Erro] = useState<GovernancaErro | null>(null);
-  const [gtmConteiner, setGtmConteiner] = useState<GtmConteiner | null>(null);
+  // Contêineres do GTM escolhidos (um GA4 pode ter vários): os ligados à propriedade pelos mapas
+  const [gtmConteineres, setGtmConteineres] = useState<GtmConteiner[]>([]);
   const [gtmErro, setGtmErro] = useState<GovernancaErro | null>(null);
-  const escolherPropriedade = useCallback((p: Ga4Propriedade | null) => { setGa4Propriedade(p); if (p) gravarPropriedadeEscolhida(p.id); }, []);
-  // Contêiner do GTM usado no de-para das conversões: o escolhido nesta sessão ou o último guardado
-  const conteinerParaDepara = useMemo(() => {
-    if (gtmConteiner) return { contaId: gtmConteiner.contaId, id: gtmConteiner.id };
-    const [contaId, id] = lerConteinerEscolhido().split(':');
-    return contaId && id ? { contaId, id } : null;
-  }, [gtmConteiner]);
-  const escolherConteiner = useCallback((c: GtmConteiner | null) => { setGtmConteiner(c); if (c) gravarConteinerEscolhido(`${c.contaId}:${c.id}`); }, []);
+  // Busca do topo das telas de Governança: fica guardada ao trocar de tela
+  const [buscaGovernanca, setBuscaGovernanca] = useState('');
+  const escolherFonte = useCallback((p: Ga4Propriedade | null, c: GtmConteiner[]) => {
+    setGa4Propriedade(p);
+    setGtmConteineres(c);
+    if (c[0]) gravarConteinerEscolhido(`${c[0].contaId}:${c[0].id}`);
+  }, []);
   // Mapa aberto pela Saúde da documentação: só aí mostra o que está fora do padrão
   const [detailFromHealth, setDetailFromHealth] = useState(false);
   const [detailSituations, setDetailSituations] = useState<{ label: string; hex: string }[]>([]);
@@ -1630,18 +1630,22 @@ export default function App() {
       onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
-        {appState === 'historico' ? (
-          <div className="flex items-center justify-end gap-3 w-full">
-            <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
-            <GtmContainerPicker value={gtmConteiner ? `${gtmConteiner.contaId}:${gtmConteiner.id}` : lerConteinerEscolhido()} onChange={escolherConteiner} onErro={setGtmErro} />
-          </div>
-        ) : appState === 'conversoes' || appState === 'dimensoes' || appState === 'recebidos' ? (
-          <div className="flex items-center justify-end w-full">
-            <Ga4PropertyPicker value={ga4Propriedade?.id || lerPropriedadeEscolhida()} onChange={escolherPropriedade} onErro={setGa4Erro} />
-          </div>
-        ) : appState === 'tags' ? (
-          <div className="flex items-center justify-end w-full">
-            <GtmContainerPicker value={gtmConteiner ? `${gtmConteiner.contaId}:${gtmConteiner.id}` : lerConteinerEscolhido()} onChange={escolherConteiner} onErro={setGtmErro} />
+        {appState === 'historico' || appState === 'conversoes' || appState === 'dimensoes' || appState === 'recebidos' || appState === 'tags' ? (
+          <div className="flex items-center justify-between gap-3 w-full">
+            {appState === 'historico' ? <span /> : (
+              <div className="relative w-[300px] shrink min-w-[180px]">
+                <Search className="w-3.5 h-3.5 text-omni-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input type="text" value={buscaGovernanca} onChange={(e) => setBuscaGovernanca(e.target.value)}
+                  placeholder="Buscar evento, tag ou mapa" aria-label="Buscar evento, tag ou mapa em todas as telas de Governança"
+                  className="w-full pl-8 pr-7 h-9 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink placeholder:text-omni-muted focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi" />
+                {buscaGovernanca && (
+                  <button type="button" onClick={() => setBuscaGovernanca('')} aria-label="Limpar busca" title="Limpar busca"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-omni-muted hover:text-omni-ink p-0.5 cursor-pointer"><X className="w-3 h-3" /></button>
+                )}
+              </div>
+            )}
+            <FonteSeletor artifacts={fullInventory.length > 0 ? fullInventory : results} propriedade={ga4Propriedade} conteineres={gtmConteineres}
+              onChange={escolherFonte} onErroGa4={setGa4Erro} onErroGtm={setGtmErro} />
           </div>
         ) : appState === 'journeys' ? (
           <JourneysSidebarFilters showCode={journeyShowCode} onShowCodeChange={setJourneyShowCode} />
@@ -1866,7 +1870,8 @@ export default function App() {
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 propriedade={ga4Propriedade}
                 erroFonte={ga4Erro}
-                conteinerGtm={conteinerParaDepara}
+                conteineres={gtmConteineres}
+                buscaGlobal={buscaGovernanca}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>
@@ -1878,7 +1883,8 @@ export default function App() {
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 propriedade={ga4Propriedade}
                 erroFonte={ga4Erro}
-                conteinerGtm={conteinerParaDepara}
+                conteineres={gtmConteineres}
+                buscaGlobal={buscaGovernanca}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>
@@ -1888,8 +1894,7 @@ export default function App() {
               <ChangeHistoryView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 propriedade={ga4Propriedade}
-                conteiner={gtmConteiner}
-                conteinerGtm={conteinerParaDepara}
+                conteineres={gtmConteineres}
                 erroGa4={ga4Erro}
                 erroGtm={gtmErro}
                 onOpenMap={abrirMapaNaTela}
@@ -1902,7 +1907,8 @@ export default function App() {
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
                 propriedade={ga4Propriedade}
                 erroFonte={ga4Erro}
-                conteinerGtm={conteinerParaDepara}
+                conteineres={gtmConteineres}
+                buscaGlobal={buscaGovernanca}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>
@@ -1911,8 +1917,9 @@ export default function App() {
             <ErrorBoundary area="as Tags e acionadores" resetKey={appState}>
               <TagsTriggersView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
-                conteiner={gtmConteiner}
+                conteineres={gtmConteineres}
                 erroFonte={gtmErro}
+                buscaGlobal={buscaGovernanca}
                 onOpenMap={abrirMapaNaTela}
               />
             </ErrorBoundary>

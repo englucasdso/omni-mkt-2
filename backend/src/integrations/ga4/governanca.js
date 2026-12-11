@@ -512,3 +512,40 @@ export async function fontesDoMapa(ga4Bruto, gtmBruto, { atualizar = false } = {
   }
   return out;
 }
+
+/* ---------------- Relação GA4 ↔ GTM pelos mapas ---------------- */
+
+/**
+ * Monta, a partir do cabeçalho de cada mapa, quais contêineres do GTM cada propriedade do GA4
+ * usa (puro, para testar). Um GA4 pode ter vários GTMs. Só vale o que o mapa informa.
+ * mapas: [{ id, ga4, gtm }] (texto bruto do cabeçalho)
+ */
+export function montarRelacao(mapas, indice, conteineres) {
+  const porPublico = new Map((conteineres || []).map((c) => [String(c.publicId).toUpperCase(), c]));
+  const propriedades = {};
+  const semGa4 = [];
+  for (const m of mapas || []) {
+    const ids = lerIdsDoCabecalho(m.ga4, m.gtm);
+    const achou = (ids.medicoes.length || ids.numeros.length) ? acharPropriedade(ids, indice) : null;
+    if (!achou) { semGa4.push(m.id); continue; }
+    const pid = achou.propriedade.id;
+    const p = propriedades[pid] || (propriedades[pid] = { mapas: [], conteineres: {}, semGtm: [] });
+    p.mapas.push(m.id);
+    const conhecidos = ids.conteineres.map((x) => porPublico.get(x)).filter(Boolean);
+    if (!conhecidos.length) { p.semGtm.push(m.id); continue; }
+    for (const c of conhecidos) {
+      const chave = `${c.contaId}:${c.id}`;
+      (p.conteineres[chave] || (p.conteineres[chave] = [])).push(m.id);
+    }
+  }
+  return { propriedades, semGa4 };
+}
+
+/** Relação GA4 ↔ GTM a partir dos cabeçalhos dos mapas (lê o índice de fluxos e os contêineres guardados). */
+export async function relacaoMapas(mapas, { atualizar = false } = {}) {
+  const lista = Array.isArray(mapas) ? mapas.slice(0, 20000).map((m) => ({ id: String(m?.id || ''), ga4: String(m?.ga4 || '').slice(0, 500), gtm: String(m?.gtm || '').slice(0, 500) })) : [];
+  const [indice, gtm] = await Promise.all([indiceFluxos({ atualizar }), conteineresGtm({ atualizar }).catch(() => ({ itens: [] }))]);
+  const medicoes = {};
+  for (const f of indice.fluxos || []) if (f.medicao) (medicoes[f.propriedade] || (medicoes[f.propriedade] = [])).push(f.medicao);
+  return { ...montarRelacao(lista, indice, gtm.itens), medicoes };
+}

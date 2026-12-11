@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ExternalLink, GitCommitHorizontal, Minus, PenLine, Plus, Star, Trash2 } from 'lucide-react';
 import type { Artifact } from '../../types';
 import {
-  fetchGa4Historico, fetchGtmHistorico, fetchGtmTags, GovernancaErro,
+  chaveConteiner, fetchGa4Historico, fetchGtmHistorico, fetchTagsDosConteineres, GovernancaErro,
   type Ga4Historico, type Ga4Propriedade, type GtmConteiner, type GtmHistorico, type GtmTag, type Mudanca,
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
@@ -47,14 +47,13 @@ const TRINTA_DIAS = 30 * 86_400_000;
 export const ChangeHistoryView: React.FC<{
   artifacts: Artifact[];
   propriedade: Ga4Propriedade | null;
-  conteiner: GtmConteiner | null;
-  conteinerGtm: { contaId: string; id: string } | null;
+  conteineres: GtmConteiner[];
   erroGa4?: GovernancaErro | null;
   erroGtm?: GovernancaErro | null;
   onOpenMap: (mapa: Artifact, telaIndice?: number) => void;
-}> = ({ artifacts, propriedade, conteiner, conteinerGtm, erroGa4, erroGtm, onOpenMap }) => {
+}> = ({ artifacts, propriedade, conteineres, erroGa4, erroGtm, onOpenMap }) => {
   const [ga4, setGa4] = useState<Ga4Historico | null>(null);
-  const [gtm, setGtm] = useState<GtmHistorico | null>(null);
+  const [gtms, setGtms] = useState<GtmHistorico[] | null>(null);
   const [tags, setTags] = useState<GtmTag[]>([]);
   const [erro4, setErro4] = useState<GovernancaErro | null>(null);
   const [erroG, setErroG] = useState<GovernancaErro | null>(null);
@@ -70,13 +69,15 @@ export const ChangeHistoryView: React.FC<{
     fetchGa4Historico(propriedade.id, atualizar).then(setGa4).catch((e) => { setGa4(null); setErro4(comoErro(e)); }).finally(() => setLendo4(false));
   }, [propriedade]);
   const lerGtm = useCallback((atualizar?: boolean) => {
-    if (!conteinerGtm) return;
+    if (!conteineres.length) return;
     setLendoG(true); setErroG(null);
-    fetchGtmHistorico(conteinerGtm.contaId, conteinerGtm.id, atualizar).then(setGtm).catch((e) => { setGtm(null); setErroG(comoErro(e)); }).finally(() => setLendoG(false));
-    fetchGtmTags(conteinerGtm.contaId, conteinerGtm.id).then((r) => setTags(r.tags)).catch(() => setTags([]));
-  }, [conteinerGtm?.contaId, conteinerGtm?.id]);
+    // Um histórico por contêiner escolhido; o que falhar fica de fora (o primeiro erro aparece)
+    Promise.all(conteineres.map((c) => fetchGtmHistorico(c.contaId, c.id, atualizar).catch((e) => { setErroG(comoErro(e)); return null; })))
+      .then((l) => setGtms(l.filter(Boolean) as GtmHistorico[])).finally(() => setLendoG(false));
+    fetchTagsDosConteineres(conteineres).then(setTags);
+  }, [conteineres.map(chaveConteiner).join(',')]);
   useEffect(() => { setGa4(null); lerGa4(); }, [lerGa4]);
-  useEffect(() => { setGtm(null); lerGtm(); }, [lerGtm]);
+  useEffect(() => { setGtms(null); lerGtm(); }, [lerGtm]);
 
   // Mapas tocados por uma mudança: tag (pelo acionador ou nome do evento) e conversão (pelo nome)
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
@@ -93,11 +94,12 @@ export const ChangeHistoryView: React.FC<{
 
   const entradas: Entrada[] = useMemo(() => {
     const out: Entrada[] = [];
-    for (const v of gtm?.versoes || []) {
+    const varios = (gtms || []).length > 1;
+    for (const g of gtms || []) for (const v of g.versoes) {
       if (!v.criadaEm) continue;
       out.push({
-        chave: `gtm:${v.id}`, origem: 'gtm', em: v.criadaEm, link: v.link, publicada: v.publicada,
-        titulo: `Versão ${v.id}${v.nome ? ` · ${v.nome}` : ''}`,
+        chave: `gtm:${g.conteiner.publicId}:${v.id}`, origem: 'gtm', em: v.criadaEm, link: v.link, publicada: v.publicada,
+        titulo: `${varios ? `${g.conteiner.nome} · ` : ''}Versão ${v.id}${v.nome ? ` · ${v.nome}` : ''}`,
         subtitulo: v.descricao || (v.mudancas === null ? 'Versão mais antiga lida: sem comparação com a anterior.' : ''),
         mudancas: v.mudancas || [],
       });
@@ -123,7 +125,7 @@ export const ChangeHistoryView: React.FC<{
       }
     }
     return out.sort((a, b) => b.em.localeCompare(a.em));
-  }, [gtm, ga4]);
+  }, [gtms, ga4]);
 
   const termo = paraBusca(busca.trim());
   const visiveis = entradas
@@ -145,8 +147,8 @@ export const ChangeHistoryView: React.FC<{
   const removidos = entradas.filter(recente).reduce((n, e) => n + e.mudancas.filter((m) => m.acao === 'removido').length, 0);
   const tagsComMapa = entradas.filter((e) => e.origem === 'gtm' && recente(e))
     .reduce((n, e) => n + e.mudancas.filter((m) => m.tipo === 'tag' && mapasDa(m).length > 0).length, 0);
-  const carregando = (lendo4 && !ga4) || (lendoG && !gtm);
-  const temFonte = Boolean(propriedade || conteinerGtm);
+  const carregando = (lendo4 && !ga4) || (lendoG && !gtms);
+  const temFonte = Boolean(propriedade || conteineres.length);
 
   return (
     <div className="pb-20">
@@ -162,9 +164,9 @@ export const ChangeHistoryView: React.FC<{
           <Legenda tipo="alerta" rotulo="Removido">O item deixou de existir. Se um mapa usa, ele precisa ser revisto.</Legenda>
         </>}
       >
-        {conteinerGtm && (
-          <Fonte cor="#246FDB" nome="Tag Manager" detalhe={gtm?.conteiner.publicId || conteiner?.publicId || 'contêiner'}
-            guardadoEm={gtm?.guardadoEm} podeAtualizar={ehAdmin()} atualizando={lendoG} onAtualizar={() => lerGtm(true)} />
+        {conteineres.length > 0 && (
+          <Fonte cor="#246FDB" nome="Tag Manager" detalhe={conteineres.length === 1 ? conteineres[0].publicId : `${conteineres.length} contêineres`}
+            guardadoEm={gtms?.[0]?.guardadoEm} podeAtualizar={ehAdmin()} atualizando={lendoG} onAtualizar={() => lerGtm(true)} />
         )}
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={propriedade.nome}
@@ -173,20 +175,20 @@ export const ChangeHistoryView: React.FC<{
       </CabecalhoGovernanca>
 
       {!temFonte && <AvisoFonte titulo="Escolha uma propriedade do GA4 ou um contêiner do Tag Manager" mensagem="Use os seletores no canto superior direito. Dá para ver os dois juntos." />}
-      {!conteinerGtm && erroGtm && <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroGtm.message} dica={dicaPorEtapa(erroGtm.etapa, noServidor())} />}
+      {!conteineres.length && erroGtm && <AvisoFonte titulo="Não foi possível ler o Tag Manager agora" mensagem={erroGtm.message} dica={dicaPorEtapa(erroGtm.etapa, noServidor())} />}
       {!propriedade && erroGa4 && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erroGa4.message} dica={dicaPorEtapa(erroGa4.etapa, noServidor())} />}
       {erroG && <AvisoFonte titulo="Não foi possível ler o histórico do Tag Manager" mensagem={erroG.message} dica={dicaPorEtapa(erroG.etapa, noServidor())} />}
       {erro4 && <AvisoFonte titulo="Não foi possível ler a configuração do GA4" mensagem={erro4.message} dica={dicaPorEtapa(erro4.etapa, noServidor())} />}
-      {gtm?.aviso && <p className="mt-3 text-xs text-[#B45309]">{gtm.aviso}</p>}
+      {(gtms || []).filter((g) => g.aviso).map((g) => <p key={g.conteiner.publicId} className="mt-3 text-xs text-[#B45309]">{gtms!.length > 1 ? `${g.conteiner.nome}: ` : ''}{g.aviso}</p>)}
 
       {temFonte && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 mt-[22px]">
             {carregando ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (
               <>
-                <Indicador icone={GitCommitHorizontal} rotulo="Versões do Tag Manager" valor={conteinerGtm ? fmt(versoes30) : '—'} detalhe="criadas nos últimos 30 dias" onClick={conteinerGtm ? () => setOrigem('gtm') : undefined} ativo={origem === 'gtm'} />
+                <Indicador icone={GitCommitHorizontal} rotulo="Versões do Tag Manager" valor={conteineres.length ? fmt(versoes30) : '—'} detalhe="criadas nos últimos 30 dias" onClick={conteineres.length ? () => setOrigem('gtm') : undefined} ativo={origem === 'gtm'} />
                 <Indicador icone={Star} rotulo="Mudanças no GA4" valor={propriedade ? fmt(mudancasGa4) : '—'} detalhe="nos últimos 30 dias" onClick={propriedade ? () => setOrigem('ga4') : undefined} ativo={origem === 'ga4'} />
-                <Indicador icone={PenLine} rotulo="Tags com mapa alteradas" valor={conteinerGtm ? fmt(tagsComMapa) : '—'} detalhe="conferir se o mapa acompanhou" alerta={tagsComMapa > 0} />
+                <Indicador icone={PenLine} rotulo="Tags com mapa alteradas" valor={conteineres.length ? fmt(tagsComMapa) : '—'} detalhe="conferir se o mapa acompanhou" alerta={tagsComMapa > 0} />
                 <Indicador icone={Trash2} rotulo="Itens removidos" valor={fmt(removidos)} detalhe="nos últimos 30 dias" alerta={removidos > 0} />
               </>
             )}
@@ -205,7 +207,7 @@ export const ChangeHistoryView: React.FC<{
             {!carregando && porDia.length === 0 && (
               <p className="px-[18px] py-8 text-center text-sm text-omni-muted">
                 {termo ? `Nada encontrado para “${busca.trim()}”.`
-                  : origem === 'ga4' || (!conteinerGtm && propriedade) ? 'Nenhuma mudança no GA4 desde a primeira leitura. As próximas mudanças aparecem aqui.' : 'Nenhuma mudança encontrada.'}
+                  : origem === 'ga4' || (!conteineres.length && propriedade) ? 'Nenhuma mudança no GA4 desde a primeira leitura. As próximas mudanças aparecem aqui.' : 'Nenhuma mudança encontrada.'}
               </p>
             )}
             {!carregando && porDia.map(([dia, lista]) => (
