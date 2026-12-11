@@ -15,9 +15,6 @@ import { getMapStatusMetrics } from '../domain/status';
 import { findArtifactValueIssues, findPatternIssues } from '../domain/quality/valueQuality';
 import { HoverHint } from './HoverHint';
 import { getActiveWorkspaceId } from '../services/workspace';
-import { useNoArDoMapa } from '../domain/governanca/mapaNoAr';
-import { mapHeader } from '../domain/export/mapContract';
-import { CelulaGa4, CelulaGtm, FaixaNoAr, QuadroNoAr } from './mapSheet/NoAr';
 
 interface MapDetailModalProps {
   item: Artifact | null;
@@ -28,8 +25,6 @@ interface MapDetailModalProps {
   onViewInTree?: (id: string) => void;
   /** Situação do mapa na Saúde da documentação (ex.: Desperdício), quando aberto por lá */
   situations?: { label: string; hex: string }[];
-  /** Base inteira, para cruzar o mapa com o GA4 e o Tag Manager (eventos usados por outros mapas) */
-  artifacts?: Artifact[];
 }
 
 export const MapDetailModal: React.FC<MapDetailModalProps> = ({ 
@@ -39,8 +34,7 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
   initialScreenId,
   initialSnippetIndex,
   onViewInTree,
-  situations,
-  artifacts
+  situations
 }) => {
   const [activeTab, setActiveTab] = useState<'telas' | 'parametros' | 'padroes' | 'detalhes'>(initialTab || 'telas');
   const [copiedSnippetId, setCopiedSnippetId] = useState<string | null>(null);
@@ -126,9 +120,6 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
     };
   }, [item, onClose]);
 
-  // O mapa "no ar": GA4 e Tag Manager que o cabeçalho do mapa aponta (os mesmos da visão do mapa)
-  const noAr = useNoArDoMapa(item && checkIsMap(item) ? item : null, artifacts || []);
-
   if (!item) return null;
 
   const screens = item.screens || [];
@@ -141,8 +132,6 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
   const valueIssueCount = Array.from(valueIssues.values()).reduce((acc, m) => acc + m.size, 0);
   const isDoc = isDocumentation(item);
   const isMap = checkIsMap(item);
-  const ids = mapHeader(item);
-  const carregandoNoAr = noAr.estado === 'carregando';
   
   const artifactBadgeLabel = getArtifactTypeLabel(item.artifact_type);
 
@@ -358,28 +347,6 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
             </div>
           )}
 
-          {/* GA4 e Tag Manager do cabeçalho do mapa, com o resumo "no ar" */}
-          {isMap && (
-            <div className="mt-3 space-y-2">
-              {(ids.ga4 || ids.gtm) && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {[
-                    ['Propriedade GA4 / Stream', ids.ga4, <CelulaGa4 key="ga4" bruto={ids.ga4} fontes={noAr.fontes} carregando={carregandoNoAr} />],
-                    ['GTM', ids.gtm, <CelulaGtm key="gtm" bruto={ids.gtm} fontes={noAr.fontes} versao={noAr.versao} carregando={carregandoNoAr} />],
-                  ].map(([rotulo, bruto, celula]) => (
-                    <div key={String(rotulo)} className="px-3 py-2 rounded-xl border border-omni-line bg-white text-xs">
-                      <p className="text-[11px] text-omni-muted mb-0.5">{rotulo}</p>
-                      <div className="font-semibold text-omni-ink break-words">{bruto ? celula : <span className="font-normal text-omni-muted">Não informado no cabeçalho</span>}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-              {carregandoNoAr && (ids.ga4 || ids.gtm)
-                ? <p className="text-xs text-omni-muted">Consultando o GA4 e o Tag Manager…</p>
-                : <FaixaNoAr temGa4={noAr.temGa4} temGtm={noAr.temGtm} ga4Bruto={ids.ga4} gtmBruto={ids.gtm} resumo={noAr.resumo} />}
-            </div>
-          )}
-
           {/* 3. NAVEGAÇÃO POR ABAS */}
           <div className="flex items-center gap-1 mt-5 border-b border-gray-200 dark:border-slate-800 -mb-6">
             {tabs.map(tab => {
@@ -555,10 +522,6 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                             <div className="text-xs text-gray-500 dark:text-slate-400 bg-white dark:bg-slate-800 p-2.5 rounded-lg border border-gray-200 dark:border-slate-700">
                               <span className="font-semibold text-gray-700 dark:text-slate-300">Observações adicionais:</span> {screen.additional_information}
                             </div>
-                          )}
-
-                          {isMap && noAr.estado === 'pronto' && noAr.porTela.get(screen.screen_index) && (
-                            <QuadroNoAr noAr={noAr.porTela.get(screen.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} />
                           )}
                         </div>
                       )}

@@ -2528,7 +2528,6 @@ export default function App() {
         initialSnippetIndex={detailTarget?.snippetIndex}
         onViewInTree={handleViewInTree}
         situations={detailFromHealth ? detailSituations : undefined}
-        artifacts={fullInventory}
         onClose={() => {
           setDetailModalItem(null);
           setDetailTarget(null);
