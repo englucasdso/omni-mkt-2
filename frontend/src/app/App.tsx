@@ -67,7 +67,7 @@ const ChangeHistoryView = lazyView(() => import("../components/governanca/Change
 const DimensionsView = lazyView(() => import("../components/governanca/DimensionsView").then((m) => m.DimensionsView));
 const ConversionEventsView = lazyView(() => import("../components/governanca/ConversionEventsView").then((m) => m.ConversionEventsView));
 const TagsTriggersView = lazyView(() => import("../components/governanca/TagsTriggersView").then((m) => m.TagsTriggersView));
-const CanonicalInsightsDashboard = lazyView(() => import("../components/CanonicalInsightsDashboard").then((m) => m.CanonicalInsightsDashboard));
+const InsightsView = lazyView(() => import("../components/insights/InsightsView").then((m) => m.InsightsView));
 
 const GraphView = ({ 
   data, 
@@ -1959,7 +1959,7 @@ export default function App() {
             </ErrorBoundary>
           )}
 
-          {/* Canonical Insights Dashboard */}
+          {/* Insights: visão de gestão */}
           {appState === "insights" && baseLoading && <ViewSkeleton kind="insights" />}
           {appState === "insights" && !baseLoading && (
             <motion.section 
@@ -1968,20 +1968,13 @@ export default function App() {
               className="summary pb-20"
             >
               <ErrorBoundary area="os Insights">
-              <CanonicalInsightsDashboard 
+              <InsightsView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
-                onOpenMap={(art) => setDetailModalItem(art)}
                 onDrillDown={handleInsightDrillDown}
-                onFilterByProduct={(prod) => {
-                  setInventoryFilters(f => ({ ...f, produto: [prod] }));
-                  setAppState("inventory_table");
-                }}
                 selectedProductFilter={insightsProductFilter}
-                onProductFilterChange={setInsightsProductFilter}
                 selectedSubprodutoFilter={insightsSubprodutoFilter}
-                onSubprodutoFilterChange={setInsightsSubprodutoFilter}
                 selectedMeasurementFilter={insightsMeasurementFilter}
-                onMeasurementFilterChange={setInsightsMeasurementFilter}
+                ultimaSincronizacao={canSync ? (lastSync || serverLastSync) : serverLastSync}
               />
               </ErrorBoundary>
             </motion.section>

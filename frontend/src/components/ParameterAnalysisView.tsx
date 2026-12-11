@@ -31,7 +31,8 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
 }) => {
   const [localSearchTerm, setLocalSearchTerm] = useState('');
   // Por chave (o que já existia) ou por valor (o que está escrito na chave, como os CTAs)
-  const [modo, setModo] = useState<'chave' | 'valor'>('chave');
+  // Quem chega pelo link "Ver todos" dos CTAs (Insights) já abre em Por valor
+  const [modo, setModo] = useState<'chave' | 'valor'>(() => (new URLSearchParams(window.location.search).get('modo') === 'valor' ? 'valor' : 'chave'));
   const effectiveSearchTerm = searchTerm !== undefined ? searchTerm : localSearchTerm;
   const [selectedParamKey, setSelectedParamKey] = useState<string | null>(null);
   const [selectedDistinctValue, setSelectedDistinctValue] = useState<string | null>(null);
