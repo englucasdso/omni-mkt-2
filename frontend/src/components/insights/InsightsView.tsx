@@ -117,9 +117,9 @@ export const InsightsView: React.FC<{
   useEffect(() => {
     fetchDocuments()
       .then(({ documentos }) => {
-        const comPrazo = documentos.map((d) => ({ d, p: docDeadline(d) }));
+        const comPrazo = (Array.isArray(documentos) ? documentos : []).map((d) => ({ d, p: docDeadline(d) }));
         setDocs({
-          total: documentos.length,
+          total: comPrazo.length,
           emDia: comPrazo.filter((x) => x.p.key !== 'vencido').length,
           vencidos: comPrazo.filter((x) => x.p.key === 'vencido').sort((a, b) => a.p.daysLeft - b.p.daysLeft).map((x) => ({ ...x.d, dias: Math.abs(x.p.daysLeft) })),
         });

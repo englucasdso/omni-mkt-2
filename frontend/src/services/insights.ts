@@ -8,13 +8,20 @@ async function json<T>(res: Response): Promise<T> {
   return body as T;
 }
 
+/** Servidor sem a rota (arquivos novos copiados sem reiniciar): avisa em vez de quebrar a tela. */
+const SERVIDOR_DESATUALIZADO = 'O servidor do OMNI ainda não tem o histórico da Insights. Reinicie o servidor depois de copiar os arquivos novos.';
+function fotosDe(body: { fotos?: unknown }): FotoInsights[] {
+  if (!Array.isArray(body?.fotos)) throw new Error(SERVIDOR_DESATUALIZADO);
+  return body.fotos.filter((f): f is FotoInsights => Boolean(f && typeof f === 'object' && typeof (f as FotoInsights).data === 'string'));
+}
+
 export const fetchHistoricoInsights = async () =>
-  (await json<{ fotos: FotoInsights[] }>(await safeFetch('/api/insights/historico'))).fotos;
+  fotosDe(await json<{ fotos?: unknown }>(await safeFetch('/api/insights/historico')));
 
 export const registrarFotoInsights = async (foto: Omit<FotoInsights, 'data'>) =>
-  (await json<{ fotos: FotoInsights[] }>(await safeFetch('/api/insights/historico', {
+  fotosDe(await json<{ fotos?: unknown }>(await safeFetch('/api/insights/historico', {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(foto),
-  }))).fotos;
+  })));
 
 /** Baixa um arquivo gerado no navegador (CSV) ou devolvido pelo servidor (PDF). */
 export function baixarArquivo(conteudo: Blob, nome: string) {
@@ -55,7 +62,7 @@ export async function baixarRelatorioPdf(html: string, nome: string): Promise<'b
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html, nome }),
     });
     if (res.status === 400 || res.status === 413 || res.status === 429) await json(res);
-    if (!res.ok) throw new Error('servidor');
+    if (!res.ok || !(res.headers.get('Content-Type') || '').includes('application/pdf')) throw new Error('servidor');
     baixarArquivo(await res.blob(), `${nome}.pdf`);
     return 'baixado';
   } catch (e: any) {
