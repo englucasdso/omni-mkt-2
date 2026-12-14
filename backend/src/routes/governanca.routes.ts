@@ -1,8 +1,9 @@
 /**
  * Governança com GA4 e Tag Manager: leitura para todos que entram no OMNI.
  * O login do Google e o proxy são configurados só na máquina do servidor
- * (tela de teste do GA4); aqui só se consulta, com resposta guardada por 30 min.
- * Forçar a atualização (?atualizar=1) só vale na máquina do servidor.
+ * (tela de teste do GA4); aqui só se consulta a base local, que a sincronização
+ * (manual ou a cada poucas horas) mantém em dia. Forçar (?atualizar=1) e
+ * sincronizar só valem na máquina do servidor.
  */
 import { Router, Request, Response } from 'express';
 // @ts-ignore - módulo em JavaScript
@@ -14,8 +15,18 @@ import * as gov from '../integrations/ga4/governanca.js';
 import * as depara from '../repositories/deparaRepository.js';
 // @ts-ignore - módulo em JavaScript
 import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
+// @ts-ignore - módulo em JavaScript
+import * as sinc from '../integrations/ga4/sincronizacaoGoogle.js';
 
 const router = Router();
+
+// Sincronização do GA4 e do Tag Manager com a base local: todos veem a situação; só o admin dispara
+router.get('/sincronizacao', (_req, res) => res.json(sinc.situacao()));
+router.post('/sincronizar', (req, res) => {
+  if (!temPapel(req, 'admin')) return res.status(403).json({ error: 'Só a máquina do servidor sincroniza o GA4 e o Tag Manager.' });
+  const r = sinc.sincronizar('manual');
+  res.status(r.iniciada ? 202 : 409).json({ ...r, situacao: sinc.situacao() });
+});
 
 const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && temPapel(req, 'admin') });
 
@@ -34,21 +45,13 @@ router.get('/ga4/eventos', (req, res) => responder(res, 'eventos do GA4', () => 
 router.get('/ga4/regras', (req, res) => responder(res, 'regras de criar evento do GA4', () => gov.regrasGa4(req.query.propriedade, opcoes(req))));
 router.get('/ga4/dimensoes', (req, res) => responder(res, 'dimensões do GA4', () => gov.dimensoesGa4(req.query.propriedade, opcoes(req))));
 
-// Histórico do GA4: compara a configuração de agora com a última lida e guarda o que mudou.
-// Leituras seguidas dentro de 30 minutos reaproveitam a anterior.
-const ultimaFoto = new Map<string, number>();
+// Histórico do GA4: o que foi guardado na última sincronização; sem nada guardado, lê agora.
 router.get('/ga4/historico', (req, res) => responder(res, 'histórico do GA4', async () => {
   const pid = String(req.query.propriedade || '').replace(/\D/g, '');
-  const atualizar = opcoes(req).atualizar;
   const guardado = historicoGa4.obter(pid);
-  if (pid && guardado && !atualizar && Date.now() - (ultimaFoto.get(pid) || 0) < 30 * 60_000) return { propriedade: pid, ...semFoto(guardado) };
-  const foto = await gov.fotoGa4(pid);
-  // Se as regras não puderam ser lidas agora, mantém as da foto anterior (não é remoção)
-  const itens = foto.regrasLidas ? foto.itens : [...foto.itens, ...((guardado?.foto || []).filter((i: any) => i.tipo === 'regra'))];
-  const mudancas = guardado ? gov.diffFotos(guardado.foto, itens) : [];
-  const salvo = historicoGa4.registrar(pid, itens, mudancas);
-  ultimaFoto.set(pid, Date.now());
-  return { propriedade: pid, ...semFoto(salvo), regrasLidas: foto.regrasLidas };
+  if (pid && guardado && !opcoes(req).atualizar) return { propriedade: pid, ...semFoto(guardado) };
+  const salvo = await sinc.atualizarHistoricoGa4(pid);
+  return { propriedade: pid, ...semFoto(salvo), regrasLidas: salvo.regrasLidas };
 }));
 function semFoto(h: any) {
   const conversoes = (h.foto || []).filter((i: any) => i.tipo === 'conversao' && i.criadoEm).map((i: any) => ({ nome: i.nome, criadoEm: i.criadoEm }));

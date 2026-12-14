@@ -5,6 +5,8 @@ import fs from 'fs';
 import path from 'path';
 
 process.env.OMNI_SECRETS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-'));
+// A base local do Google grava em disco: nos testes, numa pasta temporária
+process.env.OMNI_DATA_DIR = process.env.OMNI_DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'omni-gov-dados-'));
 const { montarEventos, diffVersoes, diffFotos, lerIdsDoCabecalho, acharPropriedade, montarRelacao, guardado, validadeDe, limparCache } = await import('../src/integrations/ga4/governanca.js');
 
 const hoje = new Date(2026, 11, 8); // 08/12/2026: série vai de 08/11 a 07/12

@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAler
 import type { Artifact } from '../../types';
 import { ROTULO_VIA, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { AcoesDoTopo, Botao, Segmento } from '../ui/Botao';
+import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -109,26 +110,99 @@ export const MapasDoEvento: React.FC<{ lista: OndeNoMapa[] | undefined; onOpenMa
 /** Texto para busca: sem acento, minúsculo. */
 export const paraBusca = (t: string) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Etiqueta da fonte: de onde vêm os dados e quando foram lidos. */
+const quandoFoi = (iso: string) => {
+  const d = new Date(iso);
+  const hoje = new Date();
+  const ontem = new Date(hoje.getTime() - 86_400_000);
+  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === hoje.toDateString()) return `hoje às ${hora}`;
+  if (d.toDateString() === ontem.toDateString()) return `ontem às ${hora}`;
+  return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
+};
+
+/**
+ * Etiqueta da fonte: de onde vêm os dados e de quando é a base local.
+ * Na máquina do servidor, o botão "Sincronizar GA4 e GTM" relê tudo no Google
+ * (com progresso) e, no fim, chama onAtualizar para a tela ler a base nova.
+ */
 export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void; aviso?: string }> = ({
-  cor, nome, detalhe, guardadoEm, podeAtualizar, atualizando, onAtualizar, aviso,
+  cor, nome, detalhe, guardadoEm, podeAtualizar, onAtualizar, aviso,
 }) => (
   <div className="mt-3.5 flex items-center gap-2 flex-wrap">
     <span className="inline-flex items-center gap-2 text-[12.5px] text-omni-ink-secondary bg-white border border-omni-line rounded-full px-3 py-1.5">
       <span className="w-2 h-2 rounded-full" style={{ background: cor }} aria-hidden="true" />
       Fonte: <b className="font-semibold text-omni-ink">{nome}</b> · {detalhe}
-      {guardadoEm && <> · lido às {new Date(guardadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</>}
+      {guardadoEm && <> · atualizado {quandoFoi(guardadoEm)}</>}
     </span>
-    {podeAtualizar && onAtualizar && (
-      <AcoesDoTopo>
-        <Botao onClick={onAtualizar} disabled={atualizando} icone={({ className }) => <RefreshCw className={`${className} ${atualizando ? 'animate-spin' : ''}`} />}>
-          {atualizando ? 'Lendo...' : `Ler ${nome} de novo`}
-        </Botao>
-      </AcoesDoTopo>
-    )}
-      {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
+    {podeAtualizar && onAtualizar && <SincronizarGoogle onConcluir={onAtualizar} />}
+    {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
   </div>
 );
+
+/** Botão do topo "Sincronizar GA4 e GTM", com o andamento e o motivo quando não dá para rodar. */
+export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onConcluir }) => {
+  const [sit, setSit] = useState<SituacaoSincronizacaoGoogle | null>(null);
+  const [aviso, setAviso] = useState('');
+  const acompanhando = useRef(false);
+  const concluir = useRef(onConcluir);
+  concluir.current = onConcluir;
+
+  const acompanhar = React.useCallback(() => {
+    if (acompanhando.current) return;
+    acompanhando.current = true;
+    const passo = async () => {
+      try {
+        const s = await fetchSincronizacaoGoogle();
+        setSit(s);
+        if (s.rodando) { setTimeout(passo, 1500); return; }
+        acompanhando.current = false;
+        if (s.erro) setAviso(`A sincronização parou: ${s.erro}`);
+        else if (s.falhas.length) setAviso(`Sincronizado, com ${s.falhas.length} ${s.falhas.length === 1 ? 'leitura que falhou' : 'leituras que falharam'} (ficou a anterior).`);
+        concluir.current?.();
+      } catch {
+        acompanhando.current = false;
+      }
+    };
+    passo();
+  }, []);
+
+  // Se já tem uma rodando (automática ou de outra aba), acompanha
+  useEffect(() => {
+    fetchSincronizacaoGoogle().then((s) => { setSit(s); if (s.rodando) acompanhar(); }).catch(() => {});
+  }, [acompanhar]);
+
+  const iniciar = async () => {
+    setAviso('');
+    try {
+      const r = await sincronizarGoogle();
+      setSit(r.situacao);
+      if (r.iniciada || r.situacao?.rodando) acompanhar();
+      else if (r.motivo) setAviso(r.motivo);
+    } catch (e: any) {
+      setAviso(String(e?.message || e));
+    }
+  };
+
+  const rodando = Boolean(sit?.rodando);
+  return (
+    <>
+      <AcoesDoTopo>
+        <Botao onClick={iniciar} disabled={rodando} title={sit?.ultimaOk ? `Última sincronização completa: ${quandoFoi(sit.ultimaOk)}` : undefined}
+          icone={({ className }) => <RefreshCw className={`${className} ${rodando ? 'animate-spin' : ''}`} />}>
+          {rodando ? `Sincronizando ${sit!.feitos}/${sit!.total}` : 'Sincronizar GA4 e GTM'}
+        </Botao>
+      </AcoesDoTopo>
+      {aviso && (
+        <span className="basis-full text-[12px] text-[#B45309] flex flex-wrap items-center gap-2">
+          {aviso}
+          {/proxy|Google não está conectado|Integrações/i.test(aviso) && (
+            <a href="/integracoes/ga4" className="font-semibold text-omni-bordo hover:underline">Abrir Integrações</a>
+          )}
+        </span>
+      )}
+    </>
+  );
+};
 
 export const Indicador: React.FC<{ icone: React.ComponentType<{ className?: string }>; rotulo: string; valor: React.ReactNode; detalhe: string; alerta?: boolean; ativo?: boolean; onClick?: () => void }> = ({
   icone: Icone, rotulo, valor, detalhe, alerta, ativo, onClick,

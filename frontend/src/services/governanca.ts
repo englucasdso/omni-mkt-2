@@ -100,6 +100,31 @@ async function get<T>(path: string): Promise<T> {
 
 const q = (atualizar?: boolean) => (atualizar ? '&atualizar=1' : '');
 
+/* ---------- Sincronização do GA4 e do Tag Manager com a base local ---------- */
+export interface SituacaoSincronizacaoGoogle {
+  rodando: boolean;
+  origem: 'manual' | 'automatica' | null;
+  fase: string;
+  feitos: number;
+  total: number;
+  falhas: { chave: string; rotulo: string; erro: string }[];
+  inicio: string | null;
+  fim: string | null;
+  ultimaOk: string | null;
+  erro: string | null;
+  /** Motivo de não ter rodado (Google desconectado, proxy sem senha nesta sessão) */
+  pausada: string | null;
+  proxima: string | null;
+  intervaloHoras: number;
+}
+export const fetchSincronizacaoGoogle = () => get<SituacaoSincronizacaoGoogle>('/sincronizacao');
+export async function sincronizarGoogle(): Promise<{ iniciada: boolean; motivo?: string; situacao: SituacaoSincronizacaoGoogle }> {
+  const r = await fetch('/api/governanca/sincronizar', { method: 'POST' });
+  const body = await r.json().catch(() => ({}));
+  if (r.status === 403) throw new GovernancaErro(body?.error || 'Só a máquina do servidor sincroniza.', null);
+  return body;
+}
+
 export const fetchGa4Propriedades = () => get<{ itens: Ga4Propriedade[] }>('/ga4/propriedades');
 export const fetchGa4Eventos = (propriedade: string, atualizar?: boolean) =>
   get<Ga4Eventos>(`/ga4/eventos?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);

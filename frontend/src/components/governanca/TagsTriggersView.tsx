@@ -160,7 +160,7 @@ export const TagsTriggersView: React.FC<{
         {conteineres.length > 0 && (
           <Fonte cor="#2E7DD7" nome="Tag Manager"
             detalhe={varios ? `${conteineres.length} contêineres` : `contêiner ${conteineres[0].publicId || conteineres[0].nome}${versaoUnica?.versao.id ? ` · versão publicada ${versaoUnica.versao.id}` : ''}`}
-            guardadoEm={lidas[0]?.dados?.guardadoEm} aviso={lidas.find((l) => l.dados?.aviso)?.dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
+            guardadoEm={lidas[0]?.dados?.guardadoEm} aviso={lidas.find((l) => l.dados?.aviso)?.dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler()} />
         )}
       </CabecalhoGovernanca>
 

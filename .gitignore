@@ -28,6 +28,8 @@ backend/data/trilhas.json
 backend/data/trilhas.json.tmp
 backend/data/trilhas-progresso.json
 backend/data/trilhas-progresso.json.tmp
+# Base local do GA4 e do Tag Manager (sincronização)
+backend/data/google-base/
 # Histórico dos indicadores da Insights
 backend/data/insights-historico.json
 backend/data/insights-historico.json.tmp

@@ -1,5 +1,6 @@
 /**
- * Insights: histórico diário dos indicadores e relatórios em PDF.
+ * Insights: histórico diário dos indicadores e relatórios em PDF
+ * (os da Insights e o PDF do mapa, que usa o mesmo gerador).
  * Todos que entram no OMNI leem e exportam; a foto do dia é a mesma para todos.
  */
 import { Router } from 'express';
@@ -30,8 +31,8 @@ router.post('/relatorio.pdf', async (req, res) => {
   gerando = true;
   const inicio = Date.now();
   try {
-    const { html, nome } = req.body || {};
-    const pdf = await gerarPdf(html);
+    const { html, nome, rodape } = req.body || {};
+    const pdf = await gerarPdf(html, { rodape: typeof rodape === 'string' ? rodape : '' });
     const arquivo = nomeDoArquivo(nome);
     console.log(`[Relatórios] ${arquivo} gerado em ${Date.now() - inicio} ms.`);
     res.setHeader('Content-Type', 'application/pdf');
