@@ -49,10 +49,14 @@ function imprimirNoNavegador(html: string) {
  * abre a impressão do próprio navegador com o mesmo relatório.
  * Devolve 'baixado' ou 'impressao'.
  */
-export async function baixarRelatorioPdf(html: string, nome: string): Promise<'baixado' | 'impressao'> {
+export async function baixarRelatorioPdf(
+  html: string,
+  nome: string,
+  opcoes: { rodape?: string; htmlImpressao?: string } = {},
+): Promise<'baixado' | 'impressao'> {
   try {
     const res = await safeFetch('/api/insights/relatorio.pdf', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html, nome }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html, nome, rodape: opcoes.rodape || '' }),
     });
     if (res.status === 400 || res.status === 413 || res.status === 429) await json(res);
     if (!res.ok) throw new Error('servidor');
@@ -60,7 +64,7 @@ export async function baixarRelatorioPdf(html: string, nome: string): Promise<'b
     return 'baixado';
   } catch (e: any) {
     if (e?.message && e.message !== 'servidor' && !/não respondeu/.test(e.message)) throw e;
-    imprimirNoNavegador(html);
+    imprimirNoNavegador(opcoes.htmlImpressao || html);
     return 'impressao';
   }
 }

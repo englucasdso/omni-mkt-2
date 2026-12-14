@@ -5,7 +5,26 @@
  * O HTML é tratado como não confiável: sem JavaScript e sem acesso à rede
  * (só dados embutidos no próprio documento), com tamanho limitado.
  */
+import fs from 'fs';
 import { chromium } from 'playwright';
+import { printFilePath, PRINTS_DIR } from '../integrations/confluence/printStore.js';
+
+/**
+ * Prints das telas: o HTML aponta para https://omni.local/api/prints?caminho=...
+ * e o servidor entrega o arquivo guardado na sincronização (nada sai para a rede).
+ */
+export const HOST_PRINTS = 'https://omni.local/api/prints';
+const SEM_PRINT = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="420" viewBox="0 0 240 420"><rect width="240" height="420" rx="18" fill="#F1F3F6"/><text x="120" y="205" font-family="Arial" font-size="13" fill="#9AA1AD" text-anchor="middle">Print ainda não baixado</text><text x="120" y="225" font-family="Arial" font-size="11" fill="#B4BAC4" text-anchor="middle">chega na próxima atualização</text></svg>`;
+
+export function arquivoDoPrint(url, dir = PRINTS_DIR) {
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  if (u.origin !== 'https://omni.local' || u.pathname !== '/api/prints') return null;
+  const arquivo = printFilePath(u.searchParams.get('caminho') || '', dir);
+  return arquivo && fs.existsSync(arquivo) ? arquivo : '';
+}
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const LIMITE_HTML = 3 * 1024 * 1024;
 
@@ -40,17 +59,36 @@ async function abrirNavegador() {
   }
 }
 
-/** Gera o PDF (A4, com o fundo das cores) e devolve os bytes. */
-export async function gerarPdf(html) {
+/**
+ * Gera o PDF (A4, com o fundo das cores) e devolve os bytes.
+ * Com `rodape`, cada página ganha o texto à esquerda e "Página N de T" à direita
+ * (as margens de cima e de baixo vêm do @page do próprio documento).
+ */
+export async function gerarPdf(html, { rodape = '', dirPrints = PRINTS_DIR } = {}) {
   validarHtml(html);
   const navegador = await abrirNavegador();
   try {
     const contexto = await navegador.newContext({ javaScriptEnabled: false, offline: true });
     const pagina = await contexto.newPage();
-    // Nada sai para a rede: só o que está embutido no documento (data:)
-    await pagina.route('**/*', (rota) => (rota.request().url().startsWith('data:') ? rota.continue() : rota.abort()));
-    await pagina.setContent(html, { waitUntil: 'load', timeout: 20_000 });
-    return await pagina.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true, margin: { top: '0', right: '0', bottom: '0', left: '0' } });
+    // Nada sai para a rede: só o que está embutido (data:) e os prints guardados no OMNI
+    await pagina.route('**/*', (rota) => {
+      const url = rota.request().url();
+      if (url.startsWith('data:')) return rota.continue();
+      const arquivo = arquivoDoPrint(url, dirPrints);
+      if (arquivo) return rota.fulfill({ status: 200, contentType: 'image/webp', body: fs.readFileSync(arquivo) });
+      if (arquivo === '') return rota.fulfill({ status: 200, contentType: 'image/svg+xml', body: SEM_PRINT });
+      return rota.abort();
+    });
+    await pagina.setContent(html, { waitUntil: 'load', timeout: 30_000 });
+    const texto = esc(String(rodape).slice(0, 160));
+    return await pagina.pdf({
+      format: 'A4', printBackground: true, preferCSSPageSize: true,
+      ...(rodape ? {
+        displayHeaderFooter: true,
+        headerTemplate: '<span></span>',
+        footerTemplate: `<div style="width:100%;padding:0 15mm;display:flex;justify-content:space-between;font-family:Arial,sans-serif;font-size:7.5px;color:#9AA1AD"><span>${texto}</span><span>Página <span class="pageNumber"></span> de <span class="totalPages"></span></span></div>`,
+      } : { margin: { top: '0', right: '0', bottom: '0', left: '0' } }),
+    });
   } finally {
     await navegador.close().catch(() => {});
   }

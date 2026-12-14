@@ -16,10 +16,12 @@ import { useNoArDoMapa, type NoArDaTela } from '../../domain/governanca/mapaNoAr
 import { chaveEvento } from '../../domain/governanca/cruzamento';
 import { CelulaGa4, CelulaGtm, FaixaNoAr, LinksNoAr, QuadroNoAr } from './NoAr';
 import { BotaoLink, classeBotao } from '../ui/Botao';
+import { baixarRelatorioPdf } from '../../services/insights';
+import { ehEventoDeTela, eventosDaTela, htmlDoMapa, rodapeDoMapa, urlPrintServidor } from './pdfDoMapa';
 
 /**
  * Visão do mapa para leitura e exportação: página própria (/mapa/:id), com link
- * para compartilhar, Exportar JSON / YAML e PDF (pela impressão do navegador).
+ * para compartilhar, Exportar JSON / YAML e PDF (capa e uma tela por página, gerado no servidor).
  */
 
 type CodeTab = 'codigo' | 'json' | 'yaml';
@@ -116,29 +118,7 @@ const SnippetCode: React.FC<{ snippet: SnippetItem }> = ({ snippet }) => {
 };
 
 /* ---------- Índice da jornada: telas por evento ---------- */
-const paramValue = (snippet: SnippetItem, names: string[]) => {
-  for (const n of names) {
-    const p = (snippet.parameters || []).find((x) => (x.path || x.name) === n || x.name === n);
-    const v = p ? String(p.normalized_value ?? p.raw_value ?? '').trim() : '';
-    if (v && !/^\{\{.*\}\}$/.test(v)) return v;
-  }
-  return '';
-};
-const isScreenEvent = (ev: string) => /screen|page_?view/i.test(ev);
-
-/** Eventos que a tela dispara, com um rótulo curto (nome da tela ou elemento clicado). */
-function eventosDaTela(screen: ScreenItem): { evento: string; rotulo: string }[] {
-  const out: { evento: string; rotulo: string }[] = [];
-  for (const sn of screen.snippets || []) {
-    const evento = String(sn.event_raw || '').trim() || 'Sem evento';
-    if (out.some((o) => o.evento === evento)) continue;
-    const rotulo = isScreenEvent(evento)
-      ? paramValue(sn, ['screen.name', 'screen_name', 'name', 'page_title'])
-      : paramValue(sn, ['ga_event.element_name', 'element_name', 'ga_event.action', 'action']);
-    out.push({ evento, rotulo });
-  }
-  return out.length ? out : [{ evento: 'Sem evento', rotulo: '' }];
-}
+const isScreenEvent = ehEventoDeTela;
 
 interface EtapaIndice {
   title: string;
@@ -322,6 +302,13 @@ export const MapSheetPage: React.FC = () => {
 
   const exportJson = () => downloadText(JSON.stringify(buildMapContract(map), null, 2), `${slug}.json`, 'application/json');
   const exportYaml = () => downloadText(toYaml(buildMapContract(map)), `${slug}.yaml`, 'application/yaml');
+  const exportPdf = async () => {
+    const opcoes = { geradoEm: new Date(), linkDoMapa: shareUrl };
+    const html = htmlDoMapa(map, { ...opcoes, urlDoPrint: urlPrintServidor });
+    // Se o servidor não conseguir, a impressão do navegador usa os prints pelo próprio OMNI
+    const htmlImpressao = htmlDoMapa(map, { ...opcoes, urlDoPrint: (c) => { const u = localPrintUrl(c); return u ? `${window.location.origin}${u}` : null; } });
+    return baixarRelatorioPdf(html, slug, { rodape: rodapeDoMapa(map), htmlImpressao });
+  };
   const copyLink = () => navigator.clipboard?.writeText(shareUrl).then(() => { setLinkCopied(true); setTimeout(() => setLinkCopied(false), 1500); }).catch(() => {});
 
   const headerCards: [string, React.ReactNode][] = [
@@ -346,7 +333,7 @@ export const MapSheetPage: React.FC = () => {
         <button type="button" onClick={copyLink} className={classeBotao('secundario')}>
           {linkCopied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}{linkCopied ? 'Link copiado' : 'Copiar link'}
         </button>
-        <MenuExportar btn={btn} onPdf={() => window.print()} onJson={exportJson} onYaml={exportYaml} />
+        <MenuExportar btn={btn} onPdf={exportPdf} onJson={exportJson} onYaml={exportYaml} />
       </header>
 
       {/* Capa / resumo */}
@@ -515,9 +502,11 @@ export const MapSheetPage: React.FC = () => {
   );
 };
 
-/** Um botão vermelho "Exportar" que abre os formatos: PDF (pela impressão), JSON e YAML. */
-const MenuExportar: React.FC<{ btn: string; onPdf: () => void; onJson: () => void; onYaml: () => void }> = ({ btn, onPdf, onJson, onYaml }) => {
+/** Um botão vermelho "Exportar" que abre os formatos: PDF (gerado no servidor), JSON e YAML. */
+const MenuExportar: React.FC<{ btn: string; onPdf: () => Promise<'baixado' | 'impressao'>; onJson: () => void; onYaml: () => void }> = ({ btn, onPdf, onJson, onYaml }) => {
   const [aberto, setAberto] = useState(false);
+  const [gerando, setGerando] = useState(false);
+  const [aviso, setAviso] = useState('');
   const ref = React.useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!aberto) return;
@@ -527,21 +516,36 @@ const MenuExportar: React.FC<{ btn: string; onPdf: () => void; onJson: () => voi
     document.addEventListener('keydown', esc);
     return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
   }, [aberto]);
-  const opcoes: [string, string, string, string, () => void][] = [
-    ['PDF', 'Para ler e imprimir', 'bg-[#FBE9EC] text-[#A3122E]', 'Abre a impressão: escolha "Salvar como PDF"', onPdf],
-    ['JSON', 'Para sistemas e automação', 'bg-[#EFF4FF] text-[#1D4ED8]', '', onJson],
-    ['YAML', 'Para revisar o contrato do mapa', 'bg-[#ECFDF3] text-[#15803D]', '', onYaml],
+  useEffect(() => { if (!aviso) return; const t = setTimeout(() => setAviso(''), 6000); return () => clearTimeout(t); }, [aviso]);
+  const pdf = async () => {
+    setGerando(true);
+    setAviso('');
+    try {
+      const como = await onPdf();
+      if (como === 'impressao') setAviso('O servidor não conseguiu gerar o PDF; abrimos a impressão. Escolha "Salvar como PDF".');
+    } catch (e: any) {
+      setAviso(String(e?.message || 'Não foi possível gerar o PDF.'));
+    } finally {
+      setGerando(false);
+    }
+  };
+  const opcoes: [string, string, string, () => void][] = [
+    ['PDF', 'Capa e uma tela por página, para mandar', 'bg-[#FBE9EC] text-[#A3122E]', pdf],
+    ['JSON', 'Para sistemas e automação', 'bg-[#EFF4FF] text-[#1D4ED8]', onJson],
+    ['YAML', 'Para revisar o contrato do mapa', 'bg-[#ECFDF3] text-[#15803D]', onYaml],
   ];
   return (
     <div ref={ref} className="relative">
-      <button type="button" onClick={() => setAberto((v) => !v)} aria-haspopup="menu" aria-expanded={aberto}
-        className={`${btn} bg-omni-rubi text-white hover:bg-omni-bordo cursor-pointer`}>
-        <Download className="w-4 h-4" />Exportar<ChevronDown className={`w-4 h-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />
+      <button type="button" onClick={() => setAberto((v) => !v)} aria-haspopup="menu" aria-expanded={aberto} disabled={gerando}
+        className={`${btn} bg-omni-rubi text-white hover:bg-omni-bordo cursor-pointer disabled:opacity-80 disabled:cursor-wait`}>
+        {gerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+        {gerando ? 'Gerando o PDF…' : 'Exportar'}
+        {!gerando && <ChevronDown className={`w-4 h-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />}
       </button>
       {aberto && (
-        <div role="menu" className="absolute right-0 top-11 z-20 w-[260px] bg-white border border-omni-line rounded-xl shadow-overlay p-1.5">
-          {opcoes.map(([nome, desc, cor, titulo, acao]) => (
-            <button key={nome} type="button" role="menuitem" title={titulo || undefined} onClick={() => { setAberto(false); acao(); }}
+        <div role="menu" className="absolute right-0 top-11 z-20 w-[280px] bg-white border border-omni-line rounded-xl shadow-overlay p-1.5">
+          {opcoes.map(([nome, desc, cor, acao]) => (
+            <button key={nome} type="button" role="menuitem" onClick={() => { setAberto(false); acao(); }}
               className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-left hover:bg-omni-mist cursor-pointer">
               <span className={`w-9 h-9 rounded-lg flex items-center justify-center text-[10px] font-extrabold shrink-0 ${cor}`}>{nome}</span>
               <span><span className="block text-[13px] font-semibold text-omni-ink">{nome}</span><span className="block text-[11.5px] text-omni-muted">{desc}</span></span>
@@ -549,6 +553,7 @@ const MenuExportar: React.FC<{ btn: string; onPdf: () => void; onJson: () => voi
           ))}
         </div>
       )}
+      {aviso && <p role="status" className="absolute right-0 top-11 z-20 w-[300px] text-[12.5px] bg-white border border-omni-line rounded-xl shadow-overlay px-3 py-2.5 text-omni-ink">{aviso}</p>}
     </div>
   );
 };

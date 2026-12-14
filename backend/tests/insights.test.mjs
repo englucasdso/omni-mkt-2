@@ -62,3 +62,32 @@ test('Relatório em PDF: gera A4 sem acessar a rede', async (t) => {
   assert.ok(bytes.length > 500);
   assert.equal(Buffer.from(bytes).subarray(0, 5).toString(), '%PDF-');
 });
+
+test('PDF do mapa: entrega só os prints guardados no OMNI, pelo endereço omni.local', async () => {
+  const { printFilePath } = await import('../src/integrations/confluence/printStore.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'omni-prints-'));
+  const caminho = '/download/attachments/123/tela-1.png';
+  fs.writeFileSync(printFilePath(caminho, dir), 'webp');
+  const url = `${pdf.HOST_PRINTS}?caminho=${encodeURIComponent(caminho)}`;
+  assert.equal(pdf.arquivoDoPrint(url, dir), printFilePath(caminho, dir));
+  // Print que ainda não foi baixado: vazio (o gerador mostra "Print ainda não baixado")
+  assert.equal(pdf.arquivoDoPrint(`${pdf.HOST_PRINTS}?caminho=${encodeURIComponent('/download/attachments/9/x.png')}`, dir), '');
+  // Qualquer outro endereço: recusado (vai ser bloqueado)
+  assert.equal(pdf.arquivoDoPrint(`https://exemplo.com/api/prints?caminho=${encodeURIComponent(caminho)}`, dir), null);
+  assert.equal(pdf.arquivoDoPrint('https://omni.local/api/outra-coisa', dir), null);
+  assert.equal(pdf.arquivoDoPrint('file:///etc/passwd', dir), null);
+});
+
+test('PDF do mapa: rodapé com número de página e print que falta não quebra', async (t) => {
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:A4;margin:12mm 0 16mm}</style></head><body><h1>Mapa</h1><img src="${pdf.HOST_PRINTS}?caminho=${encodeURIComponent('/download/attachments/1/nao-existe.png')}"><p style="page-break-before:always">Tela 2</p></body></html>`;
+  let bytes;
+  try {
+    bytes = await pdf.gerarPdf(html, { rodape: 'Mapa <Consórcio> · versão 3' });
+  } catch (e) {
+    t.skip(`navegador do Playwright indisponível aqui: ${e.message.split('\n')[0]}`);
+    return;
+  }
+  const texto = Buffer.from(bytes).toString('latin1');
+  assert.equal(texto.slice(0, 5), '%PDF-');
+  assert.match(texto, /\/Count 2/);
+});
