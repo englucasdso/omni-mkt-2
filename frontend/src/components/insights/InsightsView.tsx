@@ -1,0 +1,415 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BarChart3, BookOpen, Download, FileText, GripVertical, LayoutGrid, Plus, Tag, X } from 'lucide-react';
+import type { Artifact } from '../../types';
+import { ROUTES } from '../../app/routes';
+import { PageHeader } from '../PageHeader';
+import { AcoesDoTopo, Botao } from '../ui/Botao';
+import { useAuth } from '../../auth/AuthGate';
+import { resolveMeasurementClass } from '../../domain/measurement/measurementResolver';
+import {
+  calcularPainelMapas, hojeIso, montarResumo, serieRecente, variacao30Dias, type FotoInsights,
+} from '../../domain/insights/painel';
+import { levantamentoDeCtas } from '../../domain/parametros/valores';
+import { docDeadline } from '../../domain/documentos/status';
+import { fetchDocuments } from '../../services/api';
+import { fetchHistoricoInsights, registrarFotoInsights } from '../../services/insights';
+import { usePainelGovernanca } from './usePainelGovernanca';
+import {
+  BlocoConteineres, BlocoConversoes, BlocoCtas, BlocoDocumentacao, BlocoEvolucao, BlocoForaDoMapa, BlocoIndicadores, BlocoOndeAgir,
+  BlocoPlacar, BlocoResumo, BlocoStatus, type Acao, type Indicador, type ResumoDocs,
+} from './blocos';
+import { ExportarRelatorio, type OpcoesRelatorio } from './ExportarRelatorio';
+import { csvCtas, relatorioCtas, relatorioResumoGestao } from './relatorio';
+
+export type DrillTarget = 'cards' | 'inventario';
+
+/* ---------------- Blocos e o painel de cada pessoa ---------------- */
+
+type IdBloco = 'resumo' | 'indicadores' | 'ondeAgir' | 'status' | 'placar' | 'evolucao' | 'conversoes' | 'foraDoMapa' | 'conteineres' | 'ctas' | 'documentacao';
+type Largura = 'inteira' | 'larga' | 'estreita' | 'metade';
+
+const CATALOGO: { id: IdBloco; titulo: string; secao: string | null; largura: Largura }[] = [
+  { id: 'resumo', titulo: 'Resumo do mês', secao: null, largura: 'inteira' },
+  { id: 'indicadores', titulo: 'Indicadores de gestão', secao: 'Visão geral', largura: 'inteira' },
+  { id: 'ondeAgir', titulo: 'Onde agir primeiro', secao: 'Visão geral', largura: 'larga' },
+  { id: 'status', titulo: 'Status das telas', secao: 'Visão geral', largura: 'estreita' },
+  { id: 'placar', titulo: 'Placar por produto', secao: 'Placar por produto', largura: 'inteira' },
+  { id: 'evolucao', titulo: 'Evolução', secao: 'Tendência', largura: 'metade' },
+  { id: 'conversoes', titulo: 'Eventos de conversão', secao: 'Tendência', largura: 'metade' },
+  { id: 'foraDoMapa', titulo: 'Chegam no GA4 sem mapa', secao: 'No ar: GA4 e Tag Manager', largura: 'metade' },
+  { id: 'conteineres', titulo: 'Contêineres do Tag Manager', secao: 'No ar: GA4 e Tag Manager', largura: 'metade' },
+  { id: 'ctas', titulo: 'CTAs mais documentados', secao: 'Parâmetros e documentação', largura: 'metade' },
+  { id: 'documentacao', titulo: 'Documentação do time', secao: 'Parâmetros e documentação', largura: 'metade' },
+];
+const PADRAO: IdBloco[] = CATALOGO.map((b) => b.id);
+const INFO = Object.fromEntries(CATALOGO.map((b) => [b.id, b])) as Record<IdBloco, (typeof CATALOGO)[number]>;
+const COLUNAS: Record<Largura, string> = { inteira: 'lg:col-span-12', larga: 'lg:col-span-7', estreita: 'lg:col-span-5', metade: 'lg:col-span-6' };
+
+const chavePainel = (email: string | null | undefined) => `omni.insights.painel:${(email || 'local').toLowerCase()}`;
+function lerPainel(chave: string): IdBloco[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(chave) || 'null');
+    if (Array.isArray(v)) {
+      const ok = v.filter((id): id is IdBloco => id in INFO);
+      return [...new Set(ok)];
+    }
+  } catch { /* sem armazenamento */ }
+  return PADRAO;
+}
+function gravarPainel(chave: string, ids: IdBloco[] | null) {
+  try { if (ids) localStorage.setItem(chave, JSON.stringify(ids)); else localStorage.removeItem(chave); } catch { /* sem armazenamento */ }
+}
+
+const fmt = (n: number) => n.toLocaleString('pt-BR');
+const plural = (n: number, um: string, varios: string) => `${fmt(n)} ${n === 1 ? um : varios}`;
+const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+/* ---------------- Tela ---------------- */
+
+export const InsightsView: React.FC<{
+  artifacts: Artifact[];
+  onDrillDown?: (label: string, ids: string[], target: DrillTarget) => void;
+  selectedProductFilter?: string;
+  selectedSubprodutoFilter?: string;
+  selectedMeasurementFilter?: string;
+  ultimaSincronizacao?: string | null;
+}> = ({ artifacts, onDrillDown, selectedProductFilter = 'all', selectedSubprodutoFilter = 'all', selectedMeasurementFilter = 'all', ultimaSincronizacao }) => {
+  const navigate = useNavigate();
+  const { info } = useAuth();
+  const filtrado = selectedProductFilter !== 'all' || selectedSubprodutoFilter !== 'all' || selectedMeasurementFilter !== 'all';
+  const produtoFiltro = selectedProductFilter !== 'all' ? selectedProductFilter : '';
+
+  const doFiltro = useMemo(() => artifacts.filter((a) => {
+    if (a.artifact_type === 'RAIZ') return false;
+    if (selectedProductFilter !== 'all' && a.produto !== selectedProductFilter) return false;
+    if (selectedSubprodutoFilter !== 'all' && (a.subproduto || 'Sem subproduto') !== selectedSubprodutoFilter) return false;
+    if (selectedMeasurementFilter !== 'all' && resolveMeasurementClass(a) !== selectedMeasurementFilter) return false;
+    return true;
+  }), [artifacts, selectedProductFilter, selectedSubprodutoFilter, selectedMeasurementFilter]);
+
+  const gov = usePainelGovernanca(artifacts);
+  const mapas = useMemo(() => calcularPainelMapas(doFiltro, gov.cobertos), [doFiltro, gov.cobertos]);
+  const mapasTodos = useMemo(() => (filtrado ? calcularPainelMapas(artifacts, gov.cobertos) : mapas), [filtrado, artifacts, gov.cobertos, mapas]);
+  const ctas = useMemo(() => levantamentoDeCtas(doFiltro), [doFiltro]);
+
+  // Histórico: lido ao abrir; a foto de hoje é gravada uma vez, sem filtros e depois de ler o Google
+  const [historico, setHistorico] = useState<FotoInsights[]>([]);
+  useEffect(() => { fetchHistoricoInsights().then(setHistorico).catch(() => setHistorico([])); }, []);
+  const gravou = useRef(false);
+  useEffect(() => {
+    if (gravou.current || !mapasTodos.totalMapas) return;
+    if (gov.ga4.estado === 'carregando' || gov.gtm.estado === 'carregando') return;
+    gravou.current = true;
+    registrarFotoInsights({
+      homologacao: mapasTodos.homologacao,
+      mapasHomologados: mapasTodos.totalMapas ? Math.round((mapasTodos.homologados.length / mapasTodos.totalMapas) * 100) : 0,
+      migracaoGa4: mapasTodos.migracaoGa4,
+      tagsDocumentadas: gov.tagsDocumentadas,
+      eventosDocumentados: gov.eventosDocumentados,
+      produtos: Object.fromEntries(mapasTodos.produtos.map((p) => [p.nome, { homologacao: p.homologacao, migracaoGa4: p.migracaoGa4 }])),
+    }).then(setHistorico).catch(() => { /* o histórico é um extra: a tela segue sem ele */ });
+  }, [mapasTodos, gov.ga4.estado, gov.gtm.estado, gov.tagsDocumentadas, gov.eventosDocumentados]);
+
+  // Documentos com dono e ciclo de revisão
+  const [docs, setDocs] = useState<ResumoDocs | null>(null);
+  const [docsErro, setDocsErro] = useState('');
+  useEffect(() => {
+    fetchDocuments()
+      .then(({ documentos }) => {
+        const comPrazo = documentos.map((d) => ({ d, p: docDeadline(d) }));
+        setDocs({
+          total: documentos.length,
+          emDia: comPrazo.filter((x) => x.p.key !== 'vencido').length,
+          vencidos: comPrazo.filter((x) => x.p.key === 'vencido').sort((a, b) => a.p.daysLeft - b.p.daysLeft).map((x) => ({ ...x.d, dias: Math.abs(x.p.daysLeft) })),
+        });
+      })
+      .catch((e) => setDocsErro(String(e?.message || e)));
+  }, []);
+
+  const abrir = useCallback((rotulo: string, ids: string[]) => { if (ids.length) onDrillDown?.(rotulo, ids, 'cards'); }, [onDrillDown]);
+  const ir = useCallback((rota: string) => () => navigate(rota), [navigate]);
+
+  /* ---- indicadores, variações e resumo ---- */
+  const v = {
+    homologacao: filtrado ? null : variacao30Dias(historico, mapas.homologacao, (f) => f.homologacao),
+    migracao: filtrado ? null : variacao30Dias(historico, mapas.migracaoGa4, (f) => f.migracaoGa4),
+    tags: variacao30Dias(historico, gov.tagsDocumentadas, (f) => f.tagsDocumentadas),
+    eventos: variacao30Dias(historico, gov.eventosDocumentados, (f) => f.eventosDocumentados),
+  };
+  const semGa4 = gov.ga4.estado === 'pronto' ? undefined : {
+    texto: gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Escolha a propriedade do GA4 em Governança para ver este número.' : 'Não foi possível ler o GA4 agora.',
+    botao: 'Abrir a Governança', onClick: ir(ROUTES.recebidos),
+  };
+  const semGtm = gov.gtm.estado === 'pronto' ? undefined : {
+    texto: gov.gtm.estado === 'carregando' ? 'Lendo o Tag Manager…' : gov.gtm.estado === 'sem_escolha' ? 'Escolha os contêineres em Governança › Tags e acionadores.' : 'Não foi possível ler o Tag Manager agora.',
+    botao: 'Abrir a Governança', onClick: ir(ROUTES.tags),
+  };
+  const indicadores: Indicador[] = [
+    { chave: 'homologacao', titulo: 'Homologação', valor: mapas.totalTelas ? mapas.homologacao : null, variacao: v.homologacao,
+      detalhe: `${plural(mapas.homologados.length, 'mapa', 'mapas')} de ${fmt(mapas.totalMapas)} 100% homologados`,
+      serie: filtrado ? [] : serieRecente(historico, (f) => f.homologacao), onClick: () => abrir('Mapas homologados', mapas.homologados) },
+    { chave: 'migracao', titulo: 'Migração para GA4', valor: mapas.ga4Ids.length + mapas.legadoIds.length ? mapas.migracaoGa4 : null, variacao: v.migracao,
+      detalhe: `${plural(mapas.legadoIds.length, 'mapa ainda', 'mapas ainda')} em Universal Analytics`,
+      serie: filtrado ? [] : serieRecente(historico, (f) => f.migracaoGa4), onClick: () => abrir('Mapas com Universal Analytics', mapas.legadoIds) },
+    { chave: 'tags', titulo: 'Tags documentadas', valor: gov.tagsDocumentadas, variacao: v.tags,
+      detalhe: gov.tagsDocumentadas === null && gov.gtm.estado === 'pronto' ? 'Nenhuma tag de Custom Event nos contêineres escolhidos' : `${plural(gov.tagsSemMapa.length, 'tag publicada', 'tags publicadas')} sem mapa`,
+      serie: serieRecente(historico, (f) => f.tagsDocumentadas), semFonte: semGtm, onClick: ir(ROUTES.tags) },
+    { chave: 'eventos', titulo: 'Eventos documentados', valor: gov.eventosDocumentados, variacao: v.eventos,
+      detalhe: `${plural(gov.foraDoMapa.length, 'evento chegando', 'eventos chegando')} sem mapa`,
+      serie: serieRecente(historico, (f) => f.eventosDocumentados), semFonte: semGa4, onClick: ir(ROUTES.recebidos) },
+  ];
+
+  const queda = gov.quedas[0];
+  const resumo = montarResumo({
+    mapas, variacaoHomologacao: v.homologacao, variacaoMigracao: v.migracao, produto: produtoFiltro || undefined,
+    conversaoEmQueda: queda ? { nome: queda.nome, texto: queda.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(queda.variacao || 0)}% na última semana` } : null,
+    tagsSemMapa: gov.tagsSemMapa.length,
+  });
+
+  /* ---- onde agir: ordem fixa de peso, só o que tem número ---- */
+  const acoes: Acao[] = useMemo(() => {
+    const out: Acao[] = [];
+    const piorCorrecao = [...mapas.produtos].sort((a, b) => b.correcao - a.correcao)[0];
+    const piorLegado = [...mapas.produtos].filter((p) => p.legadoIds.length).sort((a, b) => a.migracaoGa4 - b.migracaoGa4)[0];
+    if (gov.quedas.length) out.push({ chave: 'queda', icone: 'queda', valor: gov.quedas.length, texto: gov.quedas.length === 1 ? 'evento de conversão caiu ou parou' : 'eventos de conversão caíram ou pararam', detalhe: `${gov.quedas[0].nome}: ${gov.quedas[0].situacao.texto.toLowerCase()} nos últimos 7 dias`, fonte: 'GA4', ir: ir(ROUTES.recebidos) });
+    if (mapas.status['CORREÇÃO']) out.push({ chave: 'correcao', icone: 'correcao', valor: mapas.status['CORREÇÃO'], texto: mapas.status['CORREÇÃO'] === 1 ? 'tela pedindo correção' : 'telas pedindo correção', detalhe: `em ${plural(mapas.mapasPorStatus['CORREÇÃO'].length, 'mapa', 'mapas')}${piorCorrecao && !produtoFiltro ? ` · ${piorCorrecao.nome} concentra ${fmt(piorCorrecao.correcao)}` : ''}`, fonte: 'Confluence', ir: () => abrir('Mapas com telas em correção', mapas.mapasPorStatus['CORREÇÃO']) });
+    if (gov.tagsSemMapa.length) out.push({ chave: 'tags', icone: 'tag', valor: gov.tagsSemMapa.length, texto: gov.tagsSemMapa.length === 1 ? 'tag de Custom Event sem mapa' : 'tags de Custom Event sem mapa', detalhe: 'implementação no ar sem documentação', fonte: 'Tag Manager', ir: ir(ROUTES.tags) });
+    if (gov.foraDoMapa.length) out.push({ chave: 'eventos', icone: 'evento', valor: gov.foraDoMapa.length, texto: gov.foraDoMapa.length === 1 ? 'evento chegando no GA4 sem mapa' : 'eventos chegando no GA4 sem mapa', detalhe: `o maior: ${gov.foraDoMapa[0].nome} (${fmt(gov.foraDoMapa[0].total)} disparos)`, fonte: 'GA4', ir: ir(ROUTES.recebidos) });
+    if (docs?.vencidos.length) out.push({ chave: 'docs', icone: 'documento', valor: docs.vencidos.length, texto: docs.vencidos.length === 1 ? 'documento com revisão vencida' : 'documentos com revisão vencida', detalhe: `${docs.vencidos[0].titulo}, vencido há ${plural(docs.vencidos[0].dias, 'dia', 'dias')}`, fonte: 'Documentos', ir: ir(ROUTES.documentos) });
+    if (mapas.legadoIds.length) out.push({ chave: 'legado', icone: 'legado', valor: mapas.legadoIds.length, texto: mapas.legadoIds.length === 1 ? 'mapa ainda em Universal Analytics' : 'mapas ainda em Universal Analytics', detalhe: `${100 - mapas.migracaoGa4}% da base${piorLegado && !produtoFiltro ? `; ${piorLegado.nome} é o mais atrasado` : ''}`, fonte: 'Confluence', ir: () => abrir('Mapas com Universal Analytics', mapas.legadoIds) });
+    if (mapas.divergentes.length) out.push({ chave: 'divergente', icone: 'divergente', valor: mapas.divergentes.length, texto: mapas.divergentes.length === 1 ? 'mapa com status divergente' : 'mapas com status divergente', detalhe: 'o cabeçalho diz uma coisa e as telas, outra', fonte: 'Confluence', ir: () => abrir('Mapas com status divergente', mapas.divergentes) });
+    if (mapas.valoresSuspeitos) out.push({ chave: 'digitacao', icone: 'digitacao', valor: mapas.valoresSuspeitos, texto: mapas.valoresSuspeitos === 1 ? 'valor com possível erro de digitação' : 'valores com possível erro de digitação', detalhe: `em ${plural(mapas.digitacaoIds.length, 'mapa', 'mapas')}`, fonte: 'Confluence', ir: () => abrir('Mapas com possível erro de digitação', mapas.digitacaoIds) });
+    return out.slice(0, 6);
+  }, [mapas, gov.quedas, gov.tagsSemMapa, gov.foraDoMapa, docs, abrir, ir, produtoFiltro]);
+
+  /* ---- painel de cada pessoa ---- */
+  const chave = chavePainel(info?.email);
+  const [ids, setIds] = useState<IdBloco[]>(() => lerPainel(chave));
+  useEffect(() => { setIds(lerPainel(chave)); }, [chave]);
+  const [editando, setEditando] = useState(false);
+  const [arrastando, setArrastando] = useState<IdBloco | null>(null);
+  const [alvo, setAlvo] = useState<IdBloco | 'fim' | null>(null);
+  const salvar = (novos: IdBloco[]) => { setIds(novos); gravarPainel(chave, novos); };
+  const mover = (id: IdBloco, antesDe: IdBloco | 'fim') => {
+    if (id === antesDe) return;
+    const sem = ids.filter((x) => x !== id);
+    const i = antesDe === 'fim' ? sem.length : sem.indexOf(antesDe);
+    salvar([...sem.slice(0, i), id, ...sem.slice(i)]);
+  };
+  const tirar = (id: IdBloco) => salvar(ids.filter((x) => x !== id));
+  const adicionar = (id: IdBloco) => salvar([...ids, id]);
+  const voltarAoPadrao = () => { setIds(PADRAO); gravarPainel(chave, null); };
+  const personalizado = ids.join() !== PADRAO.join();
+
+  /* ---- exportar ---- */
+  const [exportando, setExportando] = useState(false);
+  const hoje = new Date();
+  const mes = `${MESES_LONGOS[hoje.getMonth()]} de ${hoje.getFullYear()}`;
+  const nomeUsuario = info?.email ? info.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '';
+  const fontesTexto = [
+    `Confluence${ultimaSincronizacao ? ` (${new Date(ultimaSincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : ''}`,
+    gov.ga4.estado === 'pronto' && gov.ga4.propriedade ? `GA4 ${gov.ga4.propriedade.nome}` : '',
+    gov.gtm.estado === 'pronto' ? `Tag Manager (${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')})` : '',
+    docs?.total ? 'Documentos' : '',
+  ].filter(Boolean).join(' · ');
+  const produtosLista = useMemo(() => calcularPainelMapas(artifacts).produtos.map((p) => p.nome), [artifacts]);
+
+  const gerarHtml = useCallback((o: OpcoesRelatorio) => {
+    const base = o.produto ? artifacts.filter((a) => a.artifact_type !== 'RAIZ' && a.produto === o.produto) : artifacts.filter((a) => a.artifact_type !== 'RAIZ');
+    const cab = { geradoEm: new Date(), geradoPor: nomeUsuario, fontes: fontesTexto };
+    if (o.tipo === 'ctas') {
+      const l = levantamentoDeCtas(base);
+      if (!l) return '<!doctype html><p>Nenhum CTA nos mapas.</p>';
+      return relatorioCtas({ ...cab, titulo: 'Levantamento de CTAs', subtitulo: `Valores de ${l.chave} documentados nos mapas${o.produto ? ` · ${o.produto}` : ''} · ${mes}` }, l, o.resumo);
+    }
+    const m = calcularPainelMapas(base, gov.cobertos);
+    const vh = o.produto ? null : variacao30Dias(historico, m.homologacao, (f) => f.homologacao);
+    const vm = o.produto ? null : variacao30Dias(historico, m.migracaoGa4, (f) => f.migracaoGa4);
+    const texto = o.resumo ? montarResumo({ mapas: m, variacaoHomologacao: vh, variacaoMigracao: vm, produto: o.produto || undefined, conversaoEmQueda: o.produto || !queda ? null : { nome: queda.nome, texto: queda.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(queda.variacao || 0)}% na última semana` }, tagsSemMapa: o.produto ? null : gov.tagsSemMapa.length }) : null;
+    return relatorioResumoGestao({
+      cab: { ...cab, titulo: 'Relatório de mensuração', subtitulo: `Resumo de gestão${o.produto ? ` · ${o.produto}` : ''} · ${mes}` },
+      resumo: texto,
+      indicadores: [
+        { titulo: 'Homologação', valor: m.totalTelas ? m.homologacao : null, variacao: vh },
+        { titulo: 'Migração para GA4', valor: m.migracaoGa4, variacao: vm },
+        { titulo: 'Tags documentadas', valor: o.produto ? null : gov.tagsDocumentadas, variacao: o.produto ? null : v.tags },
+        { titulo: 'Eventos documentados', valor: o.produto ? null : gov.eventosDocumentados, variacao: o.produto ? null : v.eventos },
+      ],
+      historico: o.produto ? [] : historico,
+      acoes: (o.produto ? acoes.filter((a) => a.fonte === 'Confluence') : acoes).map((a) => ({ valor: a.valor, texto: a.texto, detalhe: a.detalhe, fonte: a.fonte })),
+      produtos: m.produtos,
+      mapas: m,
+    });
+  }, [artifacts, nomeUsuario, fontesTexto, mes, gov, historico, queda, acoes, v.tags, v.eventos]);
+
+  const gerarCsv = useCallback((produto: string) => {
+    const l = levantamentoDeCtas(artifacts, produto);
+    return l ? csvCtas(l) : null;
+  }, [artifacts]);
+  const nomeArquivo = (o: OpcoesRelatorio) => `${o.tipo === 'ctas' ? 'levantamento-de-ctas' : 'relatorio-de-mensuracao'}${o.produto ? `-${o.produto}` : ''}-${hojeIso()}`
+    .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  /* ---- render ---- */
+  const variacaoProduto = (nome: string) => {
+    if (filtrado) return null;
+    const atual = mapasTodos.produtos.find((p) => p.nome === nome);
+    return variacao30Dias(historico, atual ? atual.homologacao : null, (f) => f.produtos?.[nome]?.homologacao);
+  };
+  const bloco = (id: IdBloco): React.ReactNode => {
+    switch (id) {
+      case 'resumo': return <BlocoResumo texto={resumo} mes={MESES_LONGOS[hoje.getMonth()]} produto={produtoFiltro || undefined} />;
+      case 'indicadores': return <BlocoIndicadores itens={indicadores} />;
+      case 'ondeAgir': return <BlocoOndeAgir acoes={acoes} />;
+      case 'status': return <BlocoStatus mapas={mapas} abrir={abrir} />;
+      case 'placar': return <BlocoPlacar produtos={mapas.produtos} variacaoDe={variacaoProduto} comGa4={gov.ga4.estado === 'pronto'} abrir={abrir} />;
+      case 'evolucao': return <BlocoEvolucao historico={historico} />;
+      case 'conversoes': return <BlocoConversoes gov={gov} irGovernanca={ir(ROUTES.recebidos)} />;
+      case 'foraDoMapa': return <BlocoForaDoMapa gov={gov} irRecebidos={ir(ROUTES.recebidos)} irGovernanca={ir(ROUTES.recebidos)} />;
+      case 'conteineres': return <BlocoConteineres gov={gov} irTags={ir(ROUTES.tags)} irGovernanca={ir(ROUTES.tags)} />;
+      case 'ctas': return <BlocoCtas ctas={ctas} irParametros={ir(`${ROUTES.parametros_analise}?modo=valor`)} />;
+      case 'documentacao': return <BlocoDocumentacao docs={docs} erro={docsErro} irDocumentos={ir(ROUTES.documentos)} />;
+    }
+  };
+
+  const fontes = (
+    <div className="flex flex-wrap gap-2 mt-1">
+      <FonteTopo icone={BookOpen} nome="Confluence" detalhe={ultimaSincronizacao ? `sincronizado ${new Date(ultimaSincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às')}` : `${fmt(mapas.totalMapas)} mapas`} />
+      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? gov.ga4.propriedade?.nome || '' : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'propriedade não escolhida' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
+      <FonteTopo icone={Tag} nome="Tag Manager" detalhe={gov.gtm.estado === 'pronto' ? plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres') : gov.gtm.estado === 'carregando' ? 'lendo…' : gov.gtm.estado === 'sem_escolha' ? 'contêiner não escolhido' : 'sem leitura agora'} apagado={gov.gtm.estado !== 'pronto'} />
+      <FonteTopo icone={FileText} nome="Documentos" detalhe={docs ? plural(docs.total, 'cadastrado', 'cadastrados') : docsErro ? 'sem leitura agora' : 'lendo…'} apagado={!docs?.total} />
+    </div>
+  );
+
+  // Seções: o título aparece quando a seção muda (no painel padrão e no personalizado)
+  let secaoAnterior: string | null = null;
+  const faltando = CATALOGO.filter((b) => !ids.includes(b.id));
+
+  return (
+    <div className={`w-full min-w-0 ${editando ? 'lg:pr-[320px]' : ''}`}>
+      <PageHeader title="Insights" caminho={['Análises', 'Insights']}
+        subtitle={editando ? 'Personalizando: arraste os blocos, tire o que não usa e adicione o que falta. Fica salvo só para você.' : 'Como está a mensuração do banco: o que está documentado, o que está no ar e onde agir primeiro.'} />
+      <AcoesDoTopo>
+        {editando ? (
+          <Botao tipo="primario" onClick={() => setEditando(false)}>Concluir</Botao>
+        ) : (
+          <>
+            <Botao icone={LayoutGrid} onClick={() => setEditando(true)}>Personalizar</Botao>
+            <Botao tipo="primario" icone={Download} onClick={() => setExportando(true)} disabled={!mapasTodos.totalMapas}>Exportar relatório</Botao>
+          </>
+        )}
+      </AcoesDoTopo>
+
+      {!editando && fontes}
+
+      {editando && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F5C7CF] bg-[#FFF5F6] px-4 py-2.5 text-[13px] text-omni-bordo">
+          <span>Editando o painel. As mudanças ficam salvas só para você, neste navegador. Quando terminar, clique em Concluir, no topo.</span>
+          <span className="flex gap-2">
+            <Botao onClick={voltarAoPadrao} disabled={!personalizado}>Voltar ao padrão</Botao>
+          </span>
+        </div>
+      )}
+
+      {ids.length === 0 && (
+        <div className="mt-6 rounded-2xl border-2 border-dashed border-[#D5D9E0] p-10 text-center">
+          <p className="text-sm font-semibold text-omni-ink">O painel está vazio.</p>
+          <p className="text-sm text-omni-muted mt-1">Adicione blocos pelo catálogo ou volte ao painel padrão.</p>
+          <div className="mt-4 flex justify-center gap-2">
+            {!editando && <Botao icone={LayoutGrid} onClick={() => setEditando(true)}>Personalizar</Botao>}
+            <Botao tipo="primario" onClick={voltarAoPadrao}>Voltar ao padrão</Botao>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-5 items-stretch">
+        {ids.map((id) => {
+          const b = INFO[id];
+          const titulo = b.secao && b.secao !== secaoAnterior && !editando ? b.secao : null;
+          secaoAnterior = b.secao;
+          return (
+            <React.Fragment key={id}>
+              {titulo && (
+                <p className="col-span-full flex items-center gap-3 text-[13px] font-bold text-omni-muted mt-5 first:mt-0 after:content-[''] after:flex-1 after:h-px after:bg-[#E3E6EB]">{titulo}</p>
+              )}
+              {editando ? (
+                <div
+                  className={`${COLUNAS[b.largura]} col-span-1 relative rounded-2xl transition-shadow ${arrastando === id ? 'opacity-60' : ''} ${alvo === id && arrastando !== id ? 'outline outline-2 outline-dashed outline-omni-rubi outline-offset-4' : 'outline outline-[1.5px] outline-dashed outline-[#C9CFD8] outline-offset-4'}`}
+                  data-bloco={id}
+                  draggable
+                  onDragStart={(e) => { setArrastando(id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id); }}
+                  onDragEnd={() => { setArrastando(null); setAlvo(null); }}
+                  onDragOver={(e) => { e.preventDefault(); if (alvo !== id) setAlvo(id); }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const de = (e.dataTransfer.getData('text/plain') || arrastando) as IdBloco;
+                    if (de in INFO) ids.includes(de) ? mover(de, id) : salvar([...ids.slice(0, ids.indexOf(id)), de, ...ids.slice(ids.indexOf(id))]);
+                    setAlvo(null); setArrastando(null);
+                  }}>
+                  <span className="absolute top-2.5 right-3 z-10 flex items-center gap-1 bg-white border border-[#E6E9EE] rounded-lg pl-1.5 pr-1 py-1 shadow-sm">
+                    <GripVertical className="w-3.5 h-3.5 text-[#9AA1AD] cursor-grab" aria-hidden="true" />
+                    <span className="text-[11px] text-omni-muted cursor-grab">arrastar</span>
+                    <button type="button" onClick={() => tirar(id)} aria-label={`Tirar ${b.titulo} do painel`} className="ml-1 p-0.5 rounded text-[#9AA1AD] hover:text-omni-bordo hover:bg-omni-mist cursor-pointer"><X className="w-3.5 h-3.5" /></button>
+                  </span>
+                  <div className="pointer-events-none select-none h-full">{bloco(id)}</div>
+                </div>
+              ) : (
+                <div className={`${COLUNAS[b.largura]} col-span-1 min-w-0`}>{bloco(id)}</div>
+              )}
+            </React.Fragment>
+          );
+        })}
+        {editando && (
+          <div className={`col-span-full h-20 rounded-2xl border-2 border-dashed flex items-center justify-center text-[13px] font-semibold ${alvo === 'fim' ? 'border-omni-rubi bg-[rgba(204,9,47,0.04)] text-omni-rubi' : 'border-[#D5D9E0] text-omni-muted'}`}
+            onDragOver={(e) => { e.preventDefault(); setAlvo('fim'); }}
+            onDragLeave={() => setAlvo(null)}
+            onDrop={(e) => { e.preventDefault(); const de = (e.dataTransfer.getData('text/plain') || arrastando) as IdBloco; if (de in INFO) (ids.includes(de) ? mover(de, 'fim') : adicionar(de)); setAlvo(null); setArrastando(null); }}>
+            Solte aqui para levar para o fim
+          </div>
+        )}
+      </div>
+
+      {!editando && ids.length > 0 && (
+        <div className="mt-8 rounded-2xl border-[1.5px] border-dashed border-[#D5D9E0] p-5 flex flex-wrap items-center justify-center gap-3 text-[13px] text-omni-muted">
+          {personalizado ? 'Este painel está do seu jeito.' : 'Falta algum bloco ou sobra algum?'}
+          <Botao icone={LayoutGrid} onClick={() => setEditando(true)}>Personalizar o painel</Botao>
+        </div>
+      )}
+
+      {editando && (
+        <aside className="hidden lg:block fixed right-0 top-[60px] bottom-0 w-[300px] bg-white border-l border-[#E6E9EE] p-5 overflow-y-auto z-20" aria-label="Blocos do painel">
+          <h3 className="text-base font-heading font-bold text-omni-ink">Blocos</h3>
+          <p className="text-[12.5px] text-omni-muted mt-0.5 mb-4">Arraste para o painel ou clique em Adicionar.</p>
+          <ul className="space-y-2">
+            {CATALOGO.map((b) => {
+              const noPainel = ids.includes(b.id);
+              return (
+                <li key={b.id} draggable={!noPainel}
+                  onDragStart={(e) => { setArrastando(b.id); e.dataTransfer.setData('text/plain', b.id); }}
+                  onDragEnd={() => { setArrastando(null); setAlvo(null); }}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] border border-[#E6E9EE] ${noPainel ? 'bg-[#F7F8FA]' : 'bg-white cursor-grab'}`}>
+                  <GripVertical className="w-3.5 h-3.5 text-[#9AA1AD] shrink-0" aria-hidden="true" />
+                  <span className={`flex-1 text-[13px] ${noPainel ? 'text-[#9AA1AD]' : 'text-omni-ink'}`}>{b.titulo}</span>
+                  {noPainel ? <span className="text-[11.5px] text-[#9AA1AD]">no painel</span> : (
+                    <button type="button" onClick={() => adicionar(b.id)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-omni-rubi hover:text-omni-bordo cursor-pointer"><Plus className="w-3.5 h-3.5" />Adicionar</button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {faltando.length === 0 && <p className="text-[12px] text-omni-muted mt-4">Todos os blocos estão no painel.</p>}
+        </aside>
+      )}
+
+      <ExportarRelatorio aberto={exportando} onFechar={() => setExportando(false)} produtos={produtosLista} produtoInicial={produtoFiltro}
+        mes={mes.charAt(0).toUpperCase() + mes.slice(1)} temCtas={Boolean(levantamentoDeCtas(artifacts))}
+        gerarHtml={gerarHtml} gerarCsv={gerarCsv} nomeArquivo={nomeArquivo} />
+    </div>
+  );
+};
+
+const FonteTopo: React.FC<{ icone: React.ComponentType<{ className?: string }>; nome: string; detalhe: string; apagado?: boolean }> = ({ icone: Icone, nome, detalhe, apagado }) => (
+  <span className={`inline-flex items-center gap-1.5 text-[12px] bg-white border border-[#E6E9EE] rounded-full px-3 py-1.5 ${apagado ? 'text-omni-muted' : 'text-omni-ink-secondary'}`}>
+    <Icone className="w-3.5 h-3.5" /><b className={`font-semibold ${apagado ? 'text-omni-muted' : 'text-omni-ink'}`}>{nome}</b>{detalhe}
+  </span>
+);

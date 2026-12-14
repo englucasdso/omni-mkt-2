@@ -71,17 +71,21 @@ const KpiTile: React.FC<{ className: string }> = ({ className }) => (
   <Panel className={`p-5 ${className}`}><Skeleton className="h-3 w-20" /><Skeleton className="h-8 w-16 mt-3" /><Skeleton className="h-3 w-32 mt-3" /></Panel>
 );
 
-/** Insights: quatro números (121 px), dois painéis (311 px), status (146 px), alertas (139 px). */
+/** Insights: fontes, resumo, quatro anéis, onde agir e status das telas. */
 const InsightsSkeleton: React.FC = () => (
   <>
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{range(4).map((i) => <KpiTile key={i} className="h-[121px]" />)}</div>
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <Panel className="lg:col-span-7 h-[311px] p-6 space-y-4"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-full rounded-full" /><Skeleton className="h-3 w-2/3" /><Skeleton className="h-3 w-full rounded-full mt-8" /><Skeleton className="h-3 w-1/2" /></Panel>
-      <Panel className="lg:col-span-5 h-[311px] p-6 space-y-4"><Skeleton className="h-4 w-32" /><div className="flex items-center gap-4"><Skeleton className="h-[76px] w-[76px] rounded-full" /><div className="space-y-2 flex-1"><Skeleton className="h-3.5 w-40" /><Skeleton className="h-3 w-48" /></div></div><Skeleton className="h-3 w-full rounded-full mt-6" /><Skeleton className="h-3 w-2/3" /></Panel>
+    <div className="flex flex-wrap gap-2 -mt-1">{['w-56', 'w-44', 'w-48', 'w-40'].map((w) => <Skeleton key={w} className={`h-[30px] ${w} rounded-full`} />)}</div>
+    <div className="bg-white border border-[#E6E9EE] border-l-4 border-l-[#F3B8C2] rounded-2xl px-7 py-6 space-y-3"><Skeleton className="h-3 w-36" /><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-3/4" /><Skeleton className="h-3 w-64" /></div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">{range(4).map((i) => (
+      <div key={i} className="bg-white border border-[#E6E9EE] rounded-2xl p-5 h-[190px]">
+        <div className="flex items-center gap-3.5"><Skeleton className="h-16 w-16 rounded-full" /><Skeleton className="h-4 w-28" /></div>
+        <Skeleton className="h-3 w-48 mt-4" /><Skeleton className="h-3 w-24 mt-8" />
+      </div>
+    ))}</div>
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <Panel className="lg:col-span-7 h-[460px] p-6 space-y-5"><Skeleton className="h-4 w-44" />{range(6).map((i) => <div key={i} className="flex items-center gap-3"><Skeleton className="h-8 w-8 rounded-lg" /><div className="flex-1 space-y-1.5"><Skeleton className="h-3.5 w-2/3" /><Skeleton className="h-3 w-1/3" /></div></div>)}</Panel>
+      <Panel className="lg:col-span-5 h-[460px] p-6"><Skeleton className="h-4 w-36" /><div className="flex items-center gap-6 mt-6"><Skeleton className="h-[180px] w-[180px] rounded-full" /><div className="flex-1 space-y-3">{range(5).map((i) => <Skeleton key={i} className="h-3 w-full" />)}</div></div></Panel>
     </div>
-    <Panel className="h-[146px] p-6"><Skeleton className="h-4 w-32" /><div className="grid grid-cols-5 gap-3 mt-4">{range(5).map((i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div></Panel>
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">{range(5).map((i) => <Panel key={i} className="h-[139px] p-5"><Skeleton className="h-8 w-8 rounded-lg" /><Skeleton className="h-6 w-14 mt-3" /><Skeleton className="h-3 w-32 mt-2" /></Panel>)}</div>
-    <Panel className="h-[356px] p-6 space-y-4"><Skeleton className="h-4 w-48" />{range(6).map((i) => <Skeleton key={i} className="h-7 w-full rounded-lg" />)}</Panel>
   </>
 );
 
@@ -165,7 +169,7 @@ export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' |
 const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string; caminho?: string[] }> = {
   cards: { title: 'Cards', caminho: ['Mapas', 'Cards'], subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
   inventario: { title: 'Tabela', caminho: ['Mapas', 'Tabela'], subtitle: 'A base completa em formato de tabela, com classificação, produto, responsável e data de atualização.' },
-  insights: { title: 'Insights', caminho: ['Análises', 'Insights'], subtitle: 'Tamanho do inventário, homologação, o que ainda é Universal Analytics e onde agir primeiro. Clique em um número para abrir os artefatos.' },
+  insights: { title: 'Insights', caminho: ['Análises', 'Insights'], subtitle: 'Como está a mensuração do banco: o que está documentado, o que está no ar e onde agir primeiro.' },
   produto: { title: 'Produtos', caminho: ['Análises', 'Produtos'], subtitle: 'Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4.' },
   parametro: { title: 'Parâmetros', caminho: ['Análises', 'Parâmetros'], subtitle: 'As chaves e os valores usados nos códigos de disparo dos mapas.' },
   saude: { title: 'Saúde dos mapas', caminho: ['Governança', 'Documentação'], subtitle: '' },

@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpRight, ChevronDown, ChevronRight, ExternalLink, GitCompareArrows, History, Link2Off, Pause, Tags, TriangleAlert } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { chaveConteiner, fetchGtmTags, GovernancaErro, type GtmConteiner, type GtmTag, type GtmTags } from '../../services/governanca';
-import { chaveEvento, indiceDeEventos, mapasPeloAcionador, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { chaveEvento, indiceDeEventos, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { classificarTag } from '../../domain/governanca/classificacao';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dataCurta, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
@@ -81,29 +82,8 @@ export const TagsTriggersView: React.FC<{
   const falhas = (leituras || []).filter((l) => l.erro);
 
   const todasLinhas: Linha[] = useMemo(() => lidas.flatMap(({ conteiner, dados }) => dados!.tags.map((tag) => {
-    const eventosDataLayer = (tag.acionadoresDetalhe || []).map((a) => a.eventoDataLayer?.valor || '').filter(Boolean);
-    const customEvent = tag.ga4Evento && eventosDataLayer.length > 0;
-    // Pelo acionador (evento do dataLayer que está no mapa) e, depois, pelo nome do evento
-    const mapas: OndeNoMapa[] = [];
-    if (tag.ga4Evento) {
-      const vistos = new Set<string>();
-      const porNome = tag.eventoDinamico ? [] : (indice.get(chaveEvento(tag.nomeEvento)) || []).map((o) => ({ ...o, via: 'nome' as const, detalhe: 'o mesmo nome aparece no código de disparo' }));
-      for (const o of [...mapasPeloAcionador(tag, indice), ...porNome]) {
-        if (vistos.has(o.mapa.id)) continue;
-        vistos.add(o.mapa.id);
-        mapas.push(o);
-      }
-    }
-    const onde = mapas[0] || null;
-    let situacao: Linha['situacao'];
-    if (tag.acionadores.length === 0) situacao = { tipo: 'alerta', texto: 'Sem acionador' };
-    else if (tag.pausada) situacao = { tipo: 'neutro', texto: 'Pausada' };
-    else if (!tag.ga4Evento) situacao = { tipo: 'neutro', texto: 'Fora do escopo de mapas' };
-    else if (onde) situacao = { tipo: 'ok', texto: 'Documentada' };
-    else if (customEvent) situacao = { tipo: 'alerta', texto: 'Custom Event sem mapa' };
-    else if (tag.eventoDinamico) situacao = { tipo: 'neutro', texto: 'Nome de evento dinâmico' };
-    else situacao = { tipo: 'neutro', texto: 'Gatilho padrão' };
-    return { tag, conteiner, customEvent, eventosDataLayer, onde, mapas, situacao, alerta: situacao.tipo === 'alerta' };
+    const c = classificarTag(tag, indice);
+    return { tag, conteiner, customEvent: c.customEvent, eventosDataLayer: c.eventosDataLayer, onde: c.mapas[0] || null, mapas: c.mapas, situacao: c.situacao, alerta: c.situacao.tipo === 'alerta' };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   })), [leituras, indice]);
 

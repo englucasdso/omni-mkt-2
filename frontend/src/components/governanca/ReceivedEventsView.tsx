@@ -4,7 +4,7 @@ import type { Artifact } from '../../types';
 import { fetchGa4Eventos, GovernancaErro, type Ga4Eventos, type Ga4Propriedade, type GtmConteiner, type GtmTag } from '../../services/governanca';
 import { linkGa4 } from '../mapSheet/NoAr';
 import { AcoesDoTopo, BotaoLink, Segmento } from '../ui/Botao';
-import { chaveEvento, vincularEventoGa4, type OndeNoMapa } from '../../domain/governanca/cruzamento';
+import { classificarRecebidos, type LinhaRecebida } from '../../domain/governanca/classificacao';
 import { useContextoVinculo } from '../../domain/governanca/useContextoVinculo';
 import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, Fonte, Indicador, Legenda, MapasDoEvento, paraBusca, Situacao, Tendencia, type TipoSituacao } from './GovernancaUi';
 import { noServidor, podeComo } from '../../auth/AuthGate';
@@ -17,40 +17,7 @@ type Tipo = 'personalizados' | 'padrao';
 /** Admin do OMNI: força leitura nova no Google e faz o de-para manual. */
 const ehAdmin = () => podeComo('admin');
 
-/** Eventos que o próprio GA4 coleta (medição otimizada e automáticos): não precisam de mapa. */
-const AUTOMATICOS = new Set([
-  'page_view', 'session_start', 'first_visit', 'user_engagement', 'scroll', 'click', 'view_search_results',
-  'file_download', 'form_start', 'form_submit', 'video_start', 'video_progress', 'video_complete',
-  'first_open', 'screen_view', 'app_remove', 'os_update', 'app_update', 'app_clear_data', 'notification_receive',
-  'notification_open', 'notification_dismiss', 'notification_foreground', 'error', 'app_exception',
-].map(chaveEvento));
-
-interface Linha {
-  nome: string;
-  total: number;
-  serie: number[];
-  variacao: number | null;
-  mapas: OndeNoMapa[];
-  /** Tags do GTM que enviam o evento (ou que o evento do dataLayer aciona) */
-  tags: GtmTag[];
-  /** Evento padrão do GA4 (coletado sozinho): não precisa de mapa */
-  padrao: boolean;
-  recebido: boolean;
-  situacao: { tipo: TipoSituacao; texto: string; aba: Aba | null };
-}
-
-const soma = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-
-/** Últimos 7 dias contra os 7 anteriores (em %), só com volume que permita comparar. */
-export function variacaoSemanal(serie: number[]): number | null {
-  const ult = soma(serie.slice(-7));
-  const ant = soma(serie.slice(-14, -7));
-  if (ant < 100) return null;
-  return Math.round(((ult - ant) / ant) * 100);
-}
-
-/** Parou: tinha disparo no período e os últimos 3 dias estão zerados. */
-const parou = (serie: number[]) => soma(serie) > 0 && soma(serie.slice(-3)) === 0;
+type Linha = Omit<LinhaRecebida, 'situacao'> & { situacao: { tipo: TipoSituacao; texto: string; aba: Aba | null } };
 
 /**
  * Eventos recebidos: tudo o que chegou no GA4 nos últimos 30 dias, cruzado com os mapas.
@@ -84,61 +51,7 @@ export const ReceivedEventsView: React.FC<{
   }, [propriedade]);
   useEffect(() => { setDados(null); ler(); }, [ler]);
 
-  const linhas: Linha[] = useMemo(() => {
-    if (!dados) return [];
-    // Tags por nome do evento GA4 e pelo evento do dataLayer que as aciona (de-para)
-    const porEvento = new Map<string, GtmTag[]>();
-    const porDataLayer = new Map<string, GtmTag[]>();
-    const junta = (m: Map<string, GtmTag[]>, k: string, t: GtmTag) => { const l = m.get(k) || []; if (!l.includes(t)) l.push(t); m.set(k, l); };
-    for (const t of ctx.tags) {
-      if (!t.ga4Evento) continue;
-      if (!t.eventoDinamico && t.nomeEvento) junta(porEvento, chaveEvento(t.nomeEvento), t);
-      for (const a of t.acionadoresDetalhe || []) if (a.eventoDataLayer?.valor) junta(porDataLayer, chaveEvento(a.eventoDataLayer.valor), t);
-    }
-    const recebidos = dados.eventos.filter((e) => e.total > 0);
-    const nomesRecebidos = new Set(recebidos.map((e) => chaveEvento(e.nome)));
-    const out: Linha[] = recebidos.map((e) => {
-      const mapas = vincularEventoGa4(e.nome, ctx);
-      const variacao = variacaoSemanal(e.serie);
-      const k = chaveEvento(e.nome);
-      let situacao: Linha['situacao'];
-      if (parou(e.serie)) situacao = { tipo: 'alerta', texto: 'Parou de chegar', aba: 'queda' };
-      else if (variacao !== null && variacao <= -50) situacao = { tipo: 'alerta', texto: `Caiu ${Math.abs(variacao)}%`, aba: 'queda' };
-      else if (mapas.length) situacao = { tipo: 'ok', texto: 'Documentado', aba: null };
-      else if (AUTOMATICOS.has(k)) situacao = { tipo: 'neutro', texto: 'Coletado pelo GA4', aba: null };
-      else situacao = { tipo: 'candidato', texto: 'Fora do mapa', aba: 'fora' };
-      return { nome: e.nome, total: e.total, serie: e.serie, variacao, mapas, tags: porEvento.get(k) || [], padrao: AUTOMATICOS.has(k), recebido: true, situacao };
-    });
-
-    // O que os mapas (GA4) documentam e não chegou com esse nome. Conta como chegando quando
-    // uma tag GA4 acionada por esse evento do dataLayer envia um evento que chegou.
-    const cobertos = new Set(nomesRecebidos);
-    for (const t of ctx.tags) {
-      if (!t.ga4Evento || t.pausada) continue;
-      const chega = t.eventoDinamico || nomesRecebidos.has(chaveEvento(t.nomeEvento));
-      if (!chega) continue;
-      for (const a of t.acionadoresDetalhe || []) if (a.eventoDataLayer) cobertos.add(chaveEvento(a.eventoDataLayer.valor));
-    }
-    // O mesmo evento do mapa entra no índice pelo nome cru e pelo normalizado: uma tela já
-    // coberta por um deles não volta como "sem disparo" pelo outro.
-    const telasCobertas = new Set<string>();
-    ctx.indice.forEach((todos, k) => { if (cobertos.has(k)) todos.forEach((o) => telasCobertas.add(`${o.mapa.id}:${o.telaIndice}`)); });
-    ctx.indice.forEach((todos, k) => {
-      if (cobertos.has(k)) return;
-      const lista = todos.filter((o) => (o.mapa.measurement_class === 'GA4' || o.mapa.measurement_class === 'HIBRIDO') && !telasCobertas.has(`${o.mapa.id}:${o.telaIndice}`));
-      if (!lista.length) return;
-      // Nome como está escrito no código do mapa
-      const tela = (lista[0].mapa.screens || []).find((t) => t.screen_index === lista[0].telaIndice);
-      const nome = (tela?.snippets || []).map((s) => s.event_raw).find((e) => e && chaveEvento(e) === k);
-      out.push({
-        nome: String(nome || k), total: 0, serie: new Array(dados.dias).fill(0), variacao: null, mapas: lista, tags: porDataLayer.get(k) || porEvento.get(k) || [], padrao: false, recebido: false,
-        situacao: { tipo: 'neutro', texto: 'No mapa, sem disparo', aba: 'sem_disparo' },
-      });
-    });
-
-    const peso = (l: Linha) => (l.situacao.aba === 'queda' ? 0 : l.situacao.aba === 'fora' ? 1 : l.recebido ? 2 : 3);
-    return out.sort((a, b) => peso(a) - peso(b) || b.total - a.total || a.nome.localeCompare(b.nome));
-  }, [dados, ctx]);
+  const linhas: Linha[] = useMemo(() => (dados ? classificarRecebidos(dados, ctx) : []), [dados, ctx]);
 
   const qtdPersonalizados = linhas.filter((l) => l.recebido && !l.padrao).length;
   const qtdPadrao = linhas.filter((l) => l.recebido && l.padrao).length;
