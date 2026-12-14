@@ -117,6 +117,26 @@ export class MapReader {
   }
 
   /**
+   * Texto de um bloco de observação mantendo as quebras: parágrafos e itens de lista viram linhas
+   * ("• " nos itens). Tira o título do painel do Confluence (ex.: "observacoes_qa"), que não é conteúdo.
+   */
+  textoComLinhas(html) {
+    if (!html) return '';
+    const marcado = String(html)
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<p\b[^>]*class=["'][^"']*\btitle\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, ' ')
+      .replace(/<li\b[^>]*>/gi, '\n• ')
+      .replace(/<br\s*\/?>|<\/(p|div|li|ul|ol|h[1-6]|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ');
+    return decodeHtmlEntities(marcado)
+      .split('\n')
+      .map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim())
+      .filter((l) => l && l !== '•')
+      .join('\n');
+  }
+
+  /**
    * Limpa tags HTML e decodifica entidades HTML mantendo texto puro e espaços normais.
    * Uso exclusivo para células textuais (instruções, rótulos, observações), nunca para código de snippets.
    */
@@ -1071,7 +1091,7 @@ export class MapReader {
             // Imagem da homologação é evidência, não o print da tela
             if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           } else if (fieldType === 'evidenceInfo') {
-            if (!evidenceInfo) evidenceInfo = this.limpar(secondCellHtml);
+            if (!evidenceInfo) evidenceInfo = this.textoComLinhas(secondCellHtml);
             if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           }
         }
