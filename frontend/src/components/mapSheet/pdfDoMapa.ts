@@ -115,14 +115,15 @@ tbody tr:nth-child(odd) td { background: #FAFBFC; }
 .cl { font-size: 9.5px; font-weight: 700; color: #6B7280; padding: 7px 12px; background: #F7F8FA; border-bottom: 1px solid #EEF0F3; }
 pre { font-family: Consolas, 'Courier New', monospace; font-size: 9.5px; line-height: 1.55; padding: 10px 12px; color: #1A1D24; white-space: pre-wrap; overflow-wrap: anywhere; }
 pre .k { color: #4B5260; } pre .s { color: #7B0209; }
-.notas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.notas { display: grid; grid-template-columns: repeat(auto-fit, minmax(55mm, 1fr)); gap: 10px; margin-top: 12px; }
 .notas div { background: #F7F8FA; border-radius: 10px; padding: 10px 12px; font-size: 10.5px; line-height: 1.5; white-space: pre-line; break-inside: avoid; }
 .notas p { font-size: 9.5px; font-weight: 700; color: #6B7280; margin-bottom: 3px; white-space: normal; }
-.evid { margin-top: 12px; background: #FFF6F7; border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
-.evid .et { font-size: 9.5px; font-weight: 700; color: #A3122E; margin-bottom: 6px; }
-.evid .ec { display: flex; gap: 10px; align-items: flex-start; font-size: 10.5px; line-height: 1.5; white-space: pre-line; }
-.evid img { max-width: 55%; max-height: 40mm; flex: 0 1 auto; border-radius: 6px; border: 1px solid #F6D3D9; background: #fff; }
-.evid .ei { font-size: 9.5px; font-weight: 700; color: #4B5260; margin-top: 6px; }
+.corpo.com-evid { grid-template-columns: 46mm 46mm 1fr; gap: 4mm; }
+.corpo.com-evid .print img { max-height: 120mm; }
+.print.evid { background: #FFF6F7; }
+.print.evid p { color: #A3122E; font-weight: 700; }
+.qa { margin-top: 10px; background: #FFF6F7; border-radius: 10px; padding: 9px 11px; font-size: 9.5px; line-height: 1.45; white-space: pre-line; break-inside: avoid; }
+.qa p { font-size: 9px; font-weight: 700; color: #A3122E; margin-bottom: 3px; white-space: normal; }
 .vazia { padding: 30px; text-align: center; font-size: 12px; color: #6B7280; border: 1px dashed #D5D9E0; border-radius: 12px; margin-top: 20px; }
 `;
 
@@ -205,16 +206,19 @@ ${o.linkDoMapa ? `<p class="sub" style="margin-top:14px">Versão on-line: ${esc(
     const codigos = snippets.filter((sn) => sn.raw_code).map((sn) => `<div class="codigo"><p class="cl">Código de disparo${snippets.length > 1 && sn.event_raw ? ` · ${esc(sn.event_raw)}` : ''}</p><pre>${codigoRealcado(sn.raw_code)}</pre></div>`).join('');
     const notas = [
       t.instruction ? `<div><p>Instrução</p>${esc(t.instruction)}</div>` : '',
-      t.additional_information ? `<div><p>Para o dev</p>${esc(t.additional_information)}</div>` : '',
+      t.additional_information ? `<div><p>Informações adicionais</p>${esc(t.additional_information)}</div>` : '',
     ].filter(Boolean).join('');
+    const infoEvidencia = t.evidence || t.evidence_info
+      ? `<div class="qa"><p>Informações da evidência</p>${esc([t.evidence, t.evidence_info].filter(Boolean).join('\n'))}</div>`
+      : '';
     const urlEvidencia = o.urlDoPrint(t.evidence_image);
-    const evidencia = t.evidence || t.evidence_info || urlEvidencia
-      ? `<div class="evid"><p class="et">Evidência da homologação</p><div class="ec">${urlEvidencia ? `<img src="${esc(urlEvidencia)}" alt="Evidência da tela ${n}">` : ''}<div>${t.evidence ? `<p>${esc(t.evidence)}</p>` : ''}${t.evidence_info ? `<p class="ei">Informações da evidência</p><p>${esc(t.evidence_info)}</p>` : ''}</div></div></div>`
+    const evidencia = urlEvidencia
+      ? `<div class="print evid"><img src="${esc(urlEvidencia)}" alt="Evidência da tela ${n}"><p>Evidência da homologação</p></div>`
       : '';
     return `<section class="pg quebra" id="tela-${n}">
 <div class="th"><span class="tnum">Tela ${n} de ${telas.length}${t.section ? ` · ${esc(t.section)}` : ''}</span><span>${etiquetasDaTela(t)}</span></div>
 <h2 class="ttl">${esc(titulo)}</h2><p class="sub">${ev.map((e) => `Evento <b>${esc(e.evento)}</b>`).join(' · ')}</p>
-<div class="corpo"><div class="print">${url ? `<img src="${esc(url)}" alt="Print da tela ${n}"><p>Print da tela no Confluence</p>` : '<div class="semprint">Sem print nesta tela</div>'}</div><div>${tabelas}${evidencia}</div></div>
+<div class="corpo${evidencia ? ' com-evid' : ''}"><div class="print">${url ? `<img src="${esc(url)}" alt="Print da tela ${n}"><p>Print da tela no Confluence</p>` : '<div class="semprint">Sem print nesta tela</div>'}</div>${evidencia}<div>${tabelas}${infoEvidencia}</div></div>
 ${codigos}
 ${notas ? `<div class="notas">${notas}</div>` : ''}
 </section>`;

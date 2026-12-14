@@ -100,7 +100,7 @@ const EvidenciaDaTela: React.FC<{ tela: ScreenItem }> = ({ tela }) => {
             {local && !falhou ? (
               <a href={original || local} target="_blank" rel="noreferrer" title="Abrir a imagem em tamanho original">
                 <img src={local} alt={`Evidência da tela ${tela.screen_index + 1}`} loading="lazy" onError={() => setFalhou(true)}
-                  className="max-h-[360px] w-auto rounded-lg border border-[#F6D3D9] bg-white" />
+                  className="max-h-[520px] w-auto rounded-lg border border-[#F6D3D9] bg-white" />
               </a>
             ) : (
               <p className="text-xs text-omni-muted max-w-[260px]">
@@ -504,7 +504,7 @@ export const MapSheetPage: React.FC = () => {
                           )}
                           {s.additional_information && (
                             <div className="bg-omni-mist rounded-xl px-4 py-3">
-                              <div className="text-xs font-semibold text-omni-ink mb-1">Para o dev</div>
+                              <div className="text-xs font-semibold text-omni-ink mb-1">Informações adicionais</div>
                               <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.additional_information}</p>
                             </div>
                           )}

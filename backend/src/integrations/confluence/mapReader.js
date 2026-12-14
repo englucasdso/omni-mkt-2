@@ -1087,7 +1087,8 @@ export class MapReader {
           } else if (fieldType === 'additionalInfo') {
             if (!additionalInfo) additionalInfo = this.limpar(secondCellHtml);
           } else if (fieldType === 'evidence') {
-            if (!evidence) evidence = this.limpar(secondCellHtml);
+            // Sem o título do painel do Confluence ("evidencias"), que não é conteúdo
+            if (!evidence) evidence = this.textoComLinhas(secondCellHtml).replace(/\n/g, ' ');
             // Imagem da homologação é evidência, não o print da tela
             if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           } else if (fieldType === 'evidenceInfo') {

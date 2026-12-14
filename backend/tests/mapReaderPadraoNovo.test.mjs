@@ -287,3 +287,15 @@ test('"Informações Evidencia" no formato real: <th> + painel Info "observacoes
   assert.equal(tela.evidence_info, 'Ajustes necessários identificados pelo QA:\n• hash_id (Android | iOS): parâmetro não populado no GA4.\n• source (Android): parâmetro não populado.');
   assert.equal(tela.additional_information, 'Só no app');
 });
+
+test('"Evidencia" no formato real: imagem dentro do painel Info "evidencias", sem o título virar texto', () => {
+  const td = `<div class="content-wrapper"><p></p><div role="region" aria-label="Info" class="confluence-information-macro confluence-information-macro-information conf-macro output-block" data-macro-name="info"><p class="title conf-macro-render">evidencias</p><span role="presentation" class="aui-icon"></span><div class="confluence-information-macro-body"><span class="qa-img-anchor" style="display: block;width: 100.0%;min-height: 10.0px;"><span class="confluence-embedded-file-wrapper confluence-embedded-manual-size"><img class="confluence-embedded-image" draggable="false" width="500" src="/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&amp;modificationDate=1795626689000&amp;api=v2" data-image-src="/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&amp;modificationDate=1795626689000&amp;api=v2" data-linked-resource-type="attachment" alt=""></span></span></div></div><p></p></div>`;
+  const html = `<div class="table-wrap"><table class="relative-table wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><th class="highlight-#deebff confluenceTh" data-highlight-colour="#deebff">Evidencia</th><td class="confluenceTd">${td}</td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.evidence_image, '/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&modificationDate=1795626689000&api=v2');
+  assert.equal(tela.evidence, '');
+});
