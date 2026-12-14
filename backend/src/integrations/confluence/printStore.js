@@ -41,13 +41,15 @@ export function printFilePath(value, dir = PRINTS_DIR) {
   return name ? path.join(dir, name) : '';
 }
 
-/** Caminhos de print únicos de uma lista de mapas. */
+/** Caminhos de imagem únicos de uma lista de mapas: o print da tela e a evidência da homologação. */
 export function collectPrintPaths(rows) {
   const set = new Set();
   for (const row of rows || []) {
     for (const s of row?.screens || []) {
-      const p = normalizePrintPath(s?.image_name);
-      if (p) set.add(p);
+      for (const img of [s?.image_name, s?.evidence_image]) {
+        const p = normalizePrintPath(img);
+        if (p) set.add(p);
+      }
     }
   }
   return Array.from(set);

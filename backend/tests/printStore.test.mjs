@@ -74,3 +74,10 @@ test('inventário ilegível impede a limpeza', async () => {
   fs.writeFileSync(path.join(base, 'inventario.json'), '{quebrado');
   assert.equal(printPathsInSavedInventories(base), null);
 });
+
+test('A imagem da evidência da homologação também é baixada (junto com o print da tela)', async () => {
+  const { collectPrintPaths } = await import('../src/integrations/confluence/printStore.js');
+  const paths = collectPrintPaths([{ screens: [{ image_name: '/download/attachments/9/tela.png', evidence_image: '/download/attachments/9/evidencia.png' }] }]);
+  assert.equal(paths.length, 2);
+  assert.ok(paths.some((p) => p.includes('evidencia')));
+});

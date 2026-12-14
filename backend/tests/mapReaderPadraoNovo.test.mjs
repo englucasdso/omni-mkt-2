@@ -259,3 +259,17 @@ test('print da tela vem da linha Tela; a imagem da homologação fica separada',
 test('ícones de Android/iOS nunca viram print', () => {
   assert.equal(reader.extrairImagem(`${androidIcon} ${iosIcon}`), '');
 });
+
+test('"Informações Evidência" é lida (texto e imagem) e não vira "Informações adicionais"', () => {
+  const html = `<div class="table-wrap"><table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Instrução</th><td class="confluenceTd"><p>Clique em contratar</p></td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><td class="confluenceTd"><p><strong>Informações Evidência</strong></p></td><td class="confluenceTd"><p>Homologado no Android 14, versão 6.2.1</p><img class="confluence-embedded-image" src="/download/attachments/9/evidencia.png"></td></tr>
+<tr><td class="confluenceTd">Informações adicionais</td><td class="confluenceTd">Só no app</td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.evidence_info, 'Homologado no Android 14, versão 6.2.1');
+  assert.equal(tela.evidence_image, '/download/attachments/9/evidencia.png');
+  assert.equal(tela.additional_information, 'Só no app');
+});

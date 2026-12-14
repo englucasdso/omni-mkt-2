@@ -754,6 +754,12 @@ export class MapReader {
       return 'excluded_status';
     }
 
+    // "Informações Evidência" (e variações): texto que acompanha a evidência da homologação.
+    // Vem antes dos outros para não cair em "informacoes adicionais" nem ficar sem leitura.
+    if (/^informac(ao|oes)\b/.test(labelNorm) && /\b(evidencias?|homologacao)\b/.test(labelNorm)) {
+      return 'evidenceInfo';
+    }
+
     const screenLabelPatterns = {
       instruction: ['instrucao', 'instrucoes', 'instrucao da tela', 'descricao da acao', 'acao'],
       screenName: ['tela', 'nome da tela', 'screen name', 'screen'],
@@ -896,7 +902,8 @@ export class MapReader {
       'screenName',
       'triggerCode',
       'additionalInfo',
-      'evidence'
+      'evidence',
+      'evidenceInfo'
     ]);
 
     // Verifica se a partir de startIdx existe pelo menos um marcador de tela antes do próximo Status com marcadores
@@ -1033,6 +1040,7 @@ export class MapReader {
         let imageName = '';
         let instructionImage = '';
         let evidenceImage = '';
+        let evidenceInfo = '';
 
         const allStatusCandidates = [];
         const candidateLabels = [];
@@ -1061,6 +1069,9 @@ export class MapReader {
           } else if (fieldType === 'evidence') {
             if (!evidence) evidence = this.limpar(secondCellHtml);
             // Imagem da homologação é evidência, não o print da tela
+            if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
+          } else if (fieldType === 'evidenceInfo') {
+            if (!evidenceInfo) evidenceInfo = this.limpar(secondCellHtml);
             if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           }
         }
@@ -1174,6 +1185,7 @@ export class MapReader {
           ...(evidenceImage ? { evidence_image: evidenceImage } : {}),
           additional_information: additionalInfo || '',
           evidence: evidence || '',
+          ...(evidenceInfo ? { evidence_info: evidenceInfo } : {}),
           snippets: parsedSnippets,
           ...(statusPorSistema ? { status_by_os: statusPorSistema } : {}),
           ...(section ? { section } : {}),

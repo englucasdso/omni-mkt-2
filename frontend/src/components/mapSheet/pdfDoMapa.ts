@@ -118,7 +118,11 @@ pre .k { color: #4B5260; } pre .s { color: #7B0209; }
 .notas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
 .notas div { background: #F7F8FA; border-radius: 10px; padding: 10px 12px; font-size: 10.5px; line-height: 1.5; white-space: pre-line; break-inside: avoid; }
 .notas p { font-size: 9.5px; font-weight: 700; color: #6B7280; margin-bottom: 3px; white-space: normal; }
-.notas .homolog { background: #FFF6F7; } .notas .homolog p { color: #A3122E; }
+.evid { margin-top: 12px; background: #FFF6F7; border-radius: 10px; padding: 10px 12px; break-inside: avoid; }
+.evid .et { font-size: 9.5px; font-weight: 700; color: #A3122E; margin-bottom: 6px; }
+.evid .ec { display: flex; gap: 10px; align-items: flex-start; font-size: 10.5px; line-height: 1.5; white-space: pre-line; }
+.evid img { max-width: 55%; max-height: 40mm; flex: 0 1 auto; border-radius: 6px; border: 1px solid #F6D3D9; background: #fff; }
+.evid .ei { font-size: 9.5px; font-weight: 700; color: #4B5260; margin-top: 6px; }
 .vazia { padding: 30px; text-align: center; font-size: 12px; color: #6B7280; border: 1px dashed #D5D9E0; border-radius: 12px; margin-top: 20px; }
 `;
 
@@ -143,7 +147,6 @@ export function htmlDoMapa(map: Artifact, o: OpcoesPdfDoMapa): string {
   const telas = map.screens || [];
   const m = getMapStatusMetrics(map);
   const h = mapHeader(map);
-  const caminho = map.full_path || (map.ancestor_titles || []).join(' › ');
   const quando = (o.geradoEm || new Date()).toLocaleDateString('pt-BR');
   const total = Math.max(1, m.recognizedScreens);
 
@@ -177,7 +180,6 @@ export function htmlDoMapa(map: Artifact, o: OpcoesPdfDoMapa): string {
     : '';
   const capa = `<section class="pg">
 <div class="faixa"><span class="marca"><i></i>OMNI</span><span>Mapa de mensuração</span></div>
-${caminho ? `<p class="cam">${esc(caminho)}</p>` : ''}
 <h1>${esc(map.titulo)}</h1>
 <p class="sub">Versão ${esc(map.versao || '—')} · atualizado em ${esc(formatUltimaSincronizacao(map.ultima_atualizacao))}${map.responsavel && map.responsavel !== '-' ? ` por ${esc(map.responsavel)}` : ''} · gerado em ${esc(quando)}</p>
 ${m.hasScreens ? `<div class="hero"><div class="homo">${anel(m.homologationPercentage)}<div><b>Homologação</b><p>${m.validated} de ${m.totalScreens} ${m.totalScreens === 1 ? 'tela validada' : 'telas validadas'}</p></div></div>
@@ -204,12 +206,15 @@ ${o.linkDoMapa ? `<p class="sub" style="margin-top:14px">Versão on-line: ${esc(
     const notas = [
       t.instruction ? `<div><p>Instrução</p>${esc(t.instruction)}</div>` : '',
       t.additional_information ? `<div><p>Para o dev</p>${esc(t.additional_information)}</div>` : '',
-      t.evidence ? `<div class="homolog"><p>Homologação</p>${esc(t.evidence)}</div>` : '',
     ].filter(Boolean).join('');
+    const urlEvidencia = o.urlDoPrint(t.evidence_image);
+    const evidencia = t.evidence || t.evidence_info || urlEvidencia
+      ? `<div class="evid"><p class="et">Evidência da homologação</p><div class="ec">${urlEvidencia ? `<img src="${esc(urlEvidencia)}" alt="Evidência da tela ${n}">` : ''}<div>${t.evidence ? `<p>${esc(t.evidence)}</p>` : ''}${t.evidence_info ? `<p class="ei">Informações da evidência</p><p>${esc(t.evidence_info)}</p>` : ''}</div></div></div>`
+      : '';
     return `<section class="pg quebra" id="tela-${n}">
 <div class="th"><span class="tnum">Tela ${n} de ${telas.length}${t.section ? ` · ${esc(t.section)}` : ''}</span><span>${etiquetasDaTela(t)}</span></div>
 <h2 class="ttl">${esc(titulo)}</h2><p class="sub">${ev.map((e) => `Evento <b>${esc(e.evento)}</b>`).join(' · ')}</p>
-<div class="corpo"><div class="print">${url ? `<img src="${esc(url)}" alt="Print da tela ${n}"><p>Print da tela no Confluence</p>` : '<div class="semprint">Sem print nesta tela</div>'}</div><div>${tabelas}</div></div>
+<div class="corpo"><div class="print">${url ? `<img src="${esc(url)}" alt="Print da tela ${n}"><p>Print da tela no Confluence</p>` : '<div class="semprint">Sem print nesta tela</div>'}</div><div>${tabelas}${evidencia}</div></div>
 ${codigos}
 ${notas ? `<div class="notas">${notas}</div>` : ''}
 </section>`;

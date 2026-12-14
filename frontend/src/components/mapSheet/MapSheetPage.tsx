@@ -86,6 +86,46 @@ const ScreenPrint: React.FC<{ imageName?: string; index: number }> = ({ imageNam
     : img;
 };
 
+/** Evidência da homologação: o texto, as "Informações Evidência" e a imagem, na própria página. */
+const EvidenciaDaTela: React.FC<{ tela: ScreenItem }> = ({ tela }) => {
+  const [falhou, setFalhou] = useState(false);
+  const local = localPrintUrl(tela.evidence_image);
+  const original = screenImageUrl(tela.evidence_image);
+  return (
+    <div className="bg-[#FFF6F7] border border-[#F6D3D9] rounded-xl px-4 py-3 break-inside-avoid">
+      <div className="text-xs font-semibold text-[#A3122E] mb-1.5">Evidência da homologação</div>
+      <div className="flex flex-wrap gap-4 items-start">
+        {(local || original) && (
+          <div className="flex-[0_0_auto] max-w-full">
+            {local && !falhou ? (
+              <a href={original || local} target="_blank" rel="noreferrer" title="Abrir a imagem em tamanho original">
+                <img src={local} alt={`Evidência da tela ${tela.screen_index + 1}`} loading="lazy" onError={() => setFalhou(true)}
+                  className="max-h-[360px] w-auto rounded-lg border border-[#F6D3D9] bg-white" />
+              </a>
+            ) : (
+              <p className="text-xs text-omni-muted max-w-[260px]">
+                A imagem da evidência ainda não foi baixada para o OMNI. Ela chega na próxima atualização do Confluence.
+                {original && <> <a href={original} target="_blank" rel="noreferrer" className="font-semibold text-omni-bordo hover:underline">Ver no Confluence</a></>}
+              </p>
+            )}
+          </div>
+        )}
+        {(tela.evidence || tela.evidence_info) && (
+          <div className="flex-[1_1_220px] min-w-0 space-y-2">
+            {tela.evidence && <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{tela.evidence}</p>}
+            {tela.evidence_info && (
+              <div>
+                <div className="text-[11px] font-semibold text-omni-ink">Informações da evidência</div>
+                <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{tela.evidence_info}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const SnippetCode: React.FC<{ snippet: SnippetItem }> = ({ snippet }) => {
   const [tab, setTab] = useState<CodeTab>('codigo');
   const [copied, setCopied] = useState(false);
@@ -296,7 +336,6 @@ export const MapSheetPage: React.FC = () => {
   const sections = montarIndice(screens);
   const hasSections = sections.some((s) => s.title);
   const showIndex = screens.length > 0;
-  const path = map.full_path || (map.ancestor_titles || []).join(' › ');
   const slug = fileSlug(map.titulo);
   const shareUrl = `${window.location.origin}/mapa/${map.id}?espaco=${espaco || getActiveWorkspaceId()}`;
 
@@ -339,7 +378,6 @@ export const MapSheetPage: React.FC = () => {
       {/* Capa / resumo */}
       <section className="bg-white border-b border-omni-line px-4 sm:px-8 py-7 print:border-0 print:px-0 print:py-0">
         <div className="max-w-[1280px] mx-auto space-y-5">
-          {path && <p className="text-xs text-omni-muted">{path}</p>}
           <div>
             <div className="flex flex-wrap gap-2 mb-2">
               <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-omni-mist text-omni-ink-secondary">{getMeasurementLabel(resolveMeasurementClass(map))}</span>
@@ -456,7 +494,7 @@ export const MapSheetPage: React.FC = () => {
                           <SnippetCode snippet={sn} />
                         </div>
                       ))}
-                      {(s.instruction || s.additional_information || s.evidence || s.evidence_image || noAr.porTela.get(s.screen_index)) && (
+                      {(s.instruction || s.additional_information || noAr.porTela.get(s.screen_index)) && (
                         <div className="grid gap-3 sm:grid-cols-2">
                           {s.instruction && (
                             <div className="bg-omni-mist rounded-xl px-4 py-3">
@@ -473,20 +511,9 @@ export const MapSheetPage: React.FC = () => {
                           {noAr.porTela.get(s.screen_index) && (
                             <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} />
                           )}
-                          {(s.evidence || s.evidence_image) && (
-                            <div className="bg-[#FFF6F7] border border-[#F6D3D9] rounded-xl px-4 py-3">
-                              <div className="text-xs font-semibold text-[#A3122E] mb-1">Homologação</div>
-                              {s.evidence && <p className="text-xs text-omni-ink-secondary whitespace-pre-line leading-relaxed">{s.evidence}</p>}
-                              {screenImageUrl(s.evidence_image) && (
-                                <a href={screenImageUrl(s.evidence_image)!} target="_blank" rel="noreferrer"
-                                  className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-omni-bordo hover:underline">
-                                  Ver evidência da homologação<ExternalLink className="w-3 h-3" />
-                                </a>
-                              )}
-                            </div>
-                          )}
                         </div>
                       )}
+                      {(s.evidence || s.evidence_info || s.evidence_image) && <EvidenciaDaTela tela={s} />}
                     </div>
                   </div>
                 </article>
