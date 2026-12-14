@@ -7,6 +7,8 @@ import { Router } from 'express';
 import { localOnly } from '../middleware/localOnly.js';
 // @ts-ignore - módulo em JavaScript
 import * as ga4 from '../integrations/ga4/ga4Client.js';
+// @ts-ignore - módulo em JavaScript
+import { sincronizarSeAtrasada } from '../integrations/ga4/sincronizacaoGoogle.js';
 
 const router = Router();
 router.use(localOnly);
@@ -15,6 +17,8 @@ router.get('/status', (_req, res) => res.json(ga4.status()));
 
 router.post('/proxy', (req, res) => {
   ga4.setProxy(req.body || {});
+  // Com a senha informada, a base do GA4/GTM atrasada já começa a sincronizar
+  if (req.body?.user) sincronizarSeAtrasada();
   res.json(ga4.status());
 });
 

@@ -2,14 +2,15 @@
  * Governança com dados do GA4 e do Tag Manager (só leitura).
  *
  * Usa o login do Google feito na tela de teste do GA4 (máquina do servidor).
- * As respostas ficam guardadas (30 minutos para disparos e tags, 6 horas para
- * configuração), para quem abre a tela pelo IP não disparar uma chamada ao Google
- * a cada clique. Leituras iguais ao mesmo tempo viram uma só, e se o Google falhar
- * a tela recebe a última leitura boa.
+ * Toda leitura fica gravada na base local (backend/data/google-base) e as telas leem
+ * sempre dela, na hora: quem atualiza é a sincronização (manual ou a cada poucas horas).
+ * O Google só é chamado por uma tela quando aquele dado nunca foi lido. Leituras iguais
+ * ao mesmo tempo viram uma só, e se o Google falhar fica a última leitura boa.
  *
  * O cruzamento com os mapas é feito na tela, com o inventário que ela já tem.
  */
 import { googleApi } from './ga4Client.js';
+import * as base from '../../repositories/googleBaseRepository.js';
 
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
 const ADMIN_ALPHA = 'https://analyticsadmin.googleapis.com/v1alpha';
@@ -21,32 +22,39 @@ const DIAS = 30;
 const cache = new Map(); // chave -> { em, dados }
 const emAndamento = new Map(); // chave -> Promise (a mesma leitura não sai duas vezes ao mesmo tempo)
 
-/** Configuração muda pouco: fica guardada por 6 horas; disparos e tags, 30 minutos. */
+/** Quando a leitura está "velha" (para a tela avisar): configuração 6 horas; disparos e tags, 30 minutos. */
 const VALIDADE_LONGA_MS = 6 * 60 * 60_000;
 const LONGA = [/^ga4:propriedades$/, /^ga4:indice-fluxos$/, /^ga4:regras:/, /^ga4:dimensoes:/, /^gtm:conteineres$/];
 export const validadeDe = (chave) => (LONGA.some((r) => r.test(chave)) ? VALIDADE_LONGA_MS : VALIDADE_MS);
 
 /**
- * Leitura guardada, com três proteções:
- * - dentro da validade, responde o que está guardado (todos compartilham);
- * - várias pessoas ao mesmo tempo esperam a mesma leitura ao Google;
+ * Leitura guardada na base local:
+ * - se já foi lida alguma vez, responde a base na hora (sem esperar o Google), de qualquer idade;
+ *   a sincronização é quem mantém a base em dia (validadeDe só diz quando ela está "velha");
+ * - se nunca foi lida, ou se pediram para atualizar, busca no Google e grava;
+ * - várias pessoas ao mesmo tempo esperam a mesma leitura;
  * - se o Google falhar ou limitar, responde a última leitura boa, avisando.
  */
 export async function guardado(chave, atualizar, buscar) {
-  const c = cache.get(chave);
+  let c = cache.get(chave);
+  if (!c) {
+    const salvo = base.ler(chave);
+    if (salvo) { c = { em: salvo.em, dados: salvo.dados }; cache.set(chave, c); }
+  }
   const resposta = (x, extra = {}) => ({ ...x.dados, guardadoEm: new Date(x.em).toISOString(), ...extra });
-  if (!atualizar && c && Date.now() - c.em < validadeDe(chave)) return resposta(c);
+  if (!atualizar && c) return resposta(c);
   if (emAndamento.has(chave)) return emAndamento.get(chave);
   const leitura = (async () => {
     try {
       const dados = await buscar();
       const novo = { em: Date.now(), dados };
       cache.set(chave, novo);
+      try { base.gravar(chave, novo.em, dados); } catch (e) { console.warn(`[Governança] Não gravou ${chave} na base local: ${e.message}`); }
       return resposta(novo);
     } catch (e) {
       // Erro de entrada (ex.: faltou a propriedade) não tem o que reaproveitar
       if (c && e?.status !== 400) {
-        console.warn(`[Governança] ${chave}: Google falhou (${e.message}); usando a leitura de ${new Date(c.em).toLocaleTimeString('pt-BR')}.`);
+        console.warn(`[Governança] ${chave}: Google falhou (${e.message}); usando a leitura de ${new Date(c.em).toLocaleString('pt-BR')}.`);
         return resposta(c, { desatualizado: true, aviso: `O Google não respondeu agora (${e.message}). Mostrando a última leitura.` });
       }
       throw e;
@@ -434,7 +442,7 @@ export function diffFotos(antes, agora, { compararRegras = true } = {}) {
  * Índice dos fluxos de dados de todas as propriedades: ID de medição (G-...), ID do fluxo
  * e ID do app do Firebase → propriedade. Lido uma vez e guardado por 30 minutos.
  */
-function indiceFluxos({ atualizar = false } = {}) {
+export function indiceFluxos({ atualizar = false } = {}) {
   return guardado('ga4:indice-fluxos', atualizar, async () => {
     const { itens } = await propriedadesGa4({ atualizar });
     const fluxos = [];

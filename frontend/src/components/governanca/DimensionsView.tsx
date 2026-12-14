@@ -167,7 +167,7 @@ export const DimensionsView: React.FC<{
       >
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · ${dados?.nivel === '360' ? 'GA4 360' : 'GA4 padrão'}`}
-            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler(true)} />
+            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler()} />
         )}
       </CabecalhoGovernanca>
 

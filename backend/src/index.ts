@@ -19,6 +19,8 @@ import insightsRoutes from "./routes/insights.routes";
 import printsRoutes from "./routes/prints.routes";
 import ga4Routes from "./routes/ga4.routes";
 import governancaRoutes from "./routes/governanca.routes";
+// @ts-ignore - módulo em JavaScript
+import { iniciarAgendamento as agendarGoogle } from "./integrations/ga4/sincronizacaoGoogle.js";
 import { authRouter, accessRouter, accessRepo } from "./routes/auth.routes";
 // @ts-ignore - middleware em JavaScript
 import { requireLogin } from "./auth/authMiddleware.js";
@@ -81,6 +83,7 @@ async function startServer() {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}${isProduction ? " (modo produção)" : ""}`);
     console.log(isProduction ? "Servindo o site empacotado (pasta dist)" : "Modo de desenvolvimento: Vite compilando em tempo real");
+    agendarGoogle();
   });
 }
 
