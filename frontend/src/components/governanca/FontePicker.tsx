@@ -4,30 +4,22 @@ import type { Artifact } from '../../types';
 import { isMap } from '../../domain/artifacts';
 import { mapHeader } from '../../domain/export/mapContract';
 import {
-  chaveConteiner, fetchGa4Propriedades, fetchGtmConteineres, fetchRelacao, GovernancaErro,
-  gravarConteineresEscolhidos, gravarPropriedadeEscolhida, lerConteineresEscolhidos, lerConteinerEscolhido, lerPropriedadeEscolhida,
-  type Ga4Propriedade, type GtmConteiner, type RelacaoFontes,
+  chaveConteiner, conteineresLigados as ligados, GovernancaErro, resolverFonte, salvarFonteDoTime,
+  type FonteDoTime, type Ga4Propriedade, type GtmConteiner, type RelacaoFontes,
 } from '../../services/governanca';
+import { podeComo } from '../../auth/AuthGate';
 
 /**
  * Seletor único das telas de Governança: a propriedade do GA4 e os contêineres do Tag Manager.
  * Um GA4 pode ter vários GTMs: os ligados a ele pelos cabeçalhos dos mapas vêm todos marcados.
- * Tem busca por nome, ID da propriedade, G- e GTM-. A escolha fica guardada no navegador.
+ * Tem busca por nome, ID da propriedade, G- e GTM-.
+ * A fonte é a do time, igual para todo mundo: só o admin troca (fica salva no servidor).
+ * Quem não é admin pode olhar outra propriedade só nesta visita; ao recarregar, volta a do time.
  */
 
 const comoErro = (e: unknown) => (e instanceof GovernancaErro ? e : new GovernancaErro(String((e as Error)?.message || e), null));
 const sem = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const plural = (n: number, um: string, varios: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? um : varios}`;
-
-/** Contêineres ligados à propriedade, do que tem mais mapas para o que tem menos */
-function ligados(rel: RelacaoFontes | null, pid: string, todos: GtmConteiner[]) {
-  const r = rel?.propriedades[pid];
-  if (!r) return [] as { c: GtmConteiner; mapas: number }[];
-  return Object.entries(r.conteineres)
-    .map(([k, mapas]) => ({ c: todos.find((c) => chaveConteiner(c) === k)!, mapas: mapas.length }))
-    .filter((x) => x.c)
-    .sort((a, b) => b.mapas - a.mapas);
-}
 
 const Caixinha: React.FC<{ estado: 'sim' | 'nao' | 'parte' }> = ({ estado }) => (
   <span className={`w-4 h-4 rounded-[4px] border-[1.5px] shrink-0 flex items-center justify-center ${estado === 'sim' ? 'bg-omni-rubi border-omni-rubi' : estado === 'parte' ? 'border-omni-rubi bg-white' : 'border-[#C4C9D2] bg-white'}`}>
@@ -47,7 +39,11 @@ export const FonteSeletor: React.FC<{
   const [props, setProps] = useState<Ga4Propriedade[] | null>(null);
   const [conts, setConts] = useState<GtmConteiner[]>([]);
   const [rel, setRel] = useState<RelacaoFontes | null>(null);
+  const [doTime, setDoTime] = useState<FonteDoTime | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const [erroSalvar, setErroSalvar] = useState('');
   const [erroGa4, setErroGa4] = useState('');
+  const admin = podeComo('admin');
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState('');
   const [rascunhoP, setRascunhoP] = useState<Ga4Propriedade | null>(null);
@@ -61,42 +57,23 @@ export const FonteSeletor: React.FC<{
     return { id: String(a.id), ga4: h.ga4 || '', gtm: h.gtm || '' };
   }).filter((m) => m.ga4 || m.gtm), [artifacts]);
 
-  // Leitura inicial: propriedades, contêineres e a relação entre eles pelos mapas
+  // Leitura inicial: a fonte do time (ou, sem nenhuma, a propriedade com mais mapas e os GTMs dela)
   useEffect(() => {
     let vivo = true;
-    (async () => {
-      const [p, c] = await Promise.all([
-        fetchGa4Propriedades().then((r) => { onErroGa4?.(null); return r.itens; }).catch((e) => { const er = comoErro(e); if (vivo) setErroGa4(er.message); onErroGa4?.(er); return null; }),
-        fetchGtmConteineres().then((r) => { onErroGtm?.(null); return r.itens; }).catch((e) => { onErroGtm?.(comoErro(e)); return [] as GtmConteiner[]; }),
-      ]);
+    resolverFonte(cabecalhos, { comVisita: true }).then((f) => {
       if (!vivo) return;
-      setProps(p || []);
-      setConts(c);
-      const r = cabecalhos.length ? await fetchRelacao(cabecalhos).catch(() => null) : null;
-      if (!vivo) return;
-      setRel(r);
-      // Escolha guardada: a propriedade e os contêineres dela; sem nada guardado, a primeira com mapas
-      const guardada = lerPropriedadeEscolhida();
-      const comMapas = (p || []).filter((x) => r?.propriedades[x.id]).sort((a, b) => (r!.propriedades[b.id].mapas.length - r!.propriedades[a.id].mapas.length));
-      const prop = (p || []).find((x) => x.id === guardada) || comMapas[0] || (p || [])[0] || null;
-      onChange(prop, escolhaInicial(prop, c, r));
-    })();
+      if (f.erroGa4) setErroGa4(f.erroGa4.message);
+      onErroGa4?.(f.erroGa4);
+      onErroGtm?.(f.erroGtm);
+      setProps(f.props);
+      setConts(f.conts);
+      setRel(f.rel);
+      setDoTime(f.doTime);
+      onChange(f.propriedade, f.conteineres);
+    });
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cabecalhos.length]);
-
-  function escolhaInicial(prop: Ga4Propriedade | null, todos: GtmConteiner[], r: RelacaoFontes | null): GtmConteiner[] {
-    const salvo = lerConteineresEscolhidos();
-    if (prop && salvo?.propriedade === prop.id) {
-      const lista = salvo.conteineres.map((k) => todos.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
-      if (lista.length) return lista;
-    }
-    const doGa4 = prop ? ligados(r, prop.id, todos).map((x) => x.c) : [];
-    if (doGa4.length) return doGa4;
-    // Propriedade sem contêiner nos mapas: fica o último contêiner que a pessoa viu
-    const antigo = todos.find((c) => chaveConteiner(c) === lerConteinerEscolhido());
-    return antigo ? [antigo] : [];
-  }
 
   // Fechar ao clicar fora ou com Esc
   useEffect(() => {
@@ -119,11 +96,32 @@ export const FonteSeletor: React.FC<{
     setRascunhoP(p);
     setRascunhoC(ligados(rel, p.id, conts).map((x) => chaveConteiner(x.c)));
   };
-  const aplicar = () => {
+  const aplicar = async () => {
     const lista = rascunhoC.map((k) => conts.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
-    if (rascunhoP) { gravarPropriedadeEscolhida(rascunhoP.id); gravarConteineresEscolhidos(rascunhoP.id, rascunhoC); }
+    setErroSalvar('');
+    if (admin && rascunhoP) {
+      // Admin: vira a fonte do time, para todo mundo
+      setSalvando(true);
+      try {
+        setDoTime(await salvarFonteDoTime(rascunhoP.id, rascunhoC));
+      } catch (e) {
+        setErroSalvar(String((e as Error)?.message || e));
+        setSalvando(false);
+        return;
+      }
+      setSalvando(false);
+    }
     onChange(rascunhoP, lista);
     setAberto(false);
+  };
+
+  const ehDoTime = Boolean(doTime && propriedade && doTime.propriedade === propriedade.id
+    && doTime.conteineres.length === conteineres.length && conteineres.every((c) => doTime.conteineres.includes(chaveConteiner(c))));
+  const voltarAoTime = () => {
+    if (!doTime) return;
+    const p = props?.find((x) => x.id === doTime.propriedade) || null;
+    const lista = doTime.conteineres.map((k) => conts.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
+    onChange(p, lista.length || !p ? lista : ligados(rel, p.id, conts).map((x) => x.c));
   };
 
   if (erroGa4 && !conts.length) return <span className="text-xs text-omni-muted" title={erroGa4}>GA4 e Tag Manager indisponíveis agora</span>;
@@ -149,10 +147,13 @@ export const FonteSeletor: React.FC<{
   const linha = 'w-full flex items-center gap-2.5 px-2.5 min-h-[48px] rounded-lg text-left text-[13px] leading-tight cursor-pointer';
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative flex items-center gap-2">
+      {doTime && !ehDoTime && (
+        <button type="button" onClick={voltarAoTime} className="text-xs font-semibold text-omni-bordo hover:underline cursor-pointer whitespace-nowrap">Voltar à fonte do time</button>
+      )}
       <button type="button" onClick={() => (aberto ? setAberto(false) : abrir())} aria-expanded={aberto}
         className="h-9 flex items-center gap-2 pl-3 pr-2.5 bg-white border border-omni-line rounded-lg text-xs font-ui text-omni-ink hover:border-omni-rubi/50 cursor-pointer max-w-[560px]">
-        <span className="text-omni-muted shrink-0">Fonte</span>
+        <span className="text-omni-muted shrink-0">{ehDoTime || !doTime ? 'Fonte do time' : 'Vendo'}</span>
         <b className="font-semibold truncate">{propriedade ? propriedade.nome : 'Escolha um GA4'}</b>
         <span className="text-omni-muted shrink-0">+</span>
         <span className="truncate">{rotuloConts}</span>
@@ -223,11 +224,16 @@ export const FonteSeletor: React.FC<{
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-omni-line-subtle mt-3 pt-3">
+          <div className="flex items-center justify-end gap-2 border-t border-omni-line-subtle mt-3 pt-3">
+            <p className="flex-1 text-[12px] text-omni-muted leading-snug pr-2">
+              {erroSalvar ? <span className="text-[#B45309]">{erroSalvar}</span>
+                : admin ? 'Ao aplicar, esta vira a fonte do time: todo mundo passa a ver esta propriedade e estes contêineres.'
+                : `Vale só para esta visita. A fonte do time${doTime ? '' : ' (a propriedade com mais mapas)'} é escolhida pelo admin.`}
+            </p>
             <button type="button" onClick={() => setAberto(false)} className="h-8 px-3.5 rounded-full border border-omni-line text-xs font-semibold text-omni-ink-secondary hover:bg-omni-mist cursor-pointer">Cancelar</button>
-            <button type="button" onClick={aplicar} disabled={!rascunhoP}
+            <button type="button" onClick={aplicar} disabled={!rascunhoP || salvando}
               className="h-8 px-3.5 rounded-full bg-omni-rubi text-white text-xs font-semibold hover:bg-omni-bordo disabled:opacity-50 cursor-pointer">
-              Aplicar{rascunhoC.length ? ` · ${plural(rascunhoC.length, 'contêiner', 'contêineres')}` : ''}
+              {salvando ? 'Salvando…' : admin ? 'Salvar para o time' : 'Aplicar'}{rascunhoC.length ? ` · ${plural(rascunhoC.length, 'contêiner', 'contêineres')}` : ''}
             </button>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowUpRight, ChevronRight, CircleHelp, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { ROTULO_VIA, type OndeNoMapa } from '../../domain/governanca/cruzamento';
 import { AcoesDoTopo, Botao, Segmento } from '../ui/Botao';
 import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
+import { podeComo } from '../../auth/AuthGate';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -122,8 +124,8 @@ const quandoFoi = (iso: string) => {
 
 /**
  * Etiqueta da fonte: de onde vêm os dados e de quando é a base local.
- * Na máquina do servidor, o botão "Sincronizar GA4 e GTM" relê tudo no Google
- * (com progresso) e, no fim, chama onAtualizar para a tela ler a base nova.
+ * O botão "Sincronizar GA4 e GTM" (para todo o time, dentro da cota) relê tudo no Google
+ * e, no fim, chama onAtualizar para a tela ler a base nova. podeAtualizar={false} esconde o botão.
  */
 export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void; aviso?: string }> = ({
   cor, nome, detalhe, guardadoEm, podeAtualizar, onAtualizar, aviso,
@@ -134,20 +136,30 @@ export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guard
       Fonte: <b className="font-semibold text-omni-ink">{nome}</b> · {detalhe}
       {guardadoEm && <> · atualizado {quandoFoi(guardadoEm)}</>}
     </span>
-    {podeAtualizar && onAtualizar && <SincronizarGoogle onConcluir={onAtualizar} />}
+    {podeAtualizar !== false && onAtualizar && <SincronizarGoogle onConcluir={onAtualizar} />}
     {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
   </div>
 );
 
-/** Botão do topo "Sincronizar GA4 e GTM", com o andamento e o motivo quando não dá para rodar. */
+const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const quemCurto = (q: string) => (q.includes('@') ? q.split('@')[0] : q);
+const tempoRestante = (seg: number | null) => (seg === null ? 'calculando…' : seg < 60 ? 'menos de 1 min' : `~${Math.round(seg / 60)} min`);
+
+/**
+ * Botão do topo "Sincronizar GA4 e GTM": leitura completa de todas as propriedades e contêineres.
+ * Qualquer pessoa do time pode usar, dentro da cota do dia (somando todos os e-mails).
+ * Quem clica espera numa tela de carregamento com o andamento; no fim, a tela lê a base nova.
+ * A automática do dia roda sozinha e não gasta a cota.
+ */
 export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onConcluir }) => {
   const [sit, setSit] = useState<SituacaoSincronizacaoGoogle | null>(null);
   const [aviso, setAviso] = useState('');
+  const [esperando, setEsperando] = useState(false);
   const acompanhando = useRef(false);
   const concluir = useRef(onConcluir);
   concluir.current = onConcluir;
 
-  const acompanhar = React.useCallback(() => {
+  const acompanhar = React.useCallback((minha: boolean) => {
     if (acompanhando.current) return;
     acompanhando.current = true;
     const passo = async () => {
@@ -156,19 +168,21 @@ export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onCon
         setSit(s);
         if (s.rodando) { setTimeout(passo, 1500); return; }
         acompanhando.current = false;
-        if (s.erro) setAviso(`A sincronização parou: ${s.erro}`);
-        else if (s.falhas.length) setAviso(`Sincronizado, com ${s.falhas.length} ${s.falhas.length === 1 ? 'leitura que falhou' : 'leituras que falharam'} (ficou a anterior).`);
+        setEsperando(false);
+        if (s.erro) setAviso(`A sincronização parou e não gastou a cota: ${s.erro}`);
+        else if (minha && s.falhas.length) setAviso(`Sincronizado, com ${s.falhas.length} ${s.falhas.length === 1 ? 'leitura que falhou' : 'leituras que falharam'} (ficou a anterior).`);
         concluir.current?.();
       } catch {
         acompanhando.current = false;
+        setEsperando(false);
       }
     };
     passo();
   }, []);
 
-  // Se já tem uma rodando (automática ou de outra aba), acompanha
+  // Se já tem uma rodando (automática ou de outra pessoa), acompanha sem travar a tela
   useEffect(() => {
-    fetchSincronizacaoGoogle().then((s) => { setSit(s); if (s.rodando) acompanhar(); }).catch(() => {});
+    fetchSincronizacaoGoogle().then((s) => { setSit(s); if (s.rodando) acompanhar(false); }).catch(() => {});
   }, [acompanhar]);
 
   const iniciar = async () => {
@@ -176,7 +190,8 @@ export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onCon
     try {
       const r = await sincronizarGoogle();
       setSit(r.situacao);
-      if (r.iniciada || r.situacao?.rodando) acompanhar();
+      if (r.iniciada) { setEsperando(true); acompanhar(true); }
+      else if (r.situacao?.rodando) acompanhar(false);
       else if (r.motivo) setAviso(r.motivo);
     } catch (e: any) {
       setAviso(String(e?.message || e));
@@ -184,23 +199,81 @@ export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onCon
   };
 
   const rodando = Boolean(sit?.rodando);
+  const cota = sit?.cota;
+  const esgotada = Boolean(cota && cota.restam <= 0);
+  const usosHoje = cota?.usos.length ? `Hoje: ${cota.usos.map((u) => `${quemCurto(u.quem)} às ${horaDe(u.em)}`).join(' · ')}.` : 'Ninguém sincronizou hoje.';
+  const dica = sit ? `${usosHoje} Automática todo dia às ${sit.horarioAutomatica}, sem gastar a cota.${sit.ultimaOk ? ` Última leitura completa: ${quandoFoi(sit.ultimaOk)}.` : ''}` : undefined;
+  const avisoFixo = !aviso && esgotada && !rodando
+    ? `O time já usou as ${cota!.limite} sincronizações de hoje. Libera de novo à meia-noite; a automática das ${sit!.horarioAutomatica} continua.`
+    : '';
+  const texto = aviso || sit?.avisoAutomatica || avisoFixo;
+  const ehProxy = /proxy|Google não está conectado|Integrações/i.test(texto);
+
   return (
     <>
       <AcoesDoTopo>
-        <Botao onClick={iniciar} disabled={rodando} title={sit?.ultimaOk ? `Última sincronização completa: ${quandoFoi(sit.ultimaOk)}` : undefined}
+        <Botao onClick={iniciar} disabled={rodando || esgotada} title={dica}
           icone={({ className }) => <RefreshCw className={`${className} ${rodando ? 'animate-spin' : ''}`} />}>
-          {rodando ? `Sincronizando ${sit!.feitos}/${sit!.total}` : 'Sincronizar GA4 e GTM'}
+          {rodando ? `Sincronizando ${sit!.percentual}%` : 'Sincronizar GA4 e GTM'}
+          {cota && !rodando && (
+            <span className={`ml-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${esgotada ? 'bg-omni-mist text-omni-muted' : 'bg-omni-rubi/10 text-omni-bordo'}`}>
+              {cota.usados} de {cota.limite} hoje
+            </span>
+          )}
         </Botao>
       </AcoesDoTopo>
-      {aviso && (
+      {texto && (
         <span className="basis-full text-[12px] text-[#B45309] flex flex-wrap items-center gap-2">
-          {aviso}
-          {/proxy|Google não está conectado|Integrações/i.test(aviso) && (
-            <a href="/integracoes/ga4" className="font-semibold text-omni-bordo hover:underline">Abrir Integrações</a>
-          )}
+          <TriangleAlert className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          {texto}
+          {ehProxy && (podeComo('admin')
+            ? <a href="/integracoes/ga4" className="font-semibold text-omni-bordo hover:underline">Abrir Integrações</a>
+            : <span className="text-omni-muted">Peça para quem está na máquina do servidor informar a senha.</span>)}
         </span>
       )}
+      {esperando && sit && <CarregandoSincronizacao sit={sit} />}
     </>
+  );
+};
+
+/** Tela de carregamento de quem pediu a sincronização: trava a tela até a base nova ficar pronta. */
+const CarregandoSincronizacao: React.FC<{ sit: SituacaoSincronizacaoGoogle }> = ({ sit }) => {
+  const numero = (rotulo: string, valor: string) => (
+    <div className="bg-omni-mist rounded-xl px-3.5 py-3">
+      <div className="text-[12px] text-omni-muted">{rotulo}</div>
+      <div className="text-[18px] font-bold text-omni-ink mt-0.5 tabular-nums">{valor}</div>
+    </div>
+  );
+  const parte = (p: { feitos: number; total: number }) => (p.total ? `${p.feitos} de ${p.total}` : '…');
+  return createPortal(
+    <div className="fixed inset-0 z-[200] bg-[#1F2430]/35 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Sincronizando GA4 e GTM">
+      <div className="bg-white rounded-2xl shadow-overlay w-full max-w-[640px] p-6">
+        <div className="flex items-start gap-4">
+          <div className="w-10 h-10 rounded-full bg-[#E6F5EC] flex items-center justify-center shrink-0">
+            <RefreshCw className="w-5 h-5 text-[#2F8F5B] animate-spin" aria-hidden="true" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="text-[16px] font-bold text-omni-ink">Sincronizando tudo do GA4 e do Tag Manager</h2>
+            <p className="text-[13px] text-omni-ink-secondary mt-1 leading-relaxed">
+              Lendo todas as propriedades e todos os contêineres, em lotes com pausa, para não estourar o limite do Google.
+              Ao terminar, fica tudo salvo e conta 1 das {sit.cota.limite} sincronizações de hoje. Se parar no meio, não conta.
+            </p>
+          </div>
+          <div className="text-[24px] font-bold text-omni-ink tabular-nums">{sit.percentual}%</div>
+        </div>
+        <div className="h-2.5 rounded-full bg-[#E6F5EC] mt-5 overflow-hidden" role="progressbar" aria-valuenow={sit.percentual} aria-valuemin={0} aria-valuemax={100}>
+          <div className="h-full rounded-full bg-[#6CC79A] transition-[width] duration-500" style={{ width: `${sit.percentual}%` }} />
+        </div>
+        <p className="text-[12px] text-omni-muted mt-2 truncate">{sit.fase}</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+          {numero('Propriedades GA4', parte(sit.partes.ga4))}
+          {numero('Contêineres GTM', parte(sit.partes.gtm))}
+          {numero('Leituras', `${sit.feitos} de ${sit.total}`)}
+          {numero('Tempo restante', tempoRestante(sit.restanteSeg))}
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 };
 

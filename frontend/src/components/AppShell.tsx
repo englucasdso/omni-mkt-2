@@ -1,3 +1,4 @@
+import type { ConfluenceAutomatica } from '../services/api';
 import React, { useState, useEffect, Suspense } from 'react';
 import { Menu } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -12,6 +13,7 @@ interface AppShellProps {
   onNewSearch?: () => void;
   lastSync?: string | null;
   onSyncClick?: () => void;
+  syncAutomatica?: ConfluenceAutomatica | null;
   children: React.ReactNode;
   contextualContent?: React.ReactNode;
   hasFilters?: boolean;
@@ -28,6 +30,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onNewSearch,
   lastSync,
   onSyncClick,
+  syncAutomatica,
   children,
   contextualContent,
   hasFilters: explicitHasFilters,
@@ -80,6 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         onCloseMobile={() => setIsMobileMenuOpen(false)}
         onSyncClick={onSyncClick}
         lastSync={lastSync}
+        syncAutomatica={syncAutomatica}
         workspaces={workspaces}
         activeWorkspace={activeWorkspace}
         onSwitchWorkspace={onSwitchWorkspace}

@@ -23,8 +23,8 @@ import { ChevronsUpDown, X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, L
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
 import { FonteSeletor } from "../components/governanca/FontePicker";
-import { gravarConteinerEscolhido, type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
-import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission } from "../services/api";
+import { type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
+import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission, type ConfluenceAutomatica } from "../services/api";
 import { Workspace, FALLBACK_WORKSPACES, getActiveWorkspaceId, setActiveWorkspaceId, readLastSync, writeLastSync } from "../services/workspace";
 import { guarded } from "../resilience/circuitBreaker";
 import { Artifact, SearchResponse, User as UserType, UserRole, UserStatus, ActiveSearch, ParameterArtifactGroupSummary, ContentMatchSummary, QuestionMatchSummary } from "../types";
@@ -458,7 +458,6 @@ export default function App() {
   const escolherFonte = useCallback((p: Ga4Propriedade | null, c: GtmConteiner[]) => {
     setGa4Propriedade(p);
     setGtmConteineres(c);
-    if (c[0]) gravarConteinerEscolhido(`${c[0].contaId}:${c[0].id}`);
   }, []);
   // Mapa aberto pela Saúde da documentação: só aí mostra o que está fora do padrão
   const [detailFromHealth, setDetailFromHealth] = useState(false);
@@ -559,10 +558,12 @@ export default function App() {
   // Atualizar do Confluence só na máquina do servidor; os demais só consultam
   const [canSync, setCanSync] = useState(false);
   const [serverLastSync, setServerLastSync] = useState<string | null>(null);
+  const [confluenceAuto, setConfluenceAuto] = useState<ConfluenceAutomatica | null>(null);
   useEffect(() => {
-    fetchSyncPermission().then(({ podeSincronizar, ultimaAtualizacao }) => {
+    fetchSyncPermission().then(({ podeSincronizar, ultimaAtualizacao, automatica }) => {
       setCanSync(podeSincronizar);
       setServerLastSync(ultimaAtualizacao);
+      setConfluenceAuto(automatica);
     });
   }, [activeWorkspaceId]);
   const [showExportModal, setShowExportModal] = useState(false);
@@ -1634,6 +1635,7 @@ export default function App() {
       onNewSearch={resetSearchSession}
       lastSync={canSync ? (lastSync || serverLastSync) : serverLastSync}
       onSyncClick={canSync ? () => startBackgroundSync() : undefined}
+      syncAutomatica={confluenceAuto}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
         {appState === 'historico' || appState === 'conversoes' || appState === 'dimensoes' || appState === 'recebidos' || appState === 'tags' ? (

@@ -20,18 +20,35 @@ function workspaceParam() {
  * Também traz quando o inventário do espaço ativo foi gravado.
  * Se o servidor não responder, assume que não pode (o botão fica escondido).
  */
-export async function fetchSyncPermission(): Promise<{ podeSincronizar: boolean; ultimaAtualizacao: string | null }> {
+/** Atualização automática do Confluence: horários e o resultado da última rodada */
+export interface ConfluenceAutomatica {
+  ligada: boolean;
+  horarios: string[];
+  proxima: string | null;
+  ultima: { horario: string; em: string; ok: boolean; resultados: { espaco: string; ok: boolean; mensagem?: string }[] } | null;
+}
+
+export async function fetchSyncPermission(): Promise<{ podeSincronizar: boolean; ultimaAtualizacao: string | null; automatica: ConfluenceAutomatica | null }> {
   try {
     const res = await safeFetch(`/api/sync-permission?${workspaceParam()}`);
-    if (!res.ok) return { podeSincronizar: false, ultimaAtualizacao: null };
+    if (!res.ok) return { podeSincronizar: false, ultimaAtualizacao: null, automatica: null };
     const data = await res.json();
     return {
       podeSincronizar: data?.podeSincronizar === true,
       ultimaAtualizacao: typeof data?.ultimaAtualizacao === 'string' ? data.ultimaAtualizacao : null,
+      automatica: data?.automatica && Array.isArray(data.automatica.horarios) ? data.automatica : null,
     };
   } catch {
-    return { podeSincronizar: false, ultimaAtualizacao: null };
+    return { podeSincronizar: false, ultimaAtualizacao: null, automatica: null };
   }
+}
+
+/** Aviso quando a última atualização automática do Confluence não rodou (ex.: sessão vencida) */
+export function avisoDaAutomatica(a: ConfluenceAutomatica | null): string {
+  const u = a?.ultima;
+  if (!u || u.ok) return '';
+  const falha = u.resultados.find((r) => !r.ok);
+  return `A atualização automática das ${u.horario} não rodou${falha?.mensagem ? `: ${falha.mensagem}` : '.'}`;
 }
 
 /* ---------- Controle de documentos ---------- */

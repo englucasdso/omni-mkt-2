@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact } from '../../types';
 import {
-  chaveConteiner, fetchDepara, fetchGa4Eventos, fetchGa4Propriedades, fetchGa4Regras, fetchGtmConteineres, fetchGtmTags,
-  lerConteinerEscolhido, lerConteineresEscolhidos, lerPropriedadeEscolhida,
+  fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags, resolverFonte,
   type Ga4Eventos, type Ga4Propriedade, type Ga4Regra, type GtmConteiner, type GtmTag, type VinculoManual,
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, telasComValores, type ContextoVinculo } from '../../domain/governanca/cruzamento';
+import { isMap } from '../../domain/artifacts';
+import { mapHeader } from '../../domain/export/mapContract';
 import { classificarRecebidos, eventosCobertos, resumoDasTags, type LinhaRecebida } from '../../domain/governanca/classificacao';
 
 export interface ConteinerResumo {
@@ -19,6 +20,8 @@ export interface ConteinerResumo {
 export type EstadoFonte = 'carregando' | 'pronto' | 'sem_escolha' | 'erro';
 
 export interface PainelGovernanca {
+  /** Lê de novo a base (ex.: depois de uma sincronização) */
+  recarregar: () => void;
   ga4: { estado: EstadoFonte; mensagem?: string; propriedade: Ga4Propriedade | null; dias: number; guardadoEm: string | null };
   gtm: { estado: EstadoFonte; mensagem?: string; conteineres: ConteinerResumo[] };
   /** Custom Event com mapa sobre o total de Custom Event (%) */
@@ -39,8 +42,9 @@ interface LeituraTags { conteiner: GtmConteiner; tags: GtmTag[]; publicadaEm: st
 const msg = (e: any) => String(e?.message || e || 'Falha ao ler.');
 
 /**
- * Lê o GA4 e o Tag Manager escolhidos na Governança (a mesma escolha, guardada no navegador)
- * e aplica as mesmas regras das telas de Governança. Fonte que falhar fica de fora, sem travar a tela.
+ * Lê o GA4 e o Tag Manager da fonte do time (a mesma para todo mundo, sem precisar abrir a
+ * Governança antes) e aplica as mesmas regras das telas de Governança.
+ * Fonte que falhar fica de fora, sem travar a tela.
  */
 export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
   const [propriedade, setPropriedade] = useState<Ga4Propriedade | null>(null);
@@ -51,46 +55,46 @@ export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
   const [gtmEstado, setGtmEstado] = useState<{ estado: EstadoFonte; mensagem?: string }>({ estado: 'carregando' });
   const [leituras, setLeituras] = useState<LeituraTags[]>([]);
 
+  const [versao, setVersao] = useState(0);
+  const cabecalhos = useMemo(() => artifacts.filter((a) => isMap(a)).map((a) => {
+    const h = mapHeader(a);
+    return { id: String(a.id), ga4: h.ga4 || '', gtm: h.gtm || '' };
+  }).filter((m) => m.ga4 || m.gtm), [artifacts]);
+
   useEffect(() => {
     let vivo = true;
-    const id = lerPropriedadeEscolhida();
-    if (!id) {
-      setGa4Estado({ estado: 'sem_escolha' });
-      setGtmEstado({ estado: 'sem_escolha' });
-      return;
-    }
-    fetchGa4Propriedades()
-      .then(async ({ itens }) => {
-        const p = itens.find((x) => x.id === id) || { id, nome: id, conta: '' };
-        if (!vivo) return;
+    resolverFonte(cabecalhos).then(async (f) => {
+      if (!vivo) return;
+      // GA4
+      if (!f.propriedade) {
+        setGa4Estado(f.erroGa4 ? { estado: 'erro', mensagem: f.erroGa4.message } : { estado: 'sem_escolha' });
+      } else {
+        const p = f.propriedade;
         setPropriedade(p);
-        const [ev, rg, dp] = await Promise.allSettled([fetchGa4Eventos(p.id), fetchGa4Regras(p.id), fetchDepara(p.id)]);
-        if (!vivo) return;
-        if (rg.status === 'fulfilled') setRegras(rg.value.regras);
-        if (dp.status === 'fulfilled') setManual(dp.value.vinculos || {});
-        if (ev.status === 'fulfilled') { setEventos(ev.value); setGa4Estado({ estado: 'pronto' }); }
-        else setGa4Estado({ estado: 'erro', mensagem: msg(ev.reason) });
-      })
-      .catch((e) => { if (vivo) { setGa4Estado({ estado: 'erro', mensagem: msg(e) }); setGtmEstado({ estado: 'erro', mensagem: msg(e) }); } });
-
-    // Contêineres escolhidos para essa propriedade (ou o único escolhido antes)
-    const varios = lerConteineresEscolhidos();
-    const chaves = varios && varios.propriedade === id ? varios.conteineres : [lerConteinerEscolhido()].filter(Boolean);
-    if (!chaves.length) { setGtmEstado({ estado: 'sem_escolha' }); return () => { vivo = false; }; }
-    fetchGtmConteineres()
-      .then(async ({ itens }) => {
-        const escolhidos = itens.filter((c) => chaves.includes(chaveConteiner(c)));
-        const lidas = await Promise.all(escolhidos.map((c) => fetchGtmTags(c.contaId, c.id)
-          .then((r) => ({ conteiner: c, tags: r.tags, publicadaEm: r.versao?.publicadaEm || null }))
-          .catch(() => null)));
-        if (!vivo) return;
-        const ok = lidas.filter((l): l is LeituraTags => Boolean(l));
-        setLeituras(ok);
-        setGtmEstado(ok.length ? { estado: 'pronto' } : { estado: 'erro', mensagem: 'Não foi possível ler os contêineres escolhidos.' });
-      })
-      .catch((e) => { if (vivo) setGtmEstado({ estado: 'erro', mensagem: msg(e) }); });
+        Promise.allSettled([fetchGa4Eventos(p.id), fetchGa4Regras(p.id), fetchDepara(p.id)]).then(([ev, rg, dp]) => {
+          if (!vivo) return;
+          if (rg.status === 'fulfilled') setRegras(rg.value.regras);
+          if (dp.status === 'fulfilled') setManual(dp.value.vinculos || {});
+          if (ev.status === 'fulfilled') { setEventos(ev.value); setGa4Estado({ estado: 'pronto' }); }
+          else setGa4Estado({ estado: 'erro', mensagem: msg(ev.reason) });
+        });
+      }
+      // Tag Manager: os contêineres da fonte do time
+      if (!f.conteineres.length) {
+        setGtmEstado(f.erroGtm ? { estado: 'erro', mensagem: f.erroGtm.message } : { estado: 'sem_escolha' });
+        return;
+      }
+      const lidas = await Promise.all(f.conteineres.map((c) => fetchGtmTags(c.contaId, c.id)
+        .then((r) => ({ conteiner: c, tags: r.tags, publicadaEm: r.versao?.publicadaEm || null }))
+        .catch(() => null)));
+      if (!vivo) return;
+      const ok = lidas.filter((l): l is LeituraTags => Boolean(l));
+      setLeituras(ok);
+      setGtmEstado(ok.length ? { estado: 'pronto' } : { estado: 'erro', mensagem: 'Não foi possível ler os contêineres da fonte do time.' });
+    }).catch((e) => { if (vivo) { setGa4Estado({ estado: 'erro', mensagem: msg(e) }); setGtmEstado({ estado: 'erro', mensagem: msg(e) }); } });
     return () => { vivo = false; };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cabecalhos.length, versao]);
 
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
   const telas = useMemo(() => telasComValores(artifacts), [artifacts]);
@@ -107,6 +111,7 @@ export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
     const resumoTags = leituras.length ? resumoDasTags(tags, indice) : null;
     const nomesRecebidos = new Set((eventos?.eventos || []).filter((e) => e.total > 0).map((e) => chaveEvento(e.nome)));
     return {
+      recarregar: () => setVersao((v) => v + 1),
       ga4: { ...ga4Estado, propriedade, dias: eventos?.dias || 30, guardadoEm: eventos?.guardadoEm || null },
       gtm: {
         ...gtmEstado,

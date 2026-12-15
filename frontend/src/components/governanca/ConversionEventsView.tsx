@@ -140,7 +140,7 @@ export const ConversionEventsView: React.FC<{
       >
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
-            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler()} />
+            guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar atualizando={carregando} onAtualizar={() => ler()} />
         )}
       </CabecalhoGovernanca>
 

@@ -1,36 +1,53 @@
 /**
  * Sincronização do GA4 e do Tag Manager com a base local.
  *
- * Relê no Google tudo o que o OMNI já usa (cada leitura guardada na base) e grava de novo.
- * As telas continuam lendo a base, na hora, enquanto ela roda. Roda:
- * - quando um admin pede (máquina do servidor);
- * - sozinha, a cada OMNI_GOOGLE_SINCRONIZAR_HORAS (padrão 4h), se o Google estiver conectado
- *   e o proxy tiver usuário e senha nesta sessão (a senha nunca é gravada: depois de um
- *   reinício, a rodada automática espera alguém informar de novo).
+ * Cada sincronização é uma leitura completa: todas as propriedades do GA4 e todos os
+ * contêineres do Tag Manager que o login enxerga (eventos, regras, dimensões, histórico,
+ * tags e versões), em lotes pequenos e com pausa, para não estourar o limite do Google.
+ * No fim fica tudo indexado na base local, e as telas só consultam a base.
+ *
+ * Quando roda:
+ * - automática, uma vez por dia (OMNI_GOOGLE_HORARIO, padrão 16:30 de Brasília). Não gasta cota.
+ *   Se faltar a senha do proxy (nunca é gravada; some quando o servidor reinicia), não roda,
+ *   avisa no topo das telas e roda assim que alguém informar a senha;
+ * - manual, pelo botão: qualquer pessoa do time, até OMNI_GOOGLE_COTA_DIA vezes por dia
+ *   (padrão 2) somando todos os e-mails. Só gasta a cota se terminar sem parar no meio.
+ * Uma por vez. Se parar no meio (proxy, login), cada leitura que não foi refeita fica como estava.
  */
 import * as base from '../../repositories/googleBaseRepository.js';
 import * as historicoGa4 from '../../repositories/historicoGa4Repository.js';
+import * as time from '../../repositories/googleTimeRepository.js';
 import * as gov from './governanca.js';
 import { status as statusGoogle } from './ga4Client.js';
+import { agendarDiario, lerHorario } from '../../services/agendaDiaria.js';
 
-const HORAS = Math.max(1, Number(process.env.OMNI_GOOGLE_SINCRONIZAR_HORAS) || 4);
-const INTERVALO_MS = HORAS * 60 * 60_000;
+const HORARIO = lerHorario(process.env.OMNI_GOOGLE_HORARIO) ? process.env.OMNI_GOOGLE_HORARIO.trim() : '16:30';
+const COTA_DIA = Math.max(0, Number.parseInt(process.env.OMNI_GOOGLE_COTA_DIA ?? '2', 10) || 0);
+const PARALELO = Math.min(5, Math.max(1, Number(process.env.OMNI_GOOGLE_PARALELO) || 3));
+const PAUSA_MS = Math.max(0, Number(process.env.OMNI_GOOGLE_PAUSA_MS ?? 300));
+
+const novoProgresso = () => ({ ga4: { feitos: 0, total: 0 }, gtm: { feitos: 0, total: 0 } });
 
 const estado = {
   rodando: false,
   origem: null,
+  quem: null,
   fase: '',
   feitos: 0,
   total: 0,
+  partes: novoProgresso(),
   falhas: [],
   inicio: null,
   fim: null,
   ultimaOk: null,
   erro: null,
   pausada: null,
+  avisoAutomatica: null,
   proxima: null,
 };
-Object.assign(estado, (({ ultimaOk, fim, falhas, erro }) => ({ ultimaOk: ultimaOk || null, fim: fim || null, falhas: falhas || [], erro: erro || null }))(base.lerEstado() || {}));
+Object.assign(estado, (({ ultimaOk, fim, falhas, erro, avisoAutomatica }) => ({
+  ultimaOk: ultimaOk || null, fim: fim || null, falhas: falhas || [], erro: erro || null, avisoAutomatica: avisoAutomatica || null,
+}))(base.lerEstado() || {}));
 
 const ROTULO = [
   [/^ga4:propriedades$/, 'propriedades do GA4'],
@@ -44,6 +61,7 @@ const ROTULO = [
   [/^gtm:historico:/, 'versões do Tag Manager'],
 ];
 const rotulo = (chave) => (ROTULO.find(([r]) => r.test(chave)) || [null, chave])[1];
+const LISTAS = ['ga4:propriedades', 'gtm:conteineres', 'ga4:indice-fluxos'];
 
 /** Relê uma chave da base no Google. Chave desconhecida: ignora. */
 export async function atualizarChave(chave) {
@@ -73,14 +91,31 @@ export async function atualizarHistoricoGa4(propriedade) {
 }
 
 /**
- * O que sincronizar: as listas de propriedades e contêineres, tudo o que já está na base
- * e o histórico das propriedades já acompanhadas. Ordem: listas primeiro, depois o resto.
+ * Tudo o que a leitura completa relê depois das listas: para cada propriedade, eventos,
+ * regras, dimensões e histórico; para cada contêiner, tags e versões. Junta o que já está
+ * na base (nada que alguém usa fica para trás). Agrupado por propriedade e por contêiner.
  */
-export function chavesParaSincronizar(naBase, propriedadesComHistorico = []) {
-  const chaves = new Set(['ga4:propriedades', 'gtm:conteineres', ...naBase]);
-  for (const pid of propriedadesComHistorico) chaves.add(`ga4:historico:${pid}`);
-  const ordem = (c) => (c === 'ga4:propriedades' || c === 'gtm:conteineres' ? 0 : c === 'ga4:indice-fluxos' ? 1 : 2);
-  return [...chaves].filter((c) => ROTULO.some(([r]) => r.test(c))).sort((a, b) => ordem(a) - ordem(b) || a.localeCompare(b));
+export function chavesCompletas(propriedades = [], conteineres = [], naBase = []) {
+  const chaves = [];
+  for (const p of propriedades) {
+    const pid = String(p?.id || '').replace(/\D/g, '');
+    if (pid) chaves.push(`ga4:eventos:${pid}`, `ga4:regras:${pid}`, `ga4:dimensoes:${pid}`, `ga4:historico:${pid}`);
+  }
+  for (const c of conteineres) {
+    if (c?.contaId && c?.id) chaves.push(`gtm:tags:${c.contaId}:${c.id}`, `gtm:historico:${c.contaId}:${c.id}`);
+  }
+  for (const c of naBase) {
+    if (!LISTAS.includes(c) && ROTULO.some(([r]) => r.test(c))) chaves.push(c);
+  }
+  return [...new Set(chaves)];
+}
+
+/** A propriedade ou o contêiner de uma chave ("ga4:123", "gtm:1:2"); listas: null. */
+export function entidadeDaChave(chave) {
+  const p = String(chave).split(':');
+  if (p[0] === 'ga4' && p.length === 3) return `ga4:${p[2]}`;
+  if (p[0] === 'gtm' && p.length === 4) return `gtm:${p[2]}:${p[3]}`;
+  return null;
 }
 
 /** Motivo para não rodar agora (sem Google conectado, ou proxy sem senha nesta sessão). */
@@ -91,99 +126,165 @@ export function motivoParaNaoRodar(st = statusGoogle()) {
   return null;
 }
 
-const pidsDoHistorico = (chaves) => [...new Set(chaves.filter((c) => /^ga4:(eventos|dimensoes):/.test(c)).map((c) => c.split(':')[2]))];
-
 function salvarEstado() {
   try {
-    base.gravarEstado({ ultimaOk: estado.ultimaOk, fim: estado.fim, falhas: estado.falhas.slice(0, 20), erro: estado.erro });
+    base.gravarEstado({ ultimaOk: estado.ultimaOk, fim: estado.fim, falhas: estado.falhas.slice(0, 20), erro: estado.erro, avisoAutomatica: estado.avisoAutomatica });
   } catch (e) {
     console.warn(`[GA4/GTM] Não gravou a situação da sincronização: ${e.message}`);
   }
 }
 
-export function situacao() {
-  return { ...estado, falhas: estado.falhas.slice(0, 20), intervaloHoras: HORAS };
+export function situacao(agora = Date.now()) {
+  const passou = estado.rodando && estado.inicio ? agora - Date.parse(estado.inicio) : 0;
+  const restanteSeg = estado.rodando && estado.feitos > 3 && estado.total > estado.feitos
+    ? Math.round(((passou / estado.feitos) * (estado.total - estado.feitos)) / 1000)
+    : null;
+  return {
+    ...estado,
+    falhas: estado.falhas.slice(0, 20),
+    percentual: estado.total ? Math.min(100, Math.round((estado.feitos / estado.total) * 100)) : 0,
+    restanteSeg,
+    horarioAutomatica: HORARIO,
+    cota: time.situacaoCota(COTA_DIA, agora),
+  };
 }
 
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const bloqueia = (e) => ['proxy', 'login', 'token', 'credencial'].includes(e?.etapa);
+
 /**
- * Roda a sincronização (uma por vez). Não espera terminar: quem chamou acompanha por situacao().
- * Devolve false se já havia uma rodando ou se não dá para rodar agora.
+ * Começa uma leitura completa (uma por vez). Não espera terminar: quem chamou acompanha
+ * por situacao(). Manual confere a cota do time antes. Devolve { iniciada, motivo?, codigo? }.
+ * opcoes.ler e opcoes.status existem para os testes.
  */
-export function sincronizar(origem = 'manual') {
-  if (estado.rodando) return { iniciada: false, motivo: 'Já tem uma sincronização do GA4 e do Tag Manager em andamento.' };
-  const motivo = motivoParaNaoRodar();
+export function sincronizar(origem = 'manual', opcoes = {}) {
+  const ler = opcoes.ler || atualizarChave;
+  if (estado.rodando) return { iniciada: false, codigo: 'andamento', motivo: 'Já tem uma sincronização do GA4 e do Tag Manager em andamento.' };
+  if (origem === 'manual') {
+    const cota = time.situacaoCota(COTA_DIA);
+    if (cota.restam <= 0) {
+      return { iniciada: false, codigo: 'cota', motivo: `O time já usou as ${cota.limite} sincronizações de hoje. Libera de novo à meia-noite; a automática das ${HORARIO} continua.` };
+    }
+  }
+  const motivo = motivoParaNaoRodar(opcoes.status || statusGoogle());
   if (motivo) {
     estado.pausada = motivo;
-    return { iniciada: false, motivo };
+    return { iniciada: false, codigo: 'google', motivo };
   }
-  const naBase = base.listarChaves().map((c) => c.chave);
-  const chaves = chavesParaSincronizar(naBase, pidsDoHistorico(naBase));
-  Object.assign(estado, { rodando: true, origem, fase: 'Começando', feitos: 0, total: chaves.length, falhas: [], inicio: new Date().toISOString(), fim: null, erro: null, pausada: null });
+  Object.assign(estado, {
+    rodando: true, origem, quem: origem === 'manual' ? (opcoes.quem || 'máquina do servidor') : null,
+    fase: 'Lendo as listas de propriedades e contêineres', feitos: 0, total: LISTAS.length, partes: novoProgresso(),
+    falhas: [], inicio: new Date().toISOString(), fim: null, erro: null, pausada: null,
+  });
   const t0 = Date.now();
-  console.log(`[GA4/GTM] Sincronização ${origem} começou: ${chaves.length} leituras.`);
+  console.log(`[GA4/GTM] Sincronização ${origem}${estado.quem ? ` (${estado.quem})` : ''} começou: leitura completa.`);
 
-  (async () => {
-    const fila = [...chaves];
+  const pronto = (async () => {
     let bloqueio = null;
-    const trabalhar = async () => {
-      while (fila.length && !bloqueio) {
-        const chave = fila.shift();
-        estado.fase = `Lendo ${rotulo(chave)}`;
-        try {
-          const r = await atualizarChave(chave);
-          if (r?.desatualizado) throw new Error(r.aviso || 'o Google não respondeu');
-        } catch (e) {
-          // Proxy ou login: nada mais vai passar, então para aqui
-          if (e?.etapa === 'proxy' || e?.etapa === 'login' || e?.etapa === 'token' || e?.etapa === 'credencial') bloqueio = e.message;
-          estado.falhas.push({ chave, rotulo: rotulo(chave), erro: String(e?.message || e).slice(0, 200) });
-        }
-        estado.feitos += 1;
-        if (estado.feitos % 10 === 0) console.log(`[GA4/GTM] ${estado.feitos}/${estado.total} leituras (${estado.falhas.length} falhas).`);
-      }
+    const falhou = (chave, e) => {
+      if (bloqueia(e)) bloqueio = e.message;
+      estado.falhas.push({ chave, rotulo: rotulo(chave), erro: String(e?.message || e).slice(0, 200) });
     };
-    // As listas primeiro (as outras dependem delas), depois 3 leituras de cada vez
-    const ehLista = (c) => /^(ga4:propriedades|gtm:conteineres|ga4:indice-fluxos)$/.test(c);
-    const resto = fila.filter((c) => !ehLista(c));
-    fila.splice(0, fila.length, ...fila.filter(ehLista));
-    await trabalhar();
-    fila.push(...resto);
-    await Promise.all([trabalhar(), trabalhar(), trabalhar()]);
+
+    // 1. As listas: o que existe para ler
+    const listas = {};
+    for (const chave of LISTAS) {
+      if (bloqueio) break;
+      estado.fase = `Lendo ${rotulo(chave)}`;
+      try {
+        const r = await ler(chave);
+        listas[chave] = r;
+        if (r?.desatualizado) falhou(chave, new Error(r.aviso || 'o Google não respondeu'));
+      } catch (e) {
+        falhou(chave, e);
+      }
+      estado.feitos += 1;
+    }
+
+    // 2. Cada propriedade e cada contêiner, em lotes de PARALELO, com pausa
+    if (!bloqueio) {
+      const naBase = base.listarChaves().map((c) => c.chave);
+      const fila = chavesCompletas(listas['ga4:propriedades']?.itens || [], listas['gtm:conteineres']?.itens || [], naBase);
+      const faltam = new Map();
+      for (const c of fila) {
+        const ent = entidadeDaChave(c);
+        if (ent) faltam.set(ent, (faltam.get(ent) || 0) + 1);
+      }
+      for (const ent of faltam.keys()) estado.partes[ent.startsWith('ga4') ? 'ga4' : 'gtm'].total += 1;
+      estado.total = estado.feitos + fila.length;
+      const trabalhar = async () => {
+        while (fila.length && !bloqueio) {
+          const chave = fila.shift();
+          estado.fase = `Lendo ${rotulo(chave)}`;
+          try {
+            const r = await ler(chave);
+            if (r?.desatualizado) throw new Error(r.aviso || 'o Google não respondeu');
+          } catch (e) {
+            falhou(chave, e);
+          }
+          estado.feitos += 1;
+          const ent = entidadeDaChave(chave);
+          if (ent) {
+            const n = faltam.get(ent) - 1;
+            faltam.set(ent, n);
+            if (n === 0) estado.partes[ent.startsWith('ga4') ? 'ga4' : 'gtm'].feitos += 1;
+          }
+          if (estado.feitos % 20 === 0) console.log(`[GA4/GTM] ${estado.feitos}/${estado.total} leituras (${estado.falhas.length} falhas).`);
+          if (PAUSA_MS && fila.length) await esperar(PAUSA_MS);
+        }
+      };
+      await Promise.all(Array.from({ length: PARALELO }, trabalhar));
+    }
+
     estado.erro = bloqueio;
     estado.fim = new Date().toISOString();
-    if (!bloqueio) estado.ultimaOk = estado.fim;
+    if (!bloqueio) {
+      estado.ultimaOk = estado.fim;
+      estado.avisoAutomatica = null;
+      if (origem === 'manual') time.registrarUso(estado.quem);
+    }
     estado.rodando = false;
     estado.fase = bloqueio ? 'Parou' : 'Concluída';
     salvarEstado();
-    console.log(`[GA4/GTM] Sincronização ${bloqueio ? `parou: ${bloqueio}` : 'concluída'} em ${Math.round((Date.now() - t0) / 1000)} s · ${estado.feitos}/${estado.total} leituras · ${estado.falhas.length} falhas.`);
+    console.log(`[GA4/GTM] Sincronização ${bloqueio ? `parou: ${bloqueio}` : 'concluída'} em ${Math.round((Date.now() - t0) / 1000)} s · ${estado.feitos}/${estado.total} leituras · ${estado.falhas.length} falhas${origem === 'manual' && !bloqueio ? ' · 1 da cota de hoje' : ''}.`);
   })().catch((e) => {
     Object.assign(estado, { rodando: false, fase: 'Parou', erro: String(e?.message || e), fim: new Date().toISOString() });
     salvarEstado();
     console.error(`[GA4/GTM] Sincronização falhou: ${e?.message || e}`);
   });
-  return { iniciada: true };
+  return { iniciada: true, pronto };
+}
+
+/** Rodada automática do dia: sem senha do proxy (ou sem Google), não roda e deixa o aviso. */
+export function rodarAutomatica(opcoes = {}) {
+  const r = sincronizar('automatica', opcoes);
+  if (!r.iniciada && r.codigo === 'google') {
+    estado.avisoAutomatica = `A sincronização automática das ${HORARIO} não rodou: ${r.motivo}`;
+    salvarEstado();
+    console.log(`[GA4/GTM] ${estado.avisoAutomatica}`);
+  }
+  return r;
 }
 
 /**
- * Logo depois de alguém informar a senha do proxy: se a base está atrasada (ou a rodada
- * automática não conseguiu rodar), sincroniza já, sem esperar o próximo horário.
+ * Logo depois de alguém informar a senha do proxy: se a automática não conseguiu rodar
+ * (ou nunca houve uma leitura completa), roda agora. Não gasta cota.
  */
 export function sincronizarSeAtrasada() {
-  if (estado.rodando || !base.listarChaves().length) return null;
-  const atrasada = !estado.ultimaOk || Date.now() - Date.parse(estado.ultimaOk) > INTERVALO_MS || Boolean(estado.pausada);
-  return atrasada ? sincronizar('automatica') : null;
+  if (estado.rodando) return null;
+  return estado.avisoAutomatica || !estado.ultimaOk ? sincronizar('automatica') : null;
 }
 
-let relogio = null;
-/** Agenda a rodada automática. Primeira rodada 2 minutos depois do servidor abrir. */
+let agenda = null;
+/** Agenda a rodada automática diária. OMNI_GOOGLE_SINCRONIZAR=0 desliga. */
 export function iniciarAgendamento() {
-  if (relogio || process.env.OMNI_GOOGLE_SINCRONIZAR === '0') return;
-  const rodar = () => {
-    estado.proxima = new Date(Date.now() + INTERVALO_MS).toISOString();
-    if (!base.listarChaves().length) return; // nada em uso ainda
-    const r = sincronizar('automatica');
-    if (!r.iniciada && r.motivo && !estado.rodando) console.log(`[GA4/GTM] Sincronização automática não rodou: ${r.motivo}`);
-  };
-  estado.proxima = new Date(Date.now() + 2 * 60_000).toISOString();
-  setTimeout(() => { rodar(); relogio = setInterval(rodar, INTERVALO_MS); relogio.unref?.(); }, 2 * 60_000).unref?.();
-  console.log(`[GA4/GTM] Sincronização automática a cada ${HORAS} h.`);
+  if (agenda || process.env.OMNI_GOOGLE_SINCRONIZAR === '0') return;
+  agenda = agendarDiario('GA4/GTM', HORARIO, () => { rodarAutomatica(); });
+  estado.proxima = new Date(agenda.proxima()).toISOString();
+  console.log(`[GA4/GTM] Sincronização automática todo dia às ${HORARIO}; manual: ${COTA_DIA} por dia para o time.`);
+}
+
+/** Só para os testes: volta ao estado inicial. */
+export function _reiniciarParaTeste() {
+  Object.assign(estado, { rodando: false, origem: null, quem: null, fase: '', feitos: 0, total: 0, partes: novoProgresso(), falhas: [], inicio: null, fim: null, ultimaOk: null, erro: null, pausada: null, avisoAutomatica: null });
 }

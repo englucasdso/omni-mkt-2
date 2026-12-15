@@ -12,6 +12,8 @@ import { WORKSPACES, resolveWorkspace, publicWorkspace } from "../config/workspa
 import { localOnly, isLocalRequest } from "../middleware/localOnly.js";
 // @ts-ignore - middleware em JavaScript
 import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
+// @ts-ignore - módulo em JavaScript
+import * as confluenceAutomatico from "../services/confluenceAutomatico.js";
 import fs from "fs";
 import path from "path";
 
@@ -84,7 +86,7 @@ router.get("/sync-permission", (req, res) => {
   } catch {
     ultimaAtualizacao = null;
   }
-  res.json({ podeSincronizar: temPapel(req, 'admin'), ultimaAtualizacao });
+  res.json({ podeSincronizar: temPapel(req, 'admin'), ultimaAtualizacao, automatica: confluenceAutomatico.situacao() });
 });
 
 /**

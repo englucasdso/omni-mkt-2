@@ -49,12 +49,11 @@ test('Base local do Google: arquivo por chave, sem caractere estranho, e lista o
   assert.ok(chaves.includes('gtm:tags:1:2'));
 });
 
-test('Sincronização: listas primeiro, depois o que está na base e o histórico das propriedades; ignora chave desconhecida', () => {
-  const ordem = sinc.chavesParaSincronizar(['gtm:tags:1:2', 'ga4:eventos:9', 'ga4:indice-fluxos', 'qualquer:coisa'], ['9']);
-  assert.deepEqual(ordem.slice(0, 3), ['ga4:propriedades', 'gtm:conteineres', 'ga4:indice-fluxos']);
-  assert.ok(ordem.includes('ga4:historico:9'));
-  assert.ok(ordem.includes('gtm:tags:1:2'));
-  assert.equal(ordem.includes('qualquer:coisa'), false);
+test('Sincronização completa: todas as propriedades e contêineres, mais o que já está na base; ignora chave desconhecida', () => {
+  const chaves = sinc.chavesCompletas([{ id: '9' }], [{ contaId: '1', id: '2' }], ['ga4:eventos:7', 'ga4:propriedades', 'qualquer:coisa']);
+  for (const c of ['ga4:eventos:9', 'ga4:regras:9', 'ga4:dimensoes:9', 'ga4:historico:9', 'gtm:tags:1:2', 'gtm:historico:1:2', 'ga4:eventos:7']) assert.ok(chaves.includes(c), c);
+  assert.equal(chaves.includes('qualquer:coisa'), false);
+  assert.equal(chaves.includes('ga4:propriedades'), false);
 });
 
 test('Sincronização: não roda sem Google conectado nem com o proxy sem senha nesta sessão', () => {

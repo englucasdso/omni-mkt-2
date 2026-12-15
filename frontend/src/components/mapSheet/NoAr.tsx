@@ -1,7 +1,7 @@
 import React from 'react';
 import { Activity, CircleAlert, ExternalLink, Star, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { gravarConteinerEscolhido, gravarPropriedadeEscolhida, type FontesDoMapa, type GtmTag, type GtmTags } from '../../services/governanca';
+import { abrirGovernancaCom, type FontesDoMapa, type GtmTag, type GtmTags } from '../../services/governanca';
 import type { NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { ROTULO_VIA } from '../../domain/governanca/cruzamento';
 import { classeBotao } from '../ui/Botao';
@@ -142,7 +142,7 @@ export const LinksNoAr: React.FC<{ fontes: FontesDoMapa | null }> = ({ fontes })
       {ga4 && <a href={linkGa4(ga4.id)} target="_blank" rel="noreferrer" className={cls}><ExternalLink className="w-3.5 h-3.5" />GA4 · eventos</a>}
       {gtm && <a href={linkGtm(gtm.contaId, gtm.id)} target="_blank" rel="noreferrer" className={cls}><ExternalLink className="w-3.5 h-3.5" />Tag Manager · tags</a>}
       {ga4 && <Link to="/governanca/eventos-recebidos" className={cls}
-        onClick={() => { gravarPropriedadeEscolhida(ga4.id); if (gtm) gravarConteinerEscolhido(`${gtm.contaId}:${gtm.id}`); }}><Star className="w-3.5 h-3.5" />Governança no OMNI</Link>}
+        onClick={() => abrirGovernancaCom(ga4.id, gtm ? `${gtm.contaId}:${gtm.id}` : undefined)}><Star className="w-3.5 h-3.5" />Governança no OMNI</Link>}
     </div>
   );
 };

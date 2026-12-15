@@ -166,11 +166,11 @@ export const ChangeHistoryView: React.FC<{
       >
         {conteineres.length > 0 && (
           <Fonte cor="#246FDB" nome="Tag Manager" detalhe={conteineres.length === 1 ? conteineres[0].publicId : `${conteineres.length} contêineres`}
-            guardadoEm={gtms?.[0]?.guardadoEm} podeAtualizar={ehAdmin()} atualizando={lendoG} onAtualizar={() => { lerGtm(); lerGa4(); }} />
+            guardadoEm={gtms?.[0]?.guardadoEm} podeAtualizar atualizando={lendoG} onAtualizar={() => { lerGtm(); lerGa4(); }} />
         )}
         {propriedade && (
           <Fonte cor="#E8710A" nome="GA4" detalhe={propriedade.nome}
-            guardadoEm={ga4?.lidoEm} podeAtualizar={ehAdmin() && conteineres.length === 0} atualizando={lendo4} onAtualizar={() => lerGa4()} />
+            guardadoEm={ga4?.lidoEm} podeAtualizar={conteineres.length === 0} atualizando={lendo4} onAtualizar={() => lerGa4()} />
         )}
       </CabecalhoGovernanca>
 
