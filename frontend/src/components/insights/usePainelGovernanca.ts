@@ -5,8 +5,7 @@ import {
   type Ga4Eventos, type Ga4Propriedade, type Ga4Regra, type GtmConteiner, type GtmTag, type VinculoManual,
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, telasComValores, type ContextoVinculo } from '../../domain/governanca/cruzamento';
-import { isMap } from '../../domain/artifacts';
-import { mapHeader } from '../../domain/export/mapContract';
+import { cabecalhosDosMapas } from '../../services/preCarregar';
 import { classificarRecebidos, eventosCobertos, resumoDasTags, type LinhaRecebida } from '../../domain/governanca/classificacao';
 
 export interface ConteinerResumo {
@@ -56,10 +55,7 @@ export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
   const [leituras, setLeituras] = useState<LeituraTags[]>([]);
 
   const [versao, setVersao] = useState(0);
-  const cabecalhos = useMemo(() => artifacts.filter((a) => isMap(a)).map((a) => {
-    const h = mapHeader(a);
-    return { id: String(a.id), ga4: h.ga4 || '', gtm: h.gtm || '' };
-  }).filter((m) => m.ga4 || m.gtm), [artifacts]);
+  const cabecalhos = useMemo(() => cabecalhosDosMapas(artifacts), [artifacts]);
 
   useEffect(() => {
     let vivo = true;

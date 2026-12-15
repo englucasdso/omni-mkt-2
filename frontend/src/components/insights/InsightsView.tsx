@@ -15,6 +15,7 @@ import { docDeadline } from '../../domain/documentos/status';
 import { fetchDocuments } from '../../services/api';
 import { fetchHistoricoInsights, registrarFotoInsights } from '../../services/insights';
 import { usePainelGovernanca } from './usePainelGovernanca';
+import { ViewSkeleton } from '../Skeleton';
 import { SincronizarGoogle } from '../governanca/GovernancaUi';
 import {
   BlocoConteineres, BlocoConversoes, BlocoCtas, BlocoDocumentacao, BlocoEvolucao, BlocoForaDoMapa, BlocoIndicadores, BlocoOndeAgir,
@@ -283,6 +284,10 @@ export const InsightsView: React.FC<{
   );
 
   // Seções: o título aparece quando a seção muda (no painel padrão e no personalizado)
+  // A tela inteira espera o GA4 e o Tag Manager: nada de pedaços carregando depois.
+  // Com o pré-carregamento da abertura, a leitura já está guardada e isso passa direto.
+  if (gov.ga4.estado === 'carregando' || gov.gtm.estado === 'carregando') return <ViewSkeleton kind="insights" />;
+
   let secaoAnterior: string | null = null;
   const faltando = CATALOGO.filter((b) => !ids.includes(b.id));
 

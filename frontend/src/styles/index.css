@@ -696,8 +696,11 @@ select:focus-visible {
 .omni-skeleton {
   background: linear-gradient(90deg, #E4E7EC 0%, #F1F3F6 50%, #E4E7EC 100%);
   background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  /* Só aparece se a espera passar de 250 ms: dado que já estava guardado entra sem piscar o esqueleto */
+  opacity: 0;
+  animation: shimmer 1.4s linear infinite, omni-skeleton-aparece 150ms ease-out 250ms forwards;
 }
+@keyframes omni-skeleton-aparece { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .omni-skeleton { animation: none; }
+  .omni-skeleton { animation: none; opacity: 1; }
 }

@@ -6,6 +6,7 @@ import { ROTULO_VIA, type OndeNoMapa } from '../../domain/governanca/cruzamento'
 import { AcoesDoTopo, Botao, Segmento } from '../ui/Botao';
 import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
 import { podeComo } from '../../auth/AuthGate';
+import { esquecerLeituras } from '../../services/cacheLeituras';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -169,6 +170,8 @@ export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onCon
         if (s.rodando) { setTimeout(passo, 1500); return; }
         acompanhando.current = false;
         setEsperando(false);
+        // Base nova no servidor: as leituras guardadas nesta aba ficaram velhas
+        esquecerLeituras('/api/governanca/');
         if (s.erro) setAviso(`A sincronização parou e não gastou a cota: ${s.erro}`);
         else if (minha && s.falhas.length) setAviso(`Sincronizado, com ${s.falhas.length} ${s.falhas.length === 1 ? 'leitura que falhou' : 'leituras que falharam'} (ficou a anterior).`);
         concluir.current?.();
