@@ -15,6 +15,7 @@ import { docDeadline } from '../../domain/documentos/status';
 import { fetchDocuments } from '../../services/api';
 import { fetchHistoricoInsights, registrarFotoInsights } from '../../services/insights';
 import { usePainelGovernanca } from './usePainelGovernanca';
+import { SincronizarGoogle } from '../governanca/GovernancaUi';
 import {
   BlocoConteineres, BlocoConversoes, BlocoCtas, BlocoDocumentacao, BlocoEvolucao, BlocoForaDoMapa, BlocoIndicadores, BlocoOndeAgir,
   BlocoPlacar, BlocoResumo, BlocoStatus, type Acao, type Indicador, type ResumoDocs,
@@ -138,11 +139,11 @@ export const InsightsView: React.FC<{
     eventos: variacao30Dias(historico, gov.eventosDocumentados, (f) => f.eventosDocumentados),
   };
   const semGa4 = gov.ga4.estado === 'pronto' ? undefined : {
-    texto: gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Escolha a propriedade do GA4 em Governança para ver este número.' : 'Não foi possível ler o GA4 agora.',
+    texto: gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Nenhuma propriedade do GA4 na base. Clique em Sincronizar GA4 e GTM.' : 'Não foi possível ler o GA4 agora.',
     botao: 'Abrir a Governança', onClick: ir(ROUTES.recebidos),
   };
   const semGtm = gov.gtm.estado === 'pronto' ? undefined : {
-    texto: gov.gtm.estado === 'carregando' ? 'Lendo o Tag Manager…' : gov.gtm.estado === 'sem_escolha' ? 'Escolha os contêineres em Governança › Tags e acionadores.' : 'Não foi possível ler o Tag Manager agora.',
+    texto: gov.gtm.estado === 'carregando' ? 'Lendo o Tag Manager…' : gov.gtm.estado === 'sem_escolha' ? 'A fonte do time não tem contêiner. O admin escolhe em Governança.' : 'Não foi possível ler o Tag Manager agora.',
     botao: 'Abrir a Governança', onClick: ir(ROUTES.tags),
   };
   const indicadores: Indicador[] = [
@@ -275,8 +276,8 @@ export const InsightsView: React.FC<{
   const fontes = (
     <div className="flex flex-wrap gap-2 mt-1">
       <FonteTopo icone={BookOpen} nome="Confluence" detalhe={ultimaSincronizacao ? `sincronizado ${new Date(ultimaSincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às')}` : `${fmt(mapas.totalMapas)} mapas`} />
-      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? gov.ga4.propriedade?.nome || '' : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'propriedade não escolhida' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
-      <FonteTopo icone={Tag} nome="Tag Manager" detalhe={gov.gtm.estado === 'pronto' ? plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres') : gov.gtm.estado === 'carregando' ? 'lendo…' : gov.gtm.estado === 'sem_escolha' ? 'contêiner não escolhido' : 'sem leitura agora'} apagado={gov.gtm.estado !== 'pronto'} />
+      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? gov.ga4.propriedade?.nome || '' : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'sem propriedade' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
+      <FonteTopo icone={Tag} nome="Tag Manager" detalhe={gov.gtm.estado === 'pronto' ? plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres') : gov.gtm.estado === 'carregando' ? 'lendo…' : gov.gtm.estado === 'sem_escolha' ? 'sem contêiner' : 'sem leitura agora'} apagado={gov.gtm.estado !== 'pronto'} />
       <FonteTopo icone={FileText} nome="Documentos" detalhe={docs ? plural(docs.total, 'cadastrado', 'cadastrados') : docsErro ? 'sem leitura agora' : 'lendo…'} apagado={!docs?.total} />
     </div>
   );
@@ -299,6 +300,7 @@ export const InsightsView: React.FC<{
           </>
         )}
       </AcoesDoTopo>
+      {!editando && <div className="flex flex-wrap items-center gap-2"><SincronizarGoogle onConcluir={gov.recarregar} /></div>}
 
       {!editando && fontes}
 

@@ -2,13 +2,13 @@
  * Governança com GA4 e Tag Manager: leitura para todos que entram no OMNI.
  * O login do Google e o proxy são configurados só na máquina do servidor
  * (tela de teste do GA4); aqui só se consulta a base local, que a sincronização
- * (manual ou a cada poucas horas) mantém em dia. Forçar (?atualizar=1) e
+ * (automática uma vez por dia, ou manual dentro da cota do time) mantém em dia. Forçar (?atualizar=1) e
  * sincronizar só valem na máquina do servidor.
  */
 import { Router, Request, Response } from 'express';
 // @ts-ignore - módulo em JavaScript
 // @ts-ignore - middleware em JavaScript
-import { exigirPapel, temPapel, papelDaRequisicao } from '../middleware/permissoes.js';
+import { exigirPapel, temPapel, papelDaRequisicao, emailDaRequisicao } from '../middleware/permissoes.js';
 // @ts-ignore - módulo em JavaScript
 import * as gov from '../integrations/ga4/governanca.js';
 // @ts-ignore - módulo em JavaScript
@@ -17,15 +17,29 @@ import * as depara from '../repositories/deparaRepository.js';
 import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
 // @ts-ignore - módulo em JavaScript
 import * as sinc from '../integrations/ga4/sincronizacaoGoogle.js';
+// @ts-ignore - módulo em JavaScript
+import * as time from '../repositories/googleTimeRepository.js';
 
 const router = Router();
 
-// Sincronização do GA4 e do Tag Manager com a base local: todos veem a situação; só o admin dispara
+// Sincronização do GA4 e do Tag Manager com a base local: todos veem a situação e qualquer
+// pessoa do time pode disparar, dentro da cota do dia (somando todos os e-mails)
 router.get('/sincronizacao', (_req, res) => res.json(sinc.situacao()));
 router.post('/sincronizar', (req, res) => {
-  if (!temPapel(req, 'admin')) return res.status(403).json({ error: 'Só a máquina do servidor sincroniza o GA4 e o Tag Manager.' });
-  const r = sinc.sincronizar('manual');
-  res.status(r.iniciada ? 202 : 409).json({ ...r, situacao: sinc.situacao() });
+  const r = sinc.sincronizar('manual', { quem: emailDaRequisicao(req) || 'máquina do servidor' });
+  const status = r.iniciada ? 202 : r.codigo === 'cota' ? 429 : 409;
+  res.status(status).json({ iniciada: r.iniciada, motivo: r.motivo, codigo: r.codigo, situacao: sinc.situacao() });
+});
+
+// Fonte do time: a propriedade e os contêineres que as telas usam para todo mundo; só o admin troca
+router.get('/fonte', (_req, res) => res.json({ fonte: time.lerFonte() }));
+router.put('/fonte', (req, res) => {
+  if (!temPapel(req, 'admin')) return res.status(403).json({ error: 'Só o admin do OMNI troca a fonte do time.' });
+  try {
+    res.json({ fonte: time.gravarFonte(req.body?.propriedade, req.body?.conteineres, emailDaRequisicao(req)) });
+  } catch (e: any) {
+    res.status(e.status === 400 ? 400 : 500).json({ error: e.message });
+  }
 });
 
 const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && temPapel(req, 'admin') });

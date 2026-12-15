@@ -94,7 +94,7 @@ export const ReceivedEventsView: React.FC<{
         {propriedade && (
           <div className="flex flex-wrap items-end gap-2">
             <Fonte cor="#E8710A" nome="GA4" detalhe={`${propriedade.nome} · últimos ${dados?.dias || 30} dias`}
-              guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar={ehAdmin()} atualizando={carregando} onAtualizar={() => ler()} />
+              guardadoEm={dados?.guardadoEm} aviso={dados?.aviso} podeAtualizar atualizando={carregando} onAtualizar={() => ler()} />
             <AcoesDoTopo>
               <BotaoLink href={linkGa4(propriedade.id)} target="_blank" rel="noreferrer" icone={ExternalLink}>Abrir os eventos no GA4</BotaoLink>
             </AcoesDoTopo>

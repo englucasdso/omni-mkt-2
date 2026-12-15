@@ -114,14 +114,24 @@ export interface SituacaoSincronizacaoGoogle {
   erro: string | null;
   /** Motivo de não ter rodado (Google desconectado, proxy sem senha nesta sessão) */
   pausada: string | null;
+  /** A automática do dia não rodou (ex.: faltou a senha do proxy); some quando uma leitura completa termina bem */
+  avisoAutomatica: string | null;
   proxima: string | null;
-  intervaloHoras: number;
+  /** Quem disparou a manual em andamento */
+  quem: string | null;
+  percentual: number;
+  /** Segundos que faltam (estimativa); null no começo */
+  restanteSeg: number | null;
+  partes: { ga4: { feitos: number; total: number }; gtm: { feitos: number; total: number } };
+  horarioAutomatica: string;
+  cota: { limite: number; usados: number; restam: number; usos: { quem: string; em: string }[] };
 }
 export const fetchSincronizacaoGoogle = () => get<SituacaoSincronizacaoGoogle>('/sincronizacao');
-export async function sincronizarGoogle(): Promise<{ iniciada: boolean; motivo?: string; situacao: SituacaoSincronizacaoGoogle }> {
+/** Pede uma leitura completa. Recusa (sem lançar) quando já tem uma rodando, a cota do dia acabou ou o Google não está pronto. */
+export async function sincronizarGoogle(): Promise<{ iniciada: boolean; motivo?: string; codigo?: 'andamento' | 'cota' | 'google'; situacao: SituacaoSincronizacaoGoogle }> {
   const r = await fetch('/api/governanca/sincronizar', { method: 'POST' });
   const body = await r.json().catch(() => ({}));
-  if (r.status === 403) throw new GovernancaErro(body?.error || 'Só a máquina do servidor sincroniza.', null);
+  if (!body?.situacao) throw new GovernancaErro(body?.error || `Não foi possível sincronizar (${r.status}).`, null);
   return body;
 }
 
@@ -174,19 +184,80 @@ export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/co
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
 
-/* Escolha guardada no navegador: cada pessoa volta para a última propriedade/contêiner que viu. */
-const K_PROP = 'omni.governanca.ga4';
-const K_CONT = 'omni.governanca.gtm';
-const ler = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-const gravar = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* navegador sem armazenamento */ } };
-export const lerPropriedadeEscolhida = () => ler(K_PROP);
-export const gravarPropriedadeEscolhida = (v: string) => gravar(K_PROP, v);
-/** Contêiner guardado como "contaId:conteinerId" */
-export const lerConteinerEscolhido = () => ler(K_CONT);
-export const gravarConteinerEscolhido = (v: string) => gravar(K_CONT, v);
-/** Contêineres escolhidos para uma propriedade (vários): { propriedade, conteineres: ["contaId:id"] } */
-const K_CONTS = 'omni.governanca.gtms';
-export function lerConteineresEscolhidos(): { propriedade: string; conteineres: string[] } | null {
-  try { const v = JSON.parse(ler(K_CONTS) || 'null'); return v && Array.isArray(v.conteineres) ? v : null; } catch { return null; }
+/* ---------- Fonte do time ---------- */
+
+/** A propriedade e os contêineres ("contaId:id") que as telas usam para todo mundo; quem definiu e quando */
+export interface FonteDoTime { propriedade: string; conteineres: string[]; por: string; em: string }
+export const fetchFonteDoTime = () => get<{ fonte: FonteDoTime | null }>('/fonte').then((r) => r.fonte);
+/** Só o admin troca a fonte do time */
+export async function salvarFonteDoTime(propriedade: string, conteineres: string[]): Promise<FonteDoTime> {
+  const r = await fetch('/api/governanca/fonte', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ propriedade, conteineres }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new GovernancaErro(body?.error || `Não foi possível salvar a fonte do time (${r.status}).`, null);
+  return body.fonte as FonteDoTime;
 }
-export const gravarConteineresEscolhidos = (propriedade: string, conteineres: string[]) => gravar(K_CONTS, JSON.stringify({ propriedade, conteineres }));
+
+/* Visita vinda de um mapa ("Governança no OMNI"): abre a Governança na propriedade do mapa, só uma vez, só nesta aba. */
+const K_VISITA = 'omni.governanca.visita';
+export function abrirGovernancaCom(propriedade: string, conteiner?: string) {
+  try { sessionStorage.setItem(K_VISITA, JSON.stringify({ propriedade, conteineres: conteiner ? [conteiner] : [] })); } catch { /* sem armazenamento */ }
+}
+function lerVisita(): { propriedade: string; conteineres: string[] } | null {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(K_VISITA) || 'null');
+    sessionStorage.removeItem(K_VISITA);
+    return v && typeof v.propriedade === 'string' ? { propriedade: v.propriedade, conteineres: Array.isArray(v.conteineres) ? v.conteineres : [] } : null;
+  } catch { return null; }
+}
+
+/** Contêineres ligados à propriedade pelos mapas, do que tem mais mapas para o que tem menos */
+export function conteineresLigados(rel: RelacaoFontes | null, pid: string, todos: GtmConteiner[]) {
+  const r = rel?.propriedades[pid];
+  if (!r) return [] as { c: GtmConteiner; mapas: number }[];
+  return Object.entries(r.conteineres)
+    .map(([k, mapas]) => ({ c: todos.find((c) => chaveConteiner(c) === k)!, mapas: mapas.length }))
+    .filter((x) => x.c)
+    .sort((a, b) => b.mapas - a.mapas);
+}
+
+export interface FonteResolvida {
+  propriedade: Ga4Propriedade | null;
+  conteineres: GtmConteiner[];
+  props: Ga4Propriedade[];
+  conts: GtmConteiner[];
+  rel: RelacaoFontes | null;
+  doTime: FonteDoTime | null;
+  /** true quando a fonte mostrada é a do time (não uma visita vinda de um mapa) */
+  ehDoTime: boolean;
+  erroGa4: GovernancaErro | null;
+  erroGtm: GovernancaErro | null;
+}
+
+const comoErroGov = (e: unknown) => (e instanceof GovernancaErro ? e : new GovernancaErro(String((e as Error)?.message || e), null));
+
+/**
+ * A fonte que as telas usam, igual para todo mundo: a do time (definida pelo admin) ou,
+ * sem nenhuma definida, a propriedade com mais mapas e os contêineres ligados a ela.
+ * Uma visita vinda de um mapa (comVisita) vale só uma vez, só nesta aba.
+ */
+export async function resolverFonte(cabecalhos: { id: string; ga4: string; gtm: string }[], { comVisita = false } = {}): Promise<FonteResolvida> {
+  let erroGa4: GovernancaErro | null = null;
+  let erroGtm: GovernancaErro | null = null;
+  const [props, conts, doTime] = await Promise.all([
+    fetchGa4Propriedades().then((r) => r.itens).catch((e) => { erroGa4 = comoErroGov(e); return [] as Ga4Propriedade[]; }),
+    fetchGtmConteineres().then((r) => r.itens).catch((e) => { erroGtm = comoErroGov(e); return [] as GtmConteiner[]; }),
+    fetchFonteDoTime().catch(() => null),
+  ]);
+  const rel = cabecalhos.length ? await fetchRelacao(cabecalhos).catch(() => null) : null;
+  const visita = comVisita ? lerVisita() : null;
+  const pedido = visita || (doTime ? { propriedade: doTime.propriedade, conteineres: doTime.conteineres } : null);
+  const comMapas = props.filter((x) => rel?.propriedades[x.id]).sort((a, b) => rel!.propriedades[b.id].mapas.length - rel!.propriedades[a.id].mapas.length);
+  const propriedade = props.find((x) => x.id === pedido?.propriedade) || comMapas[0] || props[0] || null;
+  let conteineres: GtmConteiner[] = [];
+  if (propriedade && pedido?.propriedade === propriedade.id && pedido.conteineres.length) {
+    conteineres = pedido.conteineres.map((k) => conts.find((c) => chaveConteiner(c) === k)).filter(Boolean) as GtmConteiner[];
+  }
+  if (!conteineres.length && propriedade) conteineres = conteineresLigados(rel, propriedade.id, conts).map((x) => x.c);
+  const ehDoTime = !visita && Boolean(doTime && propriedade && doTime.propriedade === propriedade.id);
+  return { propriedade, conteineres, props, conts, rel, doTime, ehDoTime, erroGa4, erroGtm };
+}

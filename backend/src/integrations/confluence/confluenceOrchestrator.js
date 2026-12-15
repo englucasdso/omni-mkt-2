@@ -165,7 +165,7 @@ export class ConfluenceOrchestrator {
       // 2. Inicia ou reutiliza sessão autenticada no navegador
       if (!this.transport) {
         this.session = this.session || new ConfluenceSession(CONFLUENCE_BASE_URL);
-        const page = await this.session.authenticate(rootPageId);
+        const page = await this.session.authenticate(rootPageId, { semJanela: Boolean(options && options.semJanela) });
         this.transport = new ConfluenceTransport(page);
         await this.transport.checkRoot(rootPageId);
       }

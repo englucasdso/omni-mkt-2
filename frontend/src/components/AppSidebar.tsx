@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { formatUltimaSincronizacao } from '../utils/helpers';
 import type { Workspace } from '../services/workspace';
+import { avisoDaAutomatica, type ConfluenceAutomatica } from '../services/api';
 
 export interface NavItem {
   id: string;
@@ -197,6 +198,8 @@ interface AppSidebarProps {
   onCloseMobile?: () => void;
   onSyncClick?: () => void;
   lastSync?: string | null;
+  /** Atualização automática do Confluence (horários e a última rodada) */
+  syncAutomatica?: ConfluenceAutomatica | null;
   workspaces?: Workspace[];
   activeWorkspace?: Workspace;
   onSwitchWorkspace?: (id: string) => void;
@@ -229,6 +232,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   onCloseMobile,
   onSyncClick,
   lastSync,
+  syncAutomatica,
   workspaces = [],
   activeWorkspace,
   onSwitchWorkspace,
@@ -285,6 +289,10 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
 
   const area = ALL_AREAS.find((a) => a.id === panelArea) || areas[0];
   const syncLabel = formatUltimaSincronizacao(lastSync);
+  const avisoAuto = avisoDaAutomatica(syncAutomatica || null);
+  const textoAuto = syncAutomatica?.ligada ? `Atualiza sozinho às ${syncAutomatica.horarios.join(' e ')}.` : '';
+  const dicaSync = [avisoAuto, textoAuto].filter(Boolean).join(' ');
+  const pontoAviso = avisoAuto ? <span className="absolute left-[30px] top-2 w-2.5 h-2.5 rounded-full bg-[#F59E0B] ring-2 ring-omni-bordo" aria-hidden="true" /> : null;
 
   const go = (item: NavItem) => {
     onNavigate(item);
@@ -379,21 +387,25 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             <button
               type="button"
               onClick={() => { onSyncClick(); if (onCloseMobile) onCloseMobile(); }}
-              aria-label={`Atualizar do Confluence. Última: ${syncLabel}`}
-              className={railBtn(false)}
+              aria-label={`Atualizar do Confluence. Última: ${syncLabel}. ${dicaSync}`}
+              title={dicaSync || undefined}
+              className={`${railBtn(false)} relative`}
             >
+              {pontoAviso}
               <RefreshCw className="w-5 h-5 shrink-0" />
               <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
                 <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizar</span>
-                <span className="text-[10.5px] text-white/60 whitespace-nowrap">{syncLabel}</span>
+                <span className={`text-[10.5px] whitespace-nowrap ${avisoAuto ? 'text-[#FCD34D]' : 'text-white/60'}`}>{avisoAuto ? 'Automática não rodou' : syncLabel}</span>
               </span>
             </button>
           ) : (
             <div
               tabIndex={0}
-              aria-label={`Dados atualizados em ${syncLabel}`}
+              aria-label={`Dados atualizados em ${syncLabel}. ${dicaSync}`}
+              title={dicaSync || undefined}
               className="group relative w-full h-11 rounded-xl flex items-center gap-3 px-[18px] overflow-hidden text-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
             >
+              {pontoAviso}
               <Clock className="w-5 h-5 shrink-0" />
               <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
                 <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizado</span>

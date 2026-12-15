@@ -505,7 +505,7 @@ export class ConfluenceSession {
    * 3. Se expirada, fecha o headless, abre Chrome visível (headless: false) para login manual SSO/MFA;
    * 4. Após autenticação, fecha o Chrome visível, reabre em headless: true, revalida e continua a sincronização.
    */
-  async authenticate(rootPageId) {
+  async authenticate(rootPageId, { semJanela = false } = {}) {
     this.isCancelled = false;
     const targetUrl = `${this.baseUrl}/pages/viewpage.action?pageId=${rootPageId}`;
 
@@ -524,6 +524,15 @@ export class ConfluenceSession {
       this.notifyStatus('discovering_tree', 2, 'Mapeando árvore do Confluence...');
       this.page = headlessPage;
       return headlessPage;
+    }
+
+    // Rodada automática (ninguém na frente da máquina): não abre janela de login. Para aqui,
+    // sem tocar no inventário; o próximo "Atualizar" manual abre o login normalmente.
+    if (semJanela) {
+      await this.closeContextOnly();
+      const erro = new Error('Sessão do Confluence vencida. Clique em Atualizar para entrar de novo.');
+      erro.code = 'SESSAO_VENCIDA';
+      throw erro;
     }
 
     // 5. Sessão expirada: fechar completamente o contexto headless antes de abrir o visível

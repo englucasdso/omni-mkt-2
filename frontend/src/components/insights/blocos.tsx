@@ -270,7 +270,7 @@ const CORES_CONVERSAO = ['#1A1D24', '#9AA1AD', '#5B6472'];
 export const BlocoConversoes: React.FC<{ gov: PainelGovernanca; irGovernanca: () => void }> = ({ gov, irGovernanca }) => {
   if (gov.ga4.estado !== 'pronto') return (
     <Cartao titulo="Eventos de conversão no GA4" dica="Disparos por dia, últimos 30 dias." className="h-full">
-      <SemFonte texto={gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Escolha a propriedade do GA4 em Governança para ver as conversões aqui.' : `Não foi possível ler o GA4 agora. ${gov.ga4.mensagem || ''}`}
+      <SemFonte texto={gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Nenhuma propriedade do GA4 na base. Clique em Sincronizar GA4 e GTM.' : `Não foi possível ler o GA4 agora. ${gov.ga4.mensagem || ''}`}
         botao={gov.ga4.estado === 'carregando' ? undefined : 'Abrir a Governança'} onClick={irGovernanca} />
     </Cartao>
   );
@@ -301,7 +301,7 @@ export const BlocoForaDoMapa: React.FC<{ gov: PainelGovernanca; irRecebidos: () 
   <Cartao titulo="Chegam no GA4 sem mapa" dica="Os eventos com mais disparos que nenhum mapa documenta." className="h-full"
     acao={gov.ga4.estado === 'pronto' && gov.foraDoMapa.length > 0 ? <Botao onClick={irRecebidos} icone={ArrowUpRight}>Ver todos</Botao> : undefined}>
     {gov.ga4.estado !== 'pronto' ? (
-      <SemFonte texto={gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Escolha a propriedade do GA4 em Governança.' : 'Não foi possível ler o GA4 agora.'}
+      <SemFonte texto={gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : gov.ga4.estado === 'sem_escolha' ? 'Nenhuma propriedade do GA4 na base. Clique em Sincronizar GA4 e GTM.' : 'Não foi possível ler o GA4 agora.'}
         botao={gov.ga4.estado === 'carregando' ? undefined : 'Abrir a Governança'} onClick={irGovernanca} />
     ) : gov.foraDoMapa.length === 0 ? (
       <p className="text-sm text-omni-muted py-6 text-center">Todo evento personalizado que chega no GA4 tem mapa.</p>
@@ -327,7 +327,7 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
   <Cartao titulo="Contêineres do Tag Manager" dica="Quanto da implementação no ar tem mapa (tags de Custom Event)." className="h-full"
     acao={gov.gtm.estado === 'pronto' ? <Botao onClick={irTags} icone={ArrowUpRight}>Ver as tags</Botao> : undefined}>
     {gov.gtm.estado !== 'pronto' ? (
-      <SemFonte texto={gov.gtm.estado === 'carregando' ? 'Lendo o Tag Manager…' : gov.gtm.estado === 'sem_escolha' ? 'Escolha os contêineres em Governança › Tags e acionadores.' : 'Não foi possível ler o Tag Manager agora.'}
+      <SemFonte texto={gov.gtm.estado === 'carregando' ? 'Lendo o Tag Manager…' : gov.gtm.estado === 'sem_escolha' ? 'A fonte do time não tem contêiner. O admin escolhe em Governança.' : 'Não foi possível ler o Tag Manager agora.'}
         botao={gov.gtm.estado === 'carregando' ? undefined : 'Abrir a Governança'} onClick={irGovernanca} />
     ) : (
       <table className="w-full text-[13px]">
