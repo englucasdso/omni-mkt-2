@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 /**
@@ -58,6 +58,13 @@ export function Segmento<T extends string>({ valor, onChange, opcoes, rotulo, cl
  */
 export const AcoesDoTopo: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [alvo, setAlvo] = useState<HTMLElement | null>(null);
+  const naFrente = useContext(TelaNaFrente);
   useEffect(() => { setAlvo(document.getElementById('omni-acoes-topo')); }, []);
-  return alvo ? createPortal(children, alvo) : null;
+  return alvo && naFrente ? createPortal(children, alvo) : null;
 };
+
+/**
+ * A tela está na frente? Telas que ficam montadas escondidas (para voltar sem recarregar)
+ * recebem false: os botões delas não aparecem na barra de cima.
+ */
+export const TelaNaFrente = createContext(true);

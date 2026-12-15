@@ -6,9 +6,11 @@
  * - Ações (salvar, importar, atualizar) sempre contam.
  * - Acompanhamento da atualização e prints ficam de fora.
  */
+import { comLeiturasGuardadas } from './cacheLeituras';
+
 type Listener = (pending: number) => void;
 
-const IGNORAR = ['/api/sync-status', '/api/prints', '/api/auth/me'];
+const IGNORAR = ['/api/sync-status', '/api/prints', '/api/auth/me', '/api/governanca/sincronizacao'];
 const jaCarregados = new Set<string>();
 let pending = 0;
 const listeners = new Set<Listener>();
@@ -26,7 +28,7 @@ export function installActivityTracker() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
   const original = window.fetch.bind(window);
-  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+  const contado = (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
     const isApi = url.includes('/api/') && !IGNORAR.some((p) => url.includes(p));
@@ -44,4 +46,6 @@ export function installActivityTracker() {
         notify();
       });
   };
+  // Por cima da contagem: leitura já guardada volta na hora, sem barra e sem servidor
+  window.fetch = comLeiturasGuardadas(contado);
 }

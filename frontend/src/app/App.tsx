@@ -11,7 +11,7 @@
  * devem morar no Backend. O frontend repassa ordens (api.ts) e obedece
  * os dados JSON que voltam da porta 3000.
  */
-import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback, useLayoutEffect, Suspense } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { ROUTES, viewFromPath, legacyRedirect, type AppView } from "./routes";
@@ -22,6 +22,7 @@ import { lazyView, preloadLazyViews } from "../utils/lazyView";
 import { ChevronsUpDown, X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
+import { preCarregarTelas } from "../services/preCarregar";
 import { FonteSeletor } from "../components/governanca/FontePicker";
 import { type Ga4Propriedade, type GtmConteiner, type GovernancaErro } from "../services/governanca";
 import { fetchInventory, searchContent, fetchUsers, createUser, updateUser, deleteUser, safeFetch, describeError, fetchWorkspaces, fetchSyncPermission, type ConfluenceAutomatica } from "../services/api";
@@ -40,7 +41,7 @@ import {
 import { ContextualEmptyState } from "../components/ContextualEmptyState";
 import { AppShell } from "../components/AppShell";
 import { PageHeader } from "../components/PageHeader";
-import { Botao, Segmento } from "../components/ui/Botao";
+import { Botao, Segmento, TelaNaFrente } from "../components/ui/Botao";
 import { SidebarContextualArea } from "../components/SidebarContextualArea";
 import { CardFilters, EMPTY_CARD_FILTERS, countCardFilters, matchesCardFilters, buildCardFilterOptions } from "../domain/filters/cardFilters";
 import { SearchCenter } from "../components/search/SearchCenter";
@@ -427,6 +428,12 @@ const SyncWidget = ({ job, onCancel, workspaceName }: { job: any, onCancel: () =
 };
 
 
+/** Telas do catálogo: leem a base pela busca "inventario" */
+const TELAS_DO_CATALOGO = ["inventory_table", "results", "produtos_analise", "parametros_analise", "insights", "graph", "saude", "padroes", "guia"];
+
+/** Telas pesadas que ficam montadas (escondidas) depois da primeira visita: voltar é instantâneo */
+const TELAS_VIVAS = new Set(["saude", "insights", "produtos_analise", "parametros_analise", "graph", "inventory_table"]);
+
 export default function App() {
   useEffect(() => {
     document.documentElement.classList.remove('dark');
@@ -590,8 +597,41 @@ export default function App() {
   }, [appState, paintedView]);
   const baseLoading = dataLoading || paintedView !== appState;
 
+  // Telas pesadas ficam montadas depois da primeira visita (escondidas quando não estão na frente):
+  // voltar para elas é instantâneo, sem esqueleto, sem recalcular e com os filtros e a rolagem como estavam.
+  const [visitadas, setVisitadas] = useState<Set<string>>(() => new Set());
   useEffect(() => {
-    if ((appState === "journeys" || appState === "initial") && fullInventory.length === 0 && !dataError) {
+    if (!baseLoading && TELAS_VIVAS.has(appState)) setVisitadas((v) => (v.has(appState) ? v : new Set(v).add(appState)));
+  }, [appState, baseLoading]);
+  // Com a base de mapas na mão, lê em segundo plano o que as outras telas vão pedir
+  // (enquanto a tela de espera está na frente): depois, elas abrem direto
+  useEffect(() => {
+    if (fullInventory.length) preCarregarTelas(fullInventory);
+  }, [fullInventory]);
+
+  // Rolagem de cada tela: guardada enquanto a pessoa rola; ao voltar para uma tela já visitada, volta onde estava.
+  // (Não dá para ler na hora da troca: a tela que sai já foi escondida e a página encolheu.)
+  const rolagens = useRef<Map<string, number>>(new Map());
+  const telaDaRolagem = useRef(appState);
+  useEffect(() => {
+    const guardar = () => rolagens.current.set(telaDaRolagem.current, window.scrollY);
+    window.addEventListener('scroll', guardar, { passive: true });
+    return () => window.removeEventListener('scroll', guardar);
+  }, []);
+  useLayoutEffect(() => {
+    if (telaDaRolagem.current === appState) return;
+    telaDaRolagem.current = appState;
+    window.scrollTo(0, visitadas.has(appState) ? rolagens.current.get(appState) || 0 : 0);
+  }, [appState, visitadas]);
+  /** A tela aparece (ou fica montada escondida, se já foi visitada) */
+  const montada = (id: string) => (appState === id && !baseLoading) || visitadas.has(id);
+  /** Esqueleto só na primeira visita, enquanto a base ou a tela não ficou pronta */
+  const esqueleto = (id: string) => appState === id && baseLoading && !visitadas.has(id);
+
+  useEffect(() => {
+    // Telas fora do catálogo (Jornadas, início, Governança, Documentos...) também leem a base na abertura:
+    // o pré-carregamento das outras telas depende dela. As do catálogo leem pela busca "inventario" abaixo.
+    if (!TELAS_DO_CATALOGO.includes(appState) && fullInventory.length === 0 && !dataError && !loading) {
       setLoading(true);
       fetchInventory()
         .then((res) => {
@@ -615,9 +655,8 @@ export default function App() {
   const [searchSessionId, setSearchSessionId] = useState(0);
 
   useEffect(() => {
-    const mainCatalogStates = ["inventory_table", "results", "produtos_analise", "parametros_analise", "insights", "graph", "saude", "padroes", "guia"];
     // Uma busca que voltou vazia é um resultado legítimo: não recarregar a base inteira por cima dela
-    if (mainCatalogStates.includes(appState) && results.length === 0 && !loading && !dataError && !isSearchingRef.current && !activeSearch && (query === "" || query === "inventario")) {
+    if (TELAS_DO_CATALOGO.includes(appState) && results.length === 0 && !loading && !dataError && !isSearchingRef.current && !activeSearch && (query === "" || query === "inventario")) {
       executeSearch("inventario");
     }
   }, [appState, results.length, loading, activeSearch, dataError]);
@@ -1942,8 +1981,8 @@ export default function App() {
               <DocumentControlView />
             </ErrorBoundary>
           )}
-          {appState === "saude" && baseLoading && <ViewSkeleton kind="saude" />}
-          {appState === "saude" && !baseLoading && (
+          {esqueleto("saude") && <ViewSkeleton kind="saude" />}
+          {montada("saude") && (<TelaNaFrente.Provider value={appState === "saude"}><div style={{ display: appState === "saude" ? "contents" : "none" }}>
             <ErrorBoundary area="a Saúde dos mapas" resetKey={appState}>
               <DocumentationHealthView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
@@ -1959,11 +1998,12 @@ export default function App() {
                 onDrillDown={handleInsightDrillDown}
               />
             </ErrorBoundary>
+</div></TelaNaFrente.Provider>
           )}
 
           {/* Insights: visão de gestão */}
-          {appState === "insights" && baseLoading && <ViewSkeleton kind="insights" />}
-          {appState === "insights" && !baseLoading && (
+          {esqueleto("insights") && <ViewSkeleton kind="insights" />}
+          {montada("insights") && (<TelaNaFrente.Provider value={appState === "insights"}><div style={{ display: appState === "insights" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -1980,11 +2020,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
+</div></TelaNaFrente.Provider>
           )}
 
           {/* Análise por Produto */}
-          {appState === "produtos_analise" && baseLoading && <ViewSkeleton kind="produto" />}
-          {appState === "produtos_analise" && !baseLoading && (
+          {esqueleto("produtos_analise") && <ViewSkeleton kind="produto" />}
+          {montada("produtos_analise") && (<TelaNaFrente.Provider value={appState === "produtos_analise"}><div style={{ display: appState === "produtos_analise" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -2005,11 +2046,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
+</div></TelaNaFrente.Provider>
           )}
 
           {/* Análise por Parâmetro */}
-          {appState === "parametros_analise" && baseLoading && <ViewSkeleton kind="parametro" />}
-          {appState === "parametros_analise" && !baseLoading && (
+          {esqueleto("parametros_analise") && <ViewSkeleton kind="parametro" />}
+          {montada("parametros_analise") && (<TelaNaFrente.Provider value={appState === "parametros_analise"}><div style={{ display: appState === "parametros_analise" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -2024,11 +2066,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
+</div></TelaNaFrente.Provider>
           )}
 
           {/* Graph Visualization Section */}
-            {appState === "graph" && baseLoading && <ViewSkeleton kind="conexoes" />}
-          {appState === "graph" && !baseLoading && (
+            {esqueleto("graph") && <ViewSkeleton kind="conexoes" />}
+          {montada("graph") && (<TelaNaFrente.Provider value={appState === "graph"}><div style={{ display: appState === "graph" ? "contents" : "none" }}>
               <motion.section 
                 initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
@@ -2050,6 +2093,7 @@ export default function App() {
                 />
                 </ErrorBoundary>
               </motion.section>
+</div></TelaNaFrente.Provider>
             )}
 
           {/* Journeys Visualization Section */}
@@ -2251,8 +2295,8 @@ export default function App() {
 
           {/* Inventory Table View (Functional Explorer Interface) */}
           <ErrorBoundary area="o Inventário" resetKey={appState}>
-          {appState === "inventory_table" && baseLoading && <ViewSkeleton kind="inventario" />}
-          {appState === "inventory_table" && !baseLoading && (
+          {esqueleto("inventory_table") && <ViewSkeleton kind="inventario" />}
+          {montada("inventory_table") && (<TelaNaFrente.Provider value={appState === "inventory_table"}><div style={{ display: appState === "inventory_table" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1 }}
@@ -2474,6 +2518,7 @@ export default function App() {
                 </>
               )}
             </motion.section>
+</div></TelaNaFrente.Provider>
           )}
           </ErrorBoundary>
         </section>

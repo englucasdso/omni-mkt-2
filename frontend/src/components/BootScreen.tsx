@@ -4,9 +4,8 @@ import { subscribeActivity } from '../services/activity';
 
 /**
  * Tela de espera ao abrir o OMNI.
- * Só nas telas que dependem da base de mapas (lista abaixo). Cobre a tela inteira até os dados chegarem, para ninguém
- * tentar mexer antes da hora. Depois disso não volta mais nesta sessão:
- * trocas dentro de uma tela usam o esqueleto daquela tela.
+ * Cobre a tela inteira até os dados chegarem (a base e o pré-carregamento das outras telas),
+ * para ninguém tentar mexer antes da hora. Depois disso não volta mais nesta sessão.
  *
  * Regras:
  * - some quando não há consulta pendente por 400 ms seguidos (evita sumir
@@ -23,19 +22,18 @@ const MENSAGENS = [
 ];
 
 /**
- * Telas que dependem da base inteira de mapas: só nelas a tela de espera aparece.
- * A visão do mapa (/mapa/...), as Trilhas, os Padrões, os Documentos, os Acessos e o
- * teste do GA4 abrem direto, cada uma com o próprio carregamento.
+ * A tela de espera aparece ao abrir o OMNI em qualquer tela: enquanto ela está na frente,
+ * o OMNI lê a base de mapas e pré-carrega o que as outras telas usam (GA4, Tag Manager,
+ * documentos, trilhas, padrões). Depois disso, trocar de tela não mostra esqueleto.
+ * Ficam de fora a visão do mapa (/mapa/..., link próprio, abre direto) e a volta do login
+ * do Google (/integracoes).
  */
-const TELAS_COM_ESPERA = new Set([
-  '/', '/cards', '/inventario', '/por-produto', '/por-parametro',
-  '/insights', '/conexoes', '/jornadas', '/saude-da-documentacao',
-]);
+const SEM_ESPERA = ['/mapa/', '/integracoes'];
 
 function precisaDeEspera(): boolean {
   if (typeof window === 'undefined') return false;
-  const caminho = window.location.pathname.replace(/\/+$/, '') || '/';
-  return TELAS_COM_ESPERA.has(caminho);
+  const caminho = window.location.pathname;
+  return !SEM_ESPERA.some((p) => caminho.startsWith(p));
 }
 
 const MINIMO_MS = 700;
