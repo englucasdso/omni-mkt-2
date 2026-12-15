@@ -557,3 +557,26 @@ export async function relacaoMapas(mapas, { atualizar = false } = {}) {
   for (const f of indice.fluxos || []) if (f.medicao) (medicoes[f.propriedade] || (medicoes[f.propriedade] = [])).push(f.medicao);
   return { ...montarRelacao(lista, indice, gtm.itens), medicoes };
 }
+
+
+/**
+ * Tudo o que a base local tem do GA4 e do Tag Manager, de uma vez, sem falar com o Google:
+ * cada propriedade com eventos, regras e de-para; cada contêiner com as tags e a última publicação.
+ * Usado pela Insights, que vê todas as fontes (o recorte é pelo filtro de produto).
+ * O que ainda não foi lido fica null (a sincronização completa preenche).
+ */
+export function baseCompleta(deparaDe = (_pid) => ({})) {
+  const dados = (chave) => base.ler(chave)?.dados || null;
+  const props = dados('ga4:propriedades')?.itens || [];
+  const conts = dados('gtm:conteineres')?.itens || [];
+  return {
+    propriedades: props.map((p) => {
+      const eventos = dados(`ga4:eventos:${p.id}`);
+      return { ...p, eventos, regras: dados(`ga4:regras:${p.id}`)?.regras || [], depara: deparaDe(p.id) || {} };
+    }),
+    conteineres: conts.map((c) => {
+      const t = dados(`gtm:tags:${c.contaId}:${c.id}`);
+      return { conteiner: c, tags: t?.tags || null, publicadaEm: t?.versao?.publicadaEm || null };
+    }),
+  };
+}

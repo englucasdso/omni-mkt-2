@@ -1021,7 +1021,8 @@ export default function App() {
         failed: typeof finalStatus.failed === "number" ? finalStatus.failed : s.failed,
         warnings: typeof finalStatus.warnings === "number" ? finalStatus.warnings : s.warnings
       }));
-      const now = new Date().toLocaleString('pt-BR');
+      // ISO: dá para ler de volta como data em qualquer tela (o texto em pt-BR virava "Invalid Date")
+      const now = new Date().toISOString();
       writeLastSync(now, activeWorkspaceId);
       setLastSync(now);
 
@@ -2016,6 +2017,7 @@ export default function App() {
                 selectedProductFilter={insightsProductFilter}
                 selectedSubprodutoFilter={insightsSubprodutoFilter}
                 selectedMeasurementFilter={insightsMeasurementFilter}
+                onLimparFiltros={() => { setInsightsProductFilter("all"); setInsightsSubprodutoFilter("all"); setInsightsMeasurementFilter("all"); }}
                 ultimaSincronizacao={canSync ? (lastSync || serverLastSync) : serverLastSync}
               />
               </ErrorBoundary>

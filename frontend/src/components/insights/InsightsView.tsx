@@ -1,6 +1,7 @@
+import { formatUltimaSincronizacao } from '../../utils/helpers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarChart3, BookOpen, Download, FileText, GripVertical, LayoutGrid, Plus, Tag, X } from 'lucide-react';
+import { Activity, BarChart3, BookOpen, Code, Download, FileText, Filter, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { ROUTES } from '../../app/routes';
 import { PageHeader } from '../PageHeader';
@@ -69,6 +70,15 @@ const MESES_LONGOS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho'
 
 /* ---------------- Tela ---------------- */
 
+/** Um número grande da linha "Números da base" (mapas, telas, disparos, eventos, tags, produtos). */
+const NumeroDaBase: React.FC<{ icone: React.ComponentType<{ className?: string }>; rotulo: string; valor: string; detalhe: string }> = ({ icone: Icone, rotulo, valor, detalhe }) => (
+  <div className="rounded-2xl border border-omni-line bg-white px-4 py-3.5 min-w-0">
+    <div className="flex items-center gap-1.5 text-[12.5px] text-omni-muted"><Icone className="w-3.5 h-3.5 shrink-0" />{rotulo}</div>
+    <div className="text-[28px] font-bold text-omni-ink mt-1 tabular-nums leading-tight">{valor}</div>
+    <div className="text-[12px] text-omni-ink-secondary mt-0.5 truncate" title={detalhe}>{detalhe}</div>
+  </div>
+);
+
 export const InsightsView: React.FC<{
   artifacts: Artifact[];
   onDrillDown?: (label: string, ids: string[], target: DrillTarget) => void;
@@ -76,7 +86,9 @@ export const InsightsView: React.FC<{
   selectedSubprodutoFilter?: string;
   selectedMeasurementFilter?: string;
   ultimaSincronizacao?: string | null;
-}> = ({ artifacts, onDrillDown, selectedProductFilter = 'all', selectedSubprodutoFilter = 'all', selectedMeasurementFilter = 'all', ultimaSincronizacao }) => {
+  /** Volta a ver tudo (limpa produto, subproduto e mensuração) */
+  onLimparFiltros?: () => void;
+}> = ({ artifacts, onDrillDown, selectedProductFilter = 'all', selectedSubprodutoFilter = 'all', selectedMeasurementFilter = 'all', ultimaSincronizacao, onLimparFiltros }) => {
   const navigate = useNavigate();
   const { info } = useAuth();
   const filtrado = selectedProductFilter !== 'all' || selectedSubprodutoFilter !== 'all' || selectedMeasurementFilter !== 'all';
@@ -90,7 +102,23 @@ export const InsightsView: React.FC<{
     return true;
   }), [artifacts, selectedProductFilter, selectedSubprodutoFilter, selectedMeasurementFilter]);
 
-  const gov = usePainelGovernanca(artifacts);
+  // Data da última leitura do Confluence: aceita ISO e o texto antigo em pt-BR (que virava "Invalid Date")
+  const sincronizadoEm = (() => { const t = formatUltimaSincronizacao(ultimaSincronizacao); return t === '—' ? '' : t; })();
+  const gov = usePainelGovernanca(artifacts, filtrado ? doFiltro : null);
+  // O que está sendo visto, em texto ("Créditos · GA4"), e números da base do recorte
+  const recorte = [
+    selectedProductFilter !== 'all' ? selectedProductFilter : '',
+    selectedSubprodutoFilter !== 'all' ? selectedSubprodutoFilter : '',
+    selectedMeasurementFilter !== 'all' ? ({ GA4: 'GA4', GA3: 'Universal Analytics', HIBRIDO: 'Híbrido' } as Record<string, string>)[selectedMeasurementFilter] || selectedMeasurementFilter : '',
+  ].filter(Boolean).join(' · ');
+  const disparos = useMemo(() => doFiltro.reduce((n, a) => n + (a.screens || []).reduce((m, t) => m + (t.snippets || []).length, 0), 0), [doFiltro]);
+  const produtosRecorte = useMemo(() => {
+    const mapasDoRecorte = doFiltro.filter((a) => a.artifact_type === 'MAPA');
+    return {
+      produtos: new Set(mapasDoRecorte.map((a) => a.produto || 'Sem produto')).size,
+      subprodutos: new Set(mapasDoRecorte.map((a) => `${a.produto}|${a.subproduto || ''}`).filter((k) => !k.endsWith('|'))).size,
+    };
+  }, [doFiltro]);
   const mapas = useMemo(() => calcularPainelMapas(doFiltro, gov.cobertos), [doFiltro, gov.cobertos]);
   const mapasTodos = useMemo(() => (filtrado ? calcularPainelMapas(artifacts, gov.cobertos) : mapas), [filtrado, artifacts, gov.cobertos, mapas]);
   const ctas = useMemo(() => levantamentoDeCtas(doFiltro), [doFiltro]);
@@ -100,7 +128,8 @@ export const InsightsView: React.FC<{
   useEffect(() => { fetchHistoricoInsights().then(setHistorico).catch(() => setHistorico([])); }, []);
   const gravou = useRef(false);
   useEffect(() => {
-    if (gravou.current || !mapasTodos.totalMapas) return;
+    // A foto do dia é da base inteira: com filtro, espera voltar para "tudo"
+    if (gravou.current || !mapasTodos.totalMapas || filtrado) return;
     if (gov.ga4.estado === 'carregando' || gov.gtm.estado === 'carregando') return;
     gravou.current = true;
     registrarFotoInsights({
@@ -111,7 +140,7 @@ export const InsightsView: React.FC<{
       eventosDocumentados: gov.eventosDocumentados,
       produtos: Object.fromEntries(mapasTodos.produtos.map((p) => [p.nome, { homologacao: p.homologacao, migracaoGa4: p.migracaoGa4 }])),
     }).then(setHistorico).catch(() => { /* o histórico é um extra: a tela segue sem ele */ });
-  }, [mapasTodos, gov.ga4.estado, gov.gtm.estado, gov.tagsDocumentadas, gov.eventosDocumentados]);
+  }, [mapasTodos, filtrado, gov.ga4.estado, gov.gtm.estado, gov.tagsDocumentadas, gov.eventosDocumentados]);
 
   // Documentos com dono e ciclo de revisão
   const [docs, setDocs] = useState<ResumoDocs | null>(null);
@@ -155,10 +184,12 @@ export const InsightsView: React.FC<{
       detalhe: `${plural(mapas.legadoIds.length, 'mapa ainda', 'mapas ainda')} em Universal Analytics`,
       serie: filtrado ? [] : serieRecente(historico, (f) => f.migracaoGa4), onClick: () => abrir('Mapas com Universal Analytics', mapas.legadoIds) },
     { chave: 'tags', titulo: 'Tags documentadas', valor: gov.tagsDocumentadas, variacao: v.tags,
-      detalhe: gov.tagsDocumentadas === null && gov.gtm.estado === 'pronto' ? 'Nenhuma tag de Custom Event nos contêineres escolhidos' : `${plural(gov.tagsSemMapa.length, 'tag publicada', 'tags publicadas')} sem mapa`,
+      detalhe: gov.tagsDocumentadas === null && gov.gtm.estado === 'pronto'
+        ? `Nenhuma tag de Custom Event ${gov.vendo.filtrado ? 'nos contêineres deste recorte' : `em ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}`}`
+        : `${fmt(gov.tagsCustom - gov.tagsSemMapa.length)} de ${fmt(gov.tagsCustom)} tags de Custom Event, ${gov.vendo.filtrado ? 'nos' : 'em todos os'} ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}`,
       serie: serieRecente(historico, (f) => f.tagsDocumentadas), semFonte: semGtm, onClick: ir(ROUTES.tags) },
     { chave: 'eventos', titulo: 'Eventos documentados', valor: gov.eventosDocumentados, variacao: v.eventos,
-      detalhe: `${plural(gov.foraDoMapa.length, 'evento chegando', 'eventos chegando')} sem mapa`,
+      detalhe: `${plural(gov.foraDoMapa.length, 'evento chegando', 'eventos chegando')} sem mapa, ${gov.vendo.filtrado ? 'nas' : 'em todas as'} ${plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades')}`,
       serie: serieRecente(historico, (f) => f.eventosDocumentados), semFonte: semGa4, onClick: ir(ROUTES.recebidos) },
   ];
 
@@ -210,8 +241,8 @@ export const InsightsView: React.FC<{
   const mes = `${MESES_LONGOS[hoje.getMonth()]} de ${hoje.getFullYear()}`;
   const nomeUsuario = info?.email ? info.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '';
   const fontesTexto = [
-    `Confluence${ultimaSincronizacao ? ` (${new Date(ultimaSincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })})` : ''}`,
-    gov.ga4.estado === 'pronto' && gov.ga4.propriedade ? `GA4 ${gov.ga4.propriedade.nome}` : '',
+    `Confluence${sincronizadoEm ? ` (${sincronizadoEm})` : ''}`,
+    gov.ga4.estado === 'pronto' ? `GA4 (${plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades')})` : '',
     gov.gtm.estado === 'pronto' ? `Tag Manager (${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')})` : '',
     docs?.total ? 'Documentos' : '',
   ].filter(Boolean).join(' · ');
@@ -276,8 +307,8 @@ export const InsightsView: React.FC<{
 
   const fontes = (
     <div className="flex flex-wrap gap-2 mt-1">
-      <FonteTopo icone={BookOpen} nome="Confluence" detalhe={ultimaSincronizacao ? `sincronizado ${new Date(ultimaSincronizacao).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', ' às')}` : `${fmt(mapas.totalMapas)} mapas`} />
-      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? gov.ga4.propriedade?.nome || '' : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'sem propriedade' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
+      <FonteTopo icone={BookOpen} nome="Confluence" detalhe={sincronizadoEm ? `sincronizado ${sincronizadoEm}` : `${fmt(mapas.totalMapas)} mapas`} />
+      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades') : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'sem propriedade' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
       <FonteTopo icone={Tag} nome="Tag Manager" detalhe={gov.gtm.estado === 'pronto' ? plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres') : gov.gtm.estado === 'carregando' ? 'lendo…' : gov.gtm.estado === 'sem_escolha' ? 'sem contêiner' : 'sem leitura agora'} apagado={gov.gtm.estado !== 'pronto'} />
       <FonteTopo icone={FileText} nome="Documentos" detalhe={docs ? plural(docs.total, 'cadastrado', 'cadastrados') : docsErro ? 'sem leitura agora' : 'lendo…'} apagado={!docs?.total} />
     </div>
@@ -308,6 +339,28 @@ export const InsightsView: React.FC<{
       {!editando && <div className="flex flex-wrap items-center gap-2"><SincronizarGoogle onConcluir={gov.recarregar} /></div>}
 
       {!editando && fontes}
+
+      {!editando && (
+        <>
+          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-omni-line bg-white px-4 py-1.5 text-[12.5px] text-omni-ink-secondary">
+            <Filter className="w-3.5 h-3.5 text-omni-muted" aria-hidden="true" />
+            Vendo <b className="font-semibold text-omni-ink">{recorte || 'tudo'}</b>
+            <span>· {plural(gov.vendo.propriedades, 'propriedade GA4', 'propriedades GA4')} · {plural(gov.vendo.conteineres, 'contêiner GTM', 'contêineres GTM')} · {plural(mapas.totalMapas, 'mapa', 'mapas')}</span>
+            {filtrado
+              ? onLimparFiltros && <button type="button" onClick={onLimparFiltros} className="font-semibold text-omni-bordo hover:underline cursor-pointer">Limpar filtro</button>
+              : <span className="text-omni-muted">· para recortar, use Filtros (produto, subproduto, mensuração)</span>}
+          </div>
+          <h2 className="mt-6 mb-2.5 text-[12.5px] font-semibold text-omni-muted">Números da base</h2>
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+            <NumeroDaBase icone={LayoutGrid} rotulo="Mapas" valor={fmt(mapas.totalMapas)} detalhe={`${fmt(mapas.homologados.length)} 100% homologados`} />
+            <NumeroDaBase icone={Smartphone} rotulo="Telas" valor={fmt(mapas.totalTelas)} detalhe={`${fmt(mapas.status.VALIDADO)} validadas`} />
+            <NumeroDaBase icone={Code} rotulo="Disparos" valor={fmt(disparos)} detalhe="documentados nos mapas" />
+            <NumeroDaBase icone={Activity} rotulo="Eventos no ar" valor={gov.eventosNoAr === null ? '—' : fmt(gov.eventosNoAr)} detalhe={gov.eventosNoAr === null ? 'sem leitura do GA4' : `no GA4 em ${gov.ga4.dias} dias`} />
+            <NumeroDaBase icone={Tag} rotulo="Tags Custom Event" valor={gov.gtm.estado === 'pronto' ? fmt(gov.tagsCustom) : '—'} detalhe={gov.gtm.estado === 'pronto' ? `em ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}` : 'sem leitura do Tag Manager'} />
+            <NumeroDaBase icone={Layers} rotulo="Produtos" valor={fmt(produtosRecorte.produtos)} detalhe={plural(produtosRecorte.subprodutos, 'subproduto', 'subprodutos')} />
+          </div>
+        </>
+      )}
 
       {editando && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F5C7CF] bg-[#FFF5F6] px-4 py-2.5 text-[13px] text-omni-bordo">

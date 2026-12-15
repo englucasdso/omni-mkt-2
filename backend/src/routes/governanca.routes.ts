@@ -42,6 +42,12 @@ router.put('/fonte', (req, res) => {
   }
 });
 
+// Tudo o que a base tem (todas as propriedades e contêineres), só da base, para a Insights
+router.get('/base-completa', (_req, res) => responder(res, 'base completa', async () => ({
+  ...gov.baseCompleta((pid: string) => depara.listar(pid)),
+  sincronizadoEm: sinc.situacao().ultimaOk,
+})));
+
 const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && temPapel(req, 'admin') });
 
 async function responder(res: Response, rotulo: string, fn: () => Promise<unknown>) {

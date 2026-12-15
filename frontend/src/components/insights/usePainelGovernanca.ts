@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact } from '../../types';
 import {
-  fetchDepara, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags, resolverFonte,
-  type Ga4Eventos, type Ga4Propriedade, type Ga4Regra, type GtmConteiner, type GtmTag, type VinculoManual,
+  chaveConteiner, fetchBaseCompleta, fetchRelacao,
+  type BaseCompleta, type Ga4Propriedade, type GtmConteiner, type GtmTag, type RelacaoFontes,
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, telasComValores, type ContextoVinculo } from '../../domain/governanca/cruzamento';
 import { cabecalhosDosMapas } from '../../services/preCarregar';
@@ -18,111 +18,134 @@ export interface ConteinerResumo {
 
 export type EstadoFonte = 'carregando' | 'pronto' | 'sem_escolha' | 'erro';
 
+/** Linha de evento com a propriedade de onde veio (a Insights soma todas) */
+export type LinhaDaPropriedade = LinhaRecebida & { propriedadeId: string; propriedadeNome: string };
+
 export interface PainelGovernanca {
   /** Lê de novo a base (ex.: depois de uma sincronização) */
   recarregar: () => void;
-  ga4: { estado: EstadoFonte; mensagem?: string; propriedade: Ga4Propriedade | null; dias: number; guardadoEm: string | null };
+  ga4: { estado: EstadoFonte; mensagem?: string; propriedades: Ga4Propriedade[]; dias: number; guardadoEm: string | null };
   gtm: { estado: EstadoFonte; mensagem?: string; conteineres: ConteinerResumo[] };
+  /** O que a tela está vendo: tudo, ou só as fontes citadas nos mapas do filtro */
+  vendo: { filtrado: boolean; propriedades: number; conteineres: number };
   /** Custom Event com mapa sobre o total de Custom Event (%) */
   tagsDocumentadas: number | null;
+  tagsCustom: number;
   tagsSemMapa: GtmTag[];
   /** Eventos personalizados recebidos que têm mapa (%) */
   eventosDocumentados: number | null;
-  foraDoMapa: LinhaRecebida[];
-  conversoes: LinhaRecebida[];
+  /** Eventos (personalizados e padrão) com disparo nos últimos dias, somando as propriedades */
+  eventosNoAr: number | null;
+  foraDoMapa: LinhaDaPropriedade[];
+  conversoes: LinhaDaPropriedade[];
   /** Conversões que caíram pela metade ou pararam */
-  quedas: LinhaRecebida[];
+  quedas: LinhaDaPropriedade[];
   /** Nomes de evento chegando no GA4 (normalizados); null sem a leitura */
   cobertos: Set<string> | null;
 }
 
-interface LeituraTags { conteiner: GtmConteiner; tags: GtmTag[]; publicadaEm: string | null }
-
 const msg = (e: any) => String(e?.message || e || 'Falha ao ler.');
 
 /**
- * Lê o GA4 e o Tag Manager da fonte do time (a mesma para todo mundo, sem precisar abrir a
- * Governança antes) e aplica as mesmas regras das telas de Governança.
- * Fonte que falhar fica de fora, sem travar a tela.
+ * GA4 e Tag Manager para a Insights: TODAS as propriedades e TODOS os contêineres da base
+ * (o que a sincronização salvou), com as mesmas regras das telas de Governança.
+ * Por padrão vê tudo. Com filtro (filtrados = os mapas do recorte), conta só as propriedades
+ * e os contêineres citados nesses mapas.
  */
-export function usePainelGovernanca(artifacts: Artifact[]): PainelGovernanca {
-  const [propriedade, setPropriedade] = useState<Ga4Propriedade | null>(null);
-  const [ga4Estado, setGa4Estado] = useState<{ estado: EstadoFonte; mensagem?: string }>({ estado: 'carregando' });
-  const [eventos, setEventos] = useState<Ga4Eventos | null>(null);
-  const [regras, setRegras] = useState<Ga4Regra[]>([]);
-  const [manual, setManual] = useState<Record<string, VinculoManual[]>>({});
-  const [gtmEstado, setGtmEstado] = useState<{ estado: EstadoFonte; mensagem?: string }>({ estado: 'carregando' });
-  const [leituras, setLeituras] = useState<LeituraTags[]>([]);
-
+export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[] | null = null): PainelGovernanca {
+  const [base, setBase] = useState<BaseCompleta | null>(null);
+  const [rel, setRel] = useState<RelacaoFontes | null>(null);
+  const [estado, setEstado] = useState<{ estado: EstadoFonte; mensagem?: string }>({ estado: 'carregando' });
   const [versao, setVersao] = useState(0);
   const cabecalhos = useMemo(() => cabecalhosDosMapas(artifacts), [artifacts]);
 
   useEffect(() => {
     let vivo = true;
-    resolverFonte(cabecalhos).then(async (f) => {
-      if (!vivo) return;
-      // GA4
-      if (!f.propriedade) {
-        setGa4Estado(f.erroGa4 ? { estado: 'erro', mensagem: f.erroGa4.message } : { estado: 'sem_escolha' });
-      } else {
-        const p = f.propriedade;
-        setPropriedade(p);
-        Promise.allSettled([fetchGa4Eventos(p.id), fetchGa4Regras(p.id), fetchDepara(p.id)]).then(([ev, rg, dp]) => {
-          if (!vivo) return;
-          if (rg.status === 'fulfilled') setRegras(rg.value.regras);
-          if (dp.status === 'fulfilled') setManual(dp.value.vinculos || {});
-          if (ev.status === 'fulfilled') { setEventos(ev.value); setGa4Estado({ estado: 'pronto' }); }
-          else setGa4Estado({ estado: 'erro', mensagem: msg(ev.reason) });
-        });
-      }
-      // Tag Manager: os contêineres da fonte do time
-      if (!f.conteineres.length) {
-        setGtmEstado(f.erroGtm ? { estado: 'erro', mensagem: f.erroGtm.message } : { estado: 'sem_escolha' });
-        return;
-      }
-      const lidas = await Promise.all(f.conteineres.map((c) => fetchGtmTags(c.contaId, c.id)
-        .then((r) => ({ conteiner: c, tags: r.tags, publicadaEm: r.versao?.publicadaEm || null }))
-        .catch(() => null)));
-      if (!vivo) return;
-      const ok = lidas.filter((l): l is LeituraTags => Boolean(l));
-      setLeituras(ok);
-      setGtmEstado(ok.length ? { estado: 'pronto' } : { estado: 'erro', mensagem: 'Não foi possível ler os contêineres da fonte do time.' });
-    }).catch((e) => { if (vivo) { setGa4Estado({ estado: 'erro', mensagem: msg(e) }); setGtmEstado({ estado: 'erro', mensagem: msg(e) }); } });
+    Promise.all([fetchBaseCompleta(), cabecalhos.length ? fetchRelacao(cabecalhos).catch(() => null) : Promise.resolve(null)])
+      .then(([b, r]) => {
+        if (!vivo) return;
+        setBase(b);
+        setRel(r);
+        setEstado(b.propriedades.length || b.conteineres.length ? { estado: 'pronto' } : { estado: 'sem_escolha' });
+      })
+      .catch((e) => { if (vivo) setEstado({ estado: 'erro', mensagem: msg(e) }); });
     return () => { vivo = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cabecalhos.length, versao]);
 
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
   const telas = useMemo(() => telasComValores(artifacts), [artifacts]);
-  const tags = useMemo(() => leituras.flatMap((l) => l.tags), [leituras]);
 
   return useMemo(() => {
-    const ctx: ContextoVinculo = { artifacts, indice, telas, regras, tags, manual };
-    const linhas = eventos ? classificarRecebidos(eventos, ctx) : [];
+    const recarregar = () => setVersao((v) => v + 1);
+    const vazio = { foraDoMapa: [], conversoes: [], quedas: [], tagsSemMapa: [], tagsDocumentadas: null, tagsCustom: 0, eventosDocumentados: null, eventosNoAr: null, cobertos: null };
+    if (!base || estado.estado !== 'pronto') {
+      return {
+        recarregar, ...vazio,
+        ga4: { ...estado, propriedades: [], dias: 30, guardadoEm: null },
+        gtm: { ...estado, conteineres: [] },
+        vendo: { filtrado: Boolean(filtrados), propriedades: 0, conteineres: 0 },
+      };
+    }
+
+    // Recorte: as propriedades e os contêineres citados nos mapas do filtro (sem filtro: todos)
+    let props = base.propriedades.filter((p) => p.eventos);
+    let conts = base.conteineres.filter((c) => c.tags);
+    if (filtrados) {
+      const ids = new Set(filtrados.map((a) => String(a.id)));
+      const pids = new Set<string>();
+      const cks = new Set<string>();
+      for (const [pid, r] of Object.entries(rel?.propriedades || {})) {
+        if (r.mapas.some((m) => ids.has(String(m)))) pids.add(pid);
+        for (const [ck, mapas] of Object.entries(r.conteineres)) if (mapas.some((m) => ids.has(String(m)))) cks.add(ck);
+      }
+      props = props.filter((p) => pids.has(p.id));
+      conts = conts.filter((c) => cks.has(chaveConteiner(c.conteiner)));
+    }
+
+    // Tags de todos os contêineres do recorte
+    const tags = conts.flatMap((c) => c.tags || []);
+    const resumoTags = conts.length ? resumoDasTags(tags, indice) : null;
+
+    // Eventos de cada propriedade, classificados com as regras e o de-para dela
+    const linhas: LinhaDaPropriedade[] = [];
+    let dias = 30;
+    let guardadoEm: string | null = null;
+    let noAr = 0;
+    const nomesRecebidos = new Set<string>();
+    for (const p of props) {
+      const ev = p.eventos!;
+      dias = ev.dias || dias;
+      if (ev.guardadoEm && (!guardadoEm || ev.guardadoEm > guardadoEm)) guardadoEm = ev.guardadoEm;
+      const ctx: ContextoVinculo = { artifacts, indice, telas, regras: p.regras, tags, manual: p.depara };
+      for (const l of classificarRecebidos(ev, ctx)) linhas.push({ ...l, propriedadeId: p.id, propriedadeNome: p.nome });
+      for (const e of ev.eventos || []) if (e.total > 0) { noAr += 1; nomesRecebidos.add(chaveEvento(e.nome)); }
+    }
     const personalizados = linhas.filter((l) => l.recebido && !l.padrao);
     const documentados = personalizados.filter((l) => l.mapas.length > 0).length;
-    // Mesma conta da aba "Fora do mapa" em Eventos recebidos (o que caiu fica na aba de quedas)
-    const fora = personalizados.filter((l) => l.situacao.aba === 'fora');
     const conversoes = linhas.filter((l) => l.recebido && l.conversao).sort((a, b) => b.total - a.total);
-    const resumoTags = leituras.length ? resumoDasTags(tags, indice) : null;
-    const nomesRecebidos = new Set((eventos?.eventos || []).filter((e) => e.total > 0).map((e) => chaveEvento(e.nome)));
+
     return {
-      recarregar: () => setVersao((v) => v + 1),
-      ga4: { ...ga4Estado, propriedade, dias: eventos?.dias || 30, guardadoEm: eventos?.guardadoEm || null },
+      recarregar,
+      ga4: { estado: props.length ? 'pronto' : 'sem_escolha', propriedades: props.map(({ id, nome, conta }) => ({ id, nome, conta })), dias, guardadoEm },
       gtm: {
-        ...gtmEstado,
-        conteineres: leituras.map((l) => {
-          const r = resumoDasTags(l.tags, indice);
-          return { conteiner: l.conteiner, ativas: r.ativas, custom: r.custom, governada: r.governada, publicadaEm: l.publicadaEm };
-        }),
+        estado: conts.length ? 'pronto' : 'sem_escolha',
+        conteineres: conts.map((c) => {
+          const r = resumoDasTags(c.tags || [], indice);
+          return { conteiner: c.conteiner, ativas: r.ativas, custom: r.custom, governada: r.governada, publicadaEm: c.publicadaEm };
+        }).sort((a, b) => b.ativas - a.ativas),
       },
+      vendo: { filtrado: Boolean(filtrados), propriedades: props.length, conteineres: conts.length },
       tagsDocumentadas: resumoTags ? resumoTags.governada : null,
+      tagsCustom: resumoTags ? resumoTags.custom : 0,
       tagsSemMapa: resumoTags ? resumoTags.semMapa : [],
-      eventosDocumentados: eventos && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
-      foraDoMapa: fora.sort((a, b) => b.total - a.total),
+      eventosDocumentados: props.length && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
+      eventosNoAr: props.length ? noAr : null,
+      // Mesma conta da aba "Fora do mapa" em Eventos recebidos (o que caiu fica na aba de quedas)
+      foraDoMapa: personalizados.filter((l) => l.situacao.aba === 'fora').sort((a, b) => b.total - a.total),
       conversoes,
       quedas: conversoes.filter((l) => l.situacao.aba === 'queda'),
-      cobertos: eventos ? eventosCobertos(nomesRecebidos, tags) : null,
+      cobertos: props.length ? eventosCobertos(nomesRecebidos, tags) : null,
     };
-  }, [artifacts, indice, telas, regras, tags, manual, eventos, leituras, ga4Estado, gtmEstado, propriedade]);
+  }, [artifacts, filtrados, base, rel, estado, indice, telas]);
 }

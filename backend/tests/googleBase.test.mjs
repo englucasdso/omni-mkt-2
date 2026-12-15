@@ -67,3 +67,17 @@ test('Sincronização: não roda sem Google conectado nem com o proxy sem senha 
   assert.ok(r.motivo);
   assert.equal(sinc.situacao().rodando, false);
 });
+
+test('Base completa: todas as propriedades e contêineres da base, sem falar com o Google; o que não foi lido fica null', () => {
+  base.gravar('ga4:propriedades', Date.now(), { itens: [{ id: '11', nome: 'App PF', conta: 'B' }, { id: '22', nome: 'Site', conta: 'B' }] });
+  base.gravar('gtm:conteineres', Date.now(), { itens: [{ conta: 'B', contaId: '1', id: '5', publicId: 'GTM-A', nome: 'App' }] });
+  base.gravar('ga4:eventos:11', Date.now(), { propriedade: '11', dias: 30, eventos: [{ nome: 'Event_Data', total: 3 }] });
+  base.gravar('gtm:tags:1:5', Date.now(), { tags: [{ id: 't1', nome: 'GA4 - Event' }], versao: { publicadaEm: '2026-12-01T00:00:00Z' } });
+  const b = gov.baseCompleta((pid) => (pid === '11' ? { event_data: [{ mapaId: '9' }] } : {}));
+  assert.equal(b.propriedades.length, 2);
+  assert.equal(b.propriedades[0].eventos.eventos[0].nome, 'Event_Data');
+  assert.equal(b.propriedades[1].eventos, null);
+  assert.deepEqual(Object.keys(b.propriedades[0].depara), ['event_data']);
+  assert.equal(b.conteineres[0].tags.length, 1);
+  assert.equal(b.conteineres[0].publicadaEm, '2026-12-01T00:00:00Z');
+});
