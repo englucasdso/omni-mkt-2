@@ -75,6 +75,8 @@ export interface ScreenItem {
   evidence_image?: string;
   additional_information?: string;
   evidence?: string;
+  /** Linha "Informações Evidência" do mapa: o texto que acompanha a evidência */
+  evidence_info?: string;
   snippets: SnippetItem[];
   /** Padrão novo de mapa: status próprio de cada sistema, quando o mapa traz os ícones. */
   status_by_os?: { android?: ScreenStatus; ios?: ScreenStatus };

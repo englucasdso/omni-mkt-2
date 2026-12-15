@@ -89,7 +89,7 @@ export const FaixaNoAr: React.FC<{
   );
 };
 
-/** Quadro "No ar" de cada tela, ao lado de Instrução e Para o dev. */
+/** Quadro "No ar" de cada tela, ao lado de Instrução e Informações adicionais. */
 export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: boolean }> = ({ noAr, temGa4, temGtm }) => {
   const principal = noAr.eventos[0];
   return (

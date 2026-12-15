@@ -259,3 +259,43 @@ test('print da tela vem da linha Tela; a imagem da homologação fica separada',
 test('ícones de Android/iOS nunca viram print', () => {
   assert.equal(reader.extrairImagem(`${androidIcon} ${iosIcon}`), '');
 });
+
+test('"Informações Evidência" é lida (texto e imagem) e não vira "Informações adicionais"', () => {
+  const html = `<div class="table-wrap"><table class="wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Instrução</th><td class="confluenceTd"><p>Clique em contratar</p></td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><td class="confluenceTd"><p><strong>Informações Evidência</strong></p></td><td class="confluenceTd"><p>Homologado no Android 14, versão 6.2.1</p><img class="confluence-embedded-image" src="/download/attachments/9/evidencia.png"></td></tr>
+<tr><td class="confluenceTd">Informações adicionais</td><td class="confluenceTd">Só no app</td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.evidence_info, 'Homologado no Android 14, versão 6.2.1');
+  assert.equal(tela.evidence_image, '/download/attachments/9/evidencia.png');
+  assert.equal(tela.additional_information, 'Só no app');
+});
+
+test('"Informações Evidencia" no formato real: <th> + painel Info "observacoes_qa" com lista', () => {
+  const painel = (titulo, corpo) => `<div class="content-wrapper"><p></p><div role="region" aria-label="Info" class="confluence-information-macro confluence-information-macro-information conf-macro output-block" data-macro-name="info"><p class="title conf-macro-render">${titulo}</p><span role="presentation" class="aui-icon aui-icon-small aui-iconfont-info-filled confluence-information-macro-icon"></span><div class="confluence-information-macro-body">${corpo}</div></div><p></p></div>`;
+  const html = `<div class="table-wrap"><table class="relative-table wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Instrução</th><td class="confluenceTd"><p>Disparo da tela</p></td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><th class="highlight-#deebff confluenceTh" data-highlight-colour="#deebff">Informações Adicionais</th><td class="confluenceTd">Só no app</td></tr>
+<tr><th class="highlight-#deebff confluenceTh" data-highlight-colour="#deebff">Informações Evidencia</th><td class="confluenceTd">${painel('observacoes_qa', '<p style="margin: 0px;"><strong>Ajustes necessários identificados pelo QA:</strong></p><ul><li><strong>hash_id</strong> (Android | iOS): parâmetro não populado no GA4.</li><li><strong>source</strong> (Android): parâmetro não populado.</li></ul>')}</td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.evidence_info, 'Ajustes necessários identificados pelo QA:\n• hash_id (Android | iOS): parâmetro não populado no GA4.\n• source (Android): parâmetro não populado.');
+  assert.equal(tela.additional_information, 'Só no app');
+});
+
+test('"Evidencia" no formato real: imagem dentro do painel Info "evidencias", sem o título virar texto', () => {
+  const td = `<div class="content-wrapper"><p></p><div role="region" aria-label="Info" class="confluence-information-macro confluence-information-macro-information conf-macro output-block" data-macro-name="info"><p class="title conf-macro-render">evidencias</p><span role="presentation" class="aui-icon"></span><div class="confluence-information-macro-body"><span class="qa-img-anchor" style="display: block;width: 100.0%;min-height: 10.0px;"><span class="confluence-embedded-file-wrapper confluence-embedded-manual-size"><img class="confluence-embedded-image" draggable="false" width="500" src="/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&amp;modificationDate=1795626689000&amp;api=v2" data-image-src="/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&amp;modificationDate=1795626689000&amp;api=v2" data-linked-resource-type="attachment" alt=""></span></span></div></div><p></p></div>`;
+  const html = `<div class="table-wrap"><table class="relative-table wrapped confluenceTable"><tbody>
+<tr><th class="confluenceTh">Status</th><td class="confluenceTd">${lozenge('VALIDADO', 'success')}</td></tr>
+<tr><th class="confluenceTh">Código de Disparo</th><td class="confluenceTd">${pre(codigoTela1)}</td></tr>
+<tr><th class="highlight-#deebff confluenceTh" data-highlight-colour="#deebff">Evidencia</th><td class="confluenceTd">${td}</td></tr>
+</tbody></table></div>`;
+  const [tela] = reader.extrairTelas(html, '9', 'P', 'S');
+  assert.equal(tela.evidence_image, '/download/attachments/9/image-2026-11-25_14-11-29.png?version=1&modificationDate=1795626689000&api=v2');
+  assert.equal(tela.evidence, '');
+});

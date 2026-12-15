@@ -117,6 +117,26 @@ export class MapReader {
   }
 
   /**
+   * Texto de um bloco de observação mantendo as quebras: parágrafos e itens de lista viram linhas
+   * ("• " nos itens). Tira o título do painel do Confluence (ex.: "observacoes_qa"), que não é conteúdo.
+   */
+  textoComLinhas(html) {
+    if (!html) return '';
+    const marcado = String(html)
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<p\b[^>]*class=["'][^"']*\btitle\b[^"']*["'][^>]*>[\s\S]*?<\/p>/gi, ' ')
+      .replace(/<li\b[^>]*>/gi, '\n• ')
+      .replace(/<br\s*\/?>|<\/(p|div|li|ul|ol|h[1-6]|tr)>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ');
+    return decodeHtmlEntities(marcado)
+      .split('\n')
+      .map((l) => l.replace(/[ \t\u00a0]+/g, ' ').trim())
+      .filter((l) => l && l !== '•')
+      .join('\n');
+  }
+
+  /**
    * Limpa tags HTML e decodifica entidades HTML mantendo texto puro e espaços normais.
    * Uso exclusivo para células textuais (instruções, rótulos, observações), nunca para código de snippets.
    */
@@ -754,6 +774,12 @@ export class MapReader {
       return 'excluded_status';
     }
 
+    // "Informações Evidência" (e variações): texto que acompanha a evidência da homologação.
+    // Vem antes dos outros para não cair em "informacoes adicionais" nem ficar sem leitura.
+    if (/^informac(ao|oes)\b/.test(labelNorm) && /\b(evidencias?|homologacao)\b/.test(labelNorm)) {
+      return 'evidenceInfo';
+    }
+
     const screenLabelPatterns = {
       instruction: ['instrucao', 'instrucoes', 'instrucao da tela', 'descricao da acao', 'acao'],
       screenName: ['tela', 'nome da tela', 'screen name', 'screen'],
@@ -896,7 +922,8 @@ export class MapReader {
       'screenName',
       'triggerCode',
       'additionalInfo',
-      'evidence'
+      'evidence',
+      'evidenceInfo'
     ]);
 
     // Verifica se a partir de startIdx existe pelo menos um marcador de tela antes do próximo Status com marcadores
@@ -1033,6 +1060,7 @@ export class MapReader {
         let imageName = '';
         let instructionImage = '';
         let evidenceImage = '';
+        let evidenceInfo = '';
 
         const allStatusCandidates = [];
         const candidateLabels = [];
@@ -1059,8 +1087,12 @@ export class MapReader {
           } else if (fieldType === 'additionalInfo') {
             if (!additionalInfo) additionalInfo = this.limpar(secondCellHtml);
           } else if (fieldType === 'evidence') {
-            if (!evidence) evidence = this.limpar(secondCellHtml);
+            // Sem o título do painel do Confluence ("evidencias"), que não é conteúdo
+            if (!evidence) evidence = this.textoComLinhas(secondCellHtml).replace(/\n/g, ' ');
             // Imagem da homologação é evidência, não o print da tela
+            if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
+          } else if (fieldType === 'evidenceInfo') {
+            if (!evidenceInfo) evidenceInfo = this.textoComLinhas(secondCellHtml);
             if (!evidenceImage) evidenceImage = this.extrairImagem(secondCellHtml);
           }
         }
@@ -1174,6 +1206,7 @@ export class MapReader {
           ...(evidenceImage ? { evidence_image: evidenceImage } : {}),
           additional_information: additionalInfo || '',
           evidence: evidence || '',
+          ...(evidenceInfo ? { evidence_info: evidenceInfo } : {}),
           snippets: parsedSnippets,
           ...(statusPorSistema ? { status_by_os: statusPorSistema } : {}),
           ...(section ? { section } : {}),
