@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CabecalhoDestino, useNoDestino } from './navegacao/CabecalhoDestino';
 import { CheckCircle2, AlertTriangle, Plug, RefreshCw, KeyRound, Network, FolderLock, Loader2 } from 'lucide-react';
 
 /**
@@ -48,6 +49,7 @@ const StatusPill: React.FC<{ code: number }> = ({ code }) => (
 );
 
 export const Ga4TestView: React.FC = () => {
+  const noDestino = useNoDestino('ga4');
   const [st, setSt] = useState<Status | null>(null);
   const [proxyUrl, setProxyUrl] = useState('');
   const [proxyUser, setProxyUser] = useState('');
@@ -89,11 +91,15 @@ export const Ga4TestView: React.FC = () => {
   const btn = 'inline-flex items-center gap-2 h-10 px-4 rounded-lg text-sm font-semibold disabled:opacity-60';
 
   return (
-    <div className="max-w-3xl mx-auto py-6 space-y-5">
-      <div>
-        <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 e Tag Manager · conexão</h2>
-        <p className="text-sm text-omni-ink-secondary mt-1">Liga o OMNI ao GA4 e ao Tag Manager com o seu usuário, passando pelo proxy do banco. Só leitura. As telas de Governança usam esta conexão. Esta tela só abre nesta máquina.</p>
-      </div>
+    <div className={noDestino ? 'space-y-5 pb-10' : 'max-w-3xl mx-auto py-6 space-y-5'}>
+      {noDestino ? (
+        <CabecalhoDestino subtitulo="Liga o OMNI ao GA4 e ao Tag Manager com o seu usuário, passando pelo proxy do banco. Só leitura. Esta tela só abre na máquina do servidor." />
+      ) : (
+        <div>
+          <h2 className="text-xl font-heading font-bold text-omni-ink">GA4 e Tag Manager · conexão</h2>
+          <p className="text-sm text-omni-ink-secondary mt-1">Liga o OMNI ao GA4 e ao Tag Manager com o seu usuário, passando pelo proxy do banco. Só leitura. As telas de Governança usam esta conexão. Esta tela só abre nesta máquina.</p>
+        </div>
+      )}
 
       {msg && (
         <div role={msg.tipo === 'erro' ? 'alert' : 'status'} className={`rounded-xl px-4 py-3 text-sm flex gap-2 ${msg.tipo === 'ok' ? 'bg-[#E6F4EC] text-[#1F6B44]' : 'bg-amber-50 border border-amber-200 text-amber-900'}`}>

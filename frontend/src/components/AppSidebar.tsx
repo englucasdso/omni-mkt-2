@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ROUTES } from '../app/routes';
+import { DESTINOS, type Destino } from '../app/destinos';
 import { useAuth } from '../auth/AuthGate';
 import {
   LayoutList,
@@ -71,119 +72,34 @@ interface NavArea {
   localOnly?: boolean;
 }
 
-export const NAV_AREAS: NavArea[] = [
-  {
-    id: 'mapas',
-    title: 'Mapas',
-    description: 'Os mapas do Confluence e como se ligam',
-    icon: Layers,
-    groups: [{
-      items: [
-        { id: 'results', label: 'Cards', path: ROUTES.results, icon: LayoutList, hint: 'Todos os mapas, com status e filtros' },
-        { id: 'inventory_table', label: 'Tabela', path: ROUTES.inventory_table, icon: Table2, hint: 'A base inteira em linhas, para comparar' },
-        { id: 'graph', label: 'Árvore', path: ROUTES.graph, icon: Network, hint: 'Produto, subproduto e mapa, como no Confluence' },
-        { id: 'journeys', label: 'Jornadas', path: ROUTES.journeys, icon: Route, hint: 'A sequência de telas de um mapa' },
-      ],
-    }],
-  },
-  {
-    id: 'analises',
-    title: 'Análises',
-    description: 'Números e padrões da mensuração',
-    icon: ChartPie,
-    groups: [{
-      items: [
-        { id: 'produtos_analise', label: 'Produtos', path: ROUTES.produtos_analise, icon: Boxes, hint: 'Homologação e qualidade por produto' },
-        { id: 'parametros_analise', label: 'Parâmetros', path: ROUTES.parametros_analise, icon: Tag, hint: 'Chaves e valores usados nos mapas, como os CTAs' },
-        { id: 'insights', label: 'Insights', path: ROUTES.insights, icon: Sparkles, hint: 'Os números da mensuração num só lugar' },
-      ],
-    }],
-  },
-  {
-    id: 'governanca',
-    title: 'Governança',
-    description: 'Documentação, rastreabilidade e coleta',
-    icon: Landmark,
-    groups: [
-      {
-        title: 'Documentação',
-        question: 'Os mapas estão bem documentados?',
-        items: [
-          { id: 'saude', label: 'Saúde dos mapas', path: ROUTES.saude, icon: HeartPulse, hint: 'O que falta ou está errado em cada mapa' },
-          { id: 'documentos', label: 'Documentos', path: ROUTES.documentos, icon: FileCheck2, hint: 'Os guias e padrões oficiais do time' },
-          { id: 'padroes', label: 'Padrões', path: ROUTES.padroes, icon: Scale, hint: 'Como cada parâmetro deve ser escrito' },
-        ],
-      },
-      {
-        title: 'Rastreabilidade',
-        question: 'O que está no mapa existe de verdade?',
-        items: [
-          { id: 'em_breve_cobertura', label: 'Cobertura ponta a ponta', path: '', icon: RouteIcon, soon: true },
-          { id: 'em_breve_divergencias', label: 'Divergências', path: '', icon: GitCompareArrows, soon: true },
-          { id: 'em_breve_homologacao', label: 'Homologação real', path: '', icon: BadgeCheck, soon: true },
-        ],
-      },
-      {
-        title: 'Conversões e coleta',
-        question: 'O que chega e o que importa?',
-        items: [
-          { id: 'conversoes', label: 'Eventos de conversão', path: ROUTES.conversoes, icon: Star, hint: 'Conversões do GA4 com e sem mapa' },
-          { id: 'recebidos', label: 'Eventos recebidos', path: ROUTES.recebidos, icon: Activity, hint: 'Tudo o que chegou no GA4 em 30 dias' },
-          { id: 'dimensoes', label: 'Parâmetros e dimensões', path: ROUTES.dimensoes, icon: SlidersHorizontal, hint: 'O que o mapa envia e o GA4 registra' },
-        ],
-      },
-      {
-        title: 'Implementação e mudanças',
-        question: 'O que está configurado e quem mexeu?',
-        items: [
-          { id: 'tags', label: 'Tags e acionadores', path: ROUTES.tags, icon: Tags, hint: 'O que está publicado no Tag Manager' },
-          { id: 'historico', label: 'Histórico de mudanças', path: ROUTES.historico, icon: History, hint: 'O que mudou no GA4 e no Tag Manager' },
-        ],
-      },
-      {
-        title: 'Privacidade',
-        question: 'Estamos protegendo dado pessoal?',
-        items: [
-          { id: 'em_breve_privacidade', label: 'Dados pessoais e consentimento', path: '', icon: ShieldCheck, soon: true },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'conhecimento',
-    title: 'Conhecimento',
-    description: 'Para consultar e aprender',
-    icon: GraduationCap,
-    groups: [{
-      items: [
-        { id: 'guia', label: 'Trilhas', path: ROUTES.guia, icon: BookOpen, hint: 'Os documentos na ordem certa para aprender' },
-        { id: 'em_breve_glossario', label: 'Glossário', path: '', icon: BookA, soon: true, hint: 'O que quer dizer cada termo' },
-      ],
-    }],
-  },
-];
-
-/** Configurações fica no rodapé do trilho: Ambiente para todos; Acessos só na máquina do servidor. */
-const SETTINGS_AREA: NavArea = {
-  id: 'configuracoes',
-  title: 'Configurações',
-  description: 'Ambiente, acessos e integrações',
-  icon: Settings,
-  groups: [
-    {
-      title: 'Administração',
-      items: [
-        { id: 'acessos', label: 'Acessos', path: ROUTES.acessos, icon: UserCheck, adminOnly: true, hint: 'Quem entra no OMNI e com qual papel' },
-      ],
-    },
-    {
-      title: 'Integrações',
-      items: [
-        { id: 'ga4', label: 'GA4 e Tag Manager · conexão', path: ROUTES.ga4, icon: Plug, localOnly: true, hint: 'A conta Google que o OMNI usa para ler' },
-      ],
-    },
-  ],
+/**
+ * Menu (PR 65, aprovado em 15/12/2026): 5 destinos + Configurações, com os ícones de antes.
+ * Cada destino abre direto a sua tela; as visões (Cards, Tabela…) ficam no seletor do título.
+ * A lista vem de app/destinos.ts, a mesma usada pelo cabeçalho das telas.
+ */
+const ICONE_DESTINO: Record<string, React.ComponentType<{ className?: string }>> = {
+  mapas: Layers, painel: ChartPie, parametros: Tag, ga4gtm: Landmark, conhecimento: GraduationCap, configuracoes: Settings,
 };
+const DESCRICAO_DESTINO: Record<string, string> = {
+  mapas: 'Os mapas do Confluence e como se ligam',
+  painel: 'Os números da mensuração e onde agir',
+  parametros: 'O que os mapas enviam, o padrão e o GA4',
+  ga4gtm: 'O que chega no GA4 e o que está no Tag Manager',
+  conhecimento: 'Para consultar e aprender',
+  configuracoes: 'Acessos e integrações',
+};
+const areaDoDestino = (d: Destino): NavArea => ({
+  id: d.id,
+  title: d.titulo,
+  description: DESCRICAO_DESTINO[d.id] || '',
+  icon: ICONE_DESTINO[d.id] || Layers,
+  groups: [{ items: d.visoes.map((v) => ({ id: v.id, label: v.rotulo, path: ROUTES[v.id], icon: ICONE_DESTINO[d.id] || Layers, hint: v.subtitulo, adminOnly: v.adminOnly, localOnly: v.localOnly })) }],
+});
+
+export const NAV_AREAS: NavArea[] = DESTINOS.filter((d) => d.id !== 'configuracoes').map(areaDoDestino);
+
+/** Configurações fica no rodapé do trilho: Acessos (admin) e Integrações (máquina do servidor). */
+const SETTINGS_AREA: NavArea = areaDoDestino(DESTINOS.find((d) => d.id === 'configuracoes')!);
 
 const ALL_AREAS = [...NAV_AREAS, SETTINGS_AREA];
 const areaOfRoute = (routeId: string) =>
@@ -269,9 +185,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
   };
   useEffect(() => () => { if (timerRef.current) window.clearTimeout(timerRef.current); }, []);
 
-  // No celular o menu é uma gaveta com trilho + painel sempre abertos
-  const showPanel = panelOpen || isMobileOpen;
-  const railOpen = hoverOpen || showPanel;
+  // Sem painel de subitens: as visões ficam no seletor do título (PR 65)
+  const showPanel = false;
+  const permitido = (i: NavItem) => (!i.adminOnly || isAdmin) && (!i.localOnly || isLocal);
+  // Lembra a última visão de cada destino (voltar ao Painel cai na visão em que estava)
+  const ultimaVisao = useRef<Record<string, string>>({});
+  if (routeArea) ultimaVisao.current[routeArea] = currentRouteId;
+  const railOpen = hoverOpen || isMobileOpen;
 
   // A página recua só o trilho: o painel abre por cima do conteúdo
   useEffect(() => {
@@ -309,12 +229,13 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
         key={a.id}
         type="button"
         onClick={() => {
-          // Clicar na área aberta fecha o painel; em outra, troca
-          if (panelOpen && panelArea === a.id) setPanelOpen(false);
-          else { setPanelArea(a.id); setPanelOpen(true); }
+          // Abre direto a tela do destino: a última visão usada ou a primeira permitida
+          const itens = a.groups.flatMap((g) => g.items).filter(permitido);
+          const alvo = itens.find((i) => i.id === ultimaVisao.current[a.id]) || itens[0];
+          if (alvo) go(alvo);
         }}
         aria-label={a.title}
-        aria-pressed={isShown}
+        aria-current={routeArea === a.id ? 'page' : undefined}
         className={railBtn(isRouteArea || isShown)}
       >
         <Icon className="w-5 h-5 shrink-0" />
@@ -414,7 +335,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
             </div>
           )}
 
-          {renderAreaButton(SETTINGS_AREA)}
+          {SETTINGS_AREA.groups[0].items.some(permitido) && renderAreaButton(SETTINGS_AREA)}
 
           {auth.info && !auth.info.local && auth.info.email && (
             <button type="button" onClick={auth.logout} aria-label={`Sair (${auth.info.email})`} className={railBtn(false)}>

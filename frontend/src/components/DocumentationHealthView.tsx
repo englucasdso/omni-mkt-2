@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { CabecalhoDestino, useNoDestino } from './navegacao/CabecalhoDestino';
 import { HelpCircle, X } from 'lucide-react';
 import { Artifact } from '../types';
 import {
@@ -85,6 +86,7 @@ const Bars: React.FC<{
 
 export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays, wasteDays, product, onOpenMap, onDrillDown }) => {
   const [showHelp, setShowHelp] = useState(false);
+  const noDestino = useNoDestino('saude');
   const [groupBy, setGroupBy] = useState<'produto' | 'responsavel'>('produto');
   const [kindFilter, setKindFilter] = useState<HealthKind | 'TODOS'>('TODOS');
   const [showAll, setShowAll] = useState(false);
@@ -131,7 +133,23 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
   return (
     <div className="space-y-6 pb-16">
       {/* Cabeçalho com "Como funciona" */}
-      <div className="max-w-3xl pt-6">
+      <div className={noDestino ? "" : "max-w-3xl pt-6"}>
+        {noDestino ? (
+          <CabecalhoDestino extra={(
+          <button
+            type="button"
+            onClick={() => setShowHelp((v) => !v)}
+            aria-expanded={showHelp}
+            aria-label="Como funciona"
+            title="Como funciona"
+            className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+              showHelp ? 'bg-omni-bordo/10 text-omni-bordo' : 'text-omni-muted hover:text-omni-bordo hover:bg-omni-mist'
+            }`}
+          >
+            <HelpCircle className="w-[18px] h-[18px]" />
+          </button>
+          )} subtitulo={product ? `Mapas de ${product} que pararam no meio do caminho: sem atualização há muito tempo e com telas que ainda não foram validadas.` : undefined} />
+        ) : (<>
         <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Governança › Documentação</nav>
         <div className="flex items-center gap-2">
           <h2 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">
@@ -154,6 +172,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
           Mapas que pararam no meio do caminho: sem atualização há muito tempo e com telas que ainda não foram validadas.
         </p>
 
+        </>)}
         {showHelp && (
           <div className="relative mt-3 rounded-xl border border-omni-line bg-white p-4 pr-10 text-sm text-omni-ink-secondary leading-relaxed space-y-2">
             <button

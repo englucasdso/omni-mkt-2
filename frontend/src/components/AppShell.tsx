@@ -5,6 +5,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { RouteSkeleton } from './Skeleton';
 import { AppSidebar, NavItem } from './AppSidebar';
 import type { Workspace } from '../services/workspace';
+import { NavegacaoContext } from './navegacao/CabecalhoDestino';
+import { BotaoFontes } from './navegacao/BotaoFontes';
+import { ROUTES, type AppView } from '../app/routes';
+import { useAuth } from '../auth/AuthGate';
 
 interface AppShellProps {
   currentRouteId: string;
@@ -41,6 +45,14 @@ export const AppShell: React.FC<AppShellProps> = ({
 }) => {
   const location = useLocation();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const auth = useAuth();
+  const local = Boolean(auth.info?.local);
+  const navegacao = React.useMemo(() => ({
+    view: currentRouteId,
+    irPara: (v: AppView) => onNavigate({ id: v, label: '', path: ROUTES[v], icon: Menu }),
+    admin: (auth.info?.papel || (local ? 'admin' : 'leitor')) === 'admin',
+    local,
+  }), [currentRouteId, onNavigate, auth.info, local]);
 
   // Rotas que exibem a barra de filtros
   const filterEligibleRoutes = ['results', 'inventory_table', 'produtos_analise', 'parametros_analise', 'insights', 'journeys', 'saude', 'guia', 'conversoes', 'tags', 'dimensoes', 'recebidos', 'historico'];
@@ -136,14 +148,17 @@ export const AppShell: React.FC<AppShellProps> = ({
             {hasFilters && contextualContent}
           </div>
           <div id="omni-acoes-topo" className="flex flex-wrap items-center justify-end gap-2 empty:hidden" />
+          {currentRouteId !== 'initial' && <BotaoFontes lastSync={lastSync} onSyncConfluence={onSyncClick} />}
         </header>
 
         {/* Conteúdo Principal */}
         <main className="flex-1 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-2">
           {/* Telas carregadas sob demanda: enquanto o código da tela chega, aparece o esqueleto dela */}
-          <Suspense fallback={<RouteSkeleton pathname={location.pathname} />}>
-            {children}
-          </Suspense>
+          <NavegacaoContext.Provider value={navegacao}>
+            <Suspense fallback={<RouteSkeleton pathname={location.pathname} />}>
+              {children}
+            </Suspense>
+          </NavegacaoContext.Provider>
         </main>
 
         {/* Rodapé fixo: contribuidores, feedback e versão */}

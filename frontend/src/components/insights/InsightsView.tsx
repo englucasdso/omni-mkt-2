@@ -1,7 +1,7 @@
 import { formatUltimaSincronizacao } from '../../utils/helpers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Activity, BarChart3, BookOpen, Code, Download, FileText, Filter, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
+import { Activity, Code, Download, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { ROUTES } from '../../app/routes';
 import { PageHeader } from '../PageHeader';
@@ -17,7 +17,6 @@ import { fetchDocuments } from '../../services/api';
 import { fetchHistoricoInsights, registrarFotoInsights } from '../../services/insights';
 import { usePainelGovernanca } from './usePainelGovernanca';
 import { ViewSkeleton } from '../Skeleton';
-import { SincronizarGoogle } from '../governanca/GovernancaUi';
 import {
   BlocoConteineres, BlocoConversoes, BlocoCtas, BlocoDocumentacao, BlocoEvolucao, BlocoForaDoMapa, BlocoIndicadores, BlocoOndeAgir,
   BlocoPlacar, BlocoResumo, BlocoStatus, type Acao, type Indicador, type ResumoDocs,
@@ -307,15 +306,6 @@ export const InsightsView: React.FC<{
     }
   };
 
-  const fontes = (
-    <div className="flex flex-wrap gap-2 mt-1">
-      <FonteTopo icone={BookOpen} nome="Confluence" detalhe={sincronizadoEm ? `sincronizado ${sincronizadoEm}` : `${fmt(mapas.totalMapas)} mapas`} />
-      <FonteTopo icone={BarChart3} nome="GA4" detalhe={gov.ga4.estado === 'pronto' ? plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades') : gov.ga4.estado === 'carregando' ? 'lendo…' : gov.ga4.estado === 'sem_escolha' ? 'sem propriedade' : 'sem leitura agora'} apagado={gov.ga4.estado !== 'pronto'} />
-      <FonteTopo icone={Tag} nome="Tag Manager" detalhe={gov.gtm.estado === 'pronto' ? plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres') : gov.gtm.estado === 'carregando' ? 'lendo…' : gov.gtm.estado === 'sem_escolha' ? 'sem contêiner' : 'sem leitura agora'} apagado={gov.gtm.estado !== 'pronto'} />
-      <FonteTopo icone={FileText} nome="Documentos" detalhe={docs ? plural(docs.total, 'cadastrado', 'cadastrados') : docsErro ? 'sem leitura agora' : 'lendo…'} apagado={!docs?.total} />
-    </div>
-  );
-
   // Seções: o título aparece quando a seção muda (no painel padrão e no personalizado)
   // A tela inteira espera o GA4 e o Tag Manager: nada de pedaços carregando depois.
   // Com o pré-carregamento da abertura, a leitura já está guardada e isso passa direto.
@@ -338,20 +328,9 @@ export const InsightsView: React.FC<{
           </>
         )}
       </AcoesDoTopo>
-      {!editando && <div className="flex flex-wrap items-center gap-2"><SincronizarGoogle onConcluir={gov.recarregar} /></div>}
-
-      {!editando && fontes}
 
       {!editando && (
         <>
-          <div className="mt-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-omni-line bg-white px-4 py-1.5 text-[12.5px] text-omni-ink-secondary">
-            <Filter className="w-3.5 h-3.5 text-omni-muted" aria-hidden="true" />
-            Vendo <b className="font-semibold text-omni-ink">{recorte || 'tudo'}</b>
-            <span>· {plural(gov.vendo.propriedades, 'propriedade GA4', 'propriedades GA4')} · {plural(gov.vendo.conteineres, 'contêiner GTM', 'contêineres GTM')} · {plural(mapas.totalMapas, 'mapa', 'mapas')}</span>
-            {filtrado
-              ? onLimparFiltros && <button type="button" onClick={onLimparFiltros} className="font-semibold text-omni-bordo hover:underline cursor-pointer">Limpar filtro</button>
-              : <span className="text-omni-muted">· para recortar, use Filtros (produto, subproduto, mensuração)</span>}
-          </div>
           <h2 className="mt-6 mb-2.5 text-[12.5px] font-semibold text-omni-muted">Números da base</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
             <NumeroDaBase icone={LayoutGrid} rotulo="Mapas" valor={fmt(mapas.totalMapas)} detalhe={`${fmt(mapas.homologados.length)} 100% homologados`} />
@@ -471,9 +450,3 @@ export const InsightsView: React.FC<{
     </div>
   );
 };
-
-const FonteTopo: React.FC<{ icone: React.ComponentType<{ className?: string }>; nome: string; detalhe: string; apagado?: boolean }> = ({ icone: Icone, nome, detalhe, apagado }) => (
-  <span className={`inline-flex items-center gap-1.5 text-[12px] bg-white border border-[#E6E9EE] rounded-full px-3 py-1.5 ${apagado ? 'text-omni-muted' : 'text-omni-ink-secondary'}`}>
-    <Icone className="w-3.5 h-3.5" /><b className={`font-semibold ${apagado ? 'text-omni-muted' : 'text-omni-ink'}`}>{nome}</b>{detalhe}
-  </span>
-);
