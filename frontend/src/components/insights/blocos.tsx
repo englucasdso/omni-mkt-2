@@ -286,7 +286,7 @@ export const BlocoConversoes: React.FC<{ gov: PainelGovernanca; irGovernanca: ()
   return (
     <Cartao titulo="Eventos de conversão no GA4" dica={`Disparos por dia, últimos ${dias} dias. Em vermelho, o que caiu ou parou.`} className="h-full">
       {top.length === 0 ? (
-        <SemFonte texto="Nenhum evento desta propriedade está marcado como conversão no GA4." />
+        <SemFonte texto="Nenhum evento está marcado como conversão no GA4." />
       ) : (
         <GraficoLinhas rotulosX={rotulos} formatoY={curto} marcador={caiu ? { indice: dias - 7, rotulo: 'últimos 7 dias' } : null} corMarcador={COR_QUEDA}
           series={top.map((l) => ({ nome: l.nome, valores: l.serie, cor: l.situacao.aba === 'queda' ? COR_QUEDA : CORES_CONVERSAO[cinza++ % CORES_CONVERSAO.length] }))} />
@@ -310,8 +310,11 @@ export const BlocoForaDoMapa: React.FC<{ gov: PainelGovernanca; irRecebidos: () 
         <thead><tr className="text-[11.5px] text-omni-muted"><th className="text-left font-semibold pb-2 px-2">Evento</th><th className="text-right font-semibold pb-2 px-2">Disparos em {gov.ga4.dias} dias</th></tr></thead>
         <tbody>
           {gov.foraDoMapa.slice(0, 6).map((l) => (
-            <tr key={l.nome} className="border-t border-[#F0F2F5] hover:bg-omni-mist cursor-pointer" onClick={irRecebidos}>
-              <td className="py-2.5 px-2 font-mono text-[12.5px] text-omni-ink truncate max-w-[260px]">{l.nome}</td>
+            <tr key={`${l.propriedadeId}:${l.nome}`} className="border-t border-[#F0F2F5] hover:bg-omni-mist cursor-pointer" onClick={irRecebidos}>
+              <td className="py-2.5 px-2 max-w-[260px]">
+                <span className="block font-mono text-[12.5px] text-omni-ink truncate">{l.nome}</span>
+                {gov.ga4.propriedades.length > 1 && <span className="block text-[11.5px] text-omni-muted truncate">{l.propriedadeNome}</span>}
+              </td>
               <td className="py-2.5 px-2 text-right tabular-nums">{fmt(l.total)}</td>
             </tr>
           ))}
@@ -336,7 +339,7 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
           <th className="text-left font-semibold pb-2 px-2 w-[38%]">Documentadas</th><th className="text-right font-semibold pb-2 px-2">Publicação</th>
         </tr></thead>
         <tbody>
-          {gov.gtm.conteineres.map((c) => {
+          {gov.gtm.conteineres.slice(0, 8).map((c) => {
             return (
               <tr key={`${c.conteiner.contaId}:${c.conteiner.id}`} className="border-t border-[#F0F2F5] hover:bg-omni-mist cursor-pointer" onClick={irTags}>
                 <td className="py-2.5 px-2"><b className="font-semibold text-omni-ink">{c.conteiner.nome}</b><span className="block text-[11.5px] text-omni-muted">{c.conteiner.publicId}</span></td>
@@ -355,6 +358,9 @@ export const BlocoConteineres: React.FC<{ gov: PainelGovernanca; irTags: () => v
           })}
         </tbody>
       </table>
+    )}
+    {gov.gtm.estado === 'pronto' && gov.gtm.conteineres.length > 8 && (
+      <p className="text-[12px] text-omni-muted mt-2 px-2">Os 8 com mais tags ativas, de {fmt(gov.gtm.conteineres.length)} contêineres. Todos em Tags e acionadores.</p>
     )}
   </Cartao>
 );

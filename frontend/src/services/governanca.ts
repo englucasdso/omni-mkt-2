@@ -184,6 +184,14 @@ export const fetchGtmConteineres = () => get<{ itens: GtmConteiner[] }>('/gtm/co
 export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: boolean) =>
   get<GtmTags>(`/gtm/tags?conta=${encodeURIComponent(contaId)}&conteiner=${encodeURIComponent(conteinerId)}${q(atualizar)}`);
 
+/* ---------- Base completa (todas as propriedades e contêineres, só da base local) ---------- */
+export interface BaseCompleta {
+  propriedades: (Ga4Propriedade & { eventos: Ga4Eventos | null; regras: Ga4Regra[]; depara: Record<string, VinculoManual[]> })[];
+  conteineres: { conteiner: GtmConteiner; tags: GtmTag[] | null; publicadaEm: string | null }[];
+  sincronizadoEm: string | null;
+}
+export const fetchBaseCompleta = () => get<BaseCompleta>('/base-completa');
+
 /* ---------- Fonte do time ---------- */
 
 /** A propriedade e os contêineres ("contaId:id") que as telas usam para todo mundo; quem definiu e quando */
