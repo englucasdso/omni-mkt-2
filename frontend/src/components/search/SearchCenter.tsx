@@ -24,6 +24,8 @@ import { safeFetch, describeError } from '../../services/api';
 import { getActiveWorkspaceId } from '../../services/workspace';
 import { guarded } from '../../resilience/circuitBreaker';
 import { Skeleton } from '../Skeleton';
+import { useAuth, primeiroNome, guardarNome } from '../../auth/AuthGate';
+import { classeBotao } from '../ui/Botao';
 import {
   getContentMatchLabel,
   type ContentSearchResult,
@@ -106,21 +108,45 @@ const SEARCH_MODES: Array<{ id: SearchMode; label: string; icon: React.ElementTy
 /** Mesmo gradiente do menu lateral, na horizontal para ler bem no texto */
 const TITLE_GRADIENT = 'linear-gradient(100deg, #3D000B 0%, #7B0209 40%, #CC092F 100%)';
 
+/** "Olá, Lucas" acima do título: nome do usuário logado; sem login, o que a pessoa informar neste navegador. */
+const Saudacao: React.FC = () => {
+  const { info } = useAuth();
+  const [nome, setNome] = useState(() => primeiroNome(info));
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState('');
+  useEffect(() => { setNome(primeiroNome(info)); }, [info]);
+  if (editando) {
+    return (
+      <form className="flex items-center gap-2 mb-2" onSubmit={(e) => { e.preventDefault(); guardarNome(rascunho); setNome(primeiroNome(info)); setEditando(false); }}>
+        <input autoFocus value={rascunho} onChange={(e) => setRascunho(e.target.value)} maxLength={30} placeholder="Seu nome"
+          aria-label="Como posso te chamar" className="h-8 w-40 px-3 rounded-[10px] bg-[rgba(118,118,128,0.10)] text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-omni-rubi/20" />
+        <button type="submit" className={classeBotao('discreto', '!h-8')}>Salvar</button>
+      </form>
+    );
+  }
+  return (
+    <p className="omni-ola mb-1.5 text-[17px] font-medium tracking-[-0.01em] text-[#86868B] flex items-center gap-2">
+      {nome ? <>Olá, {nome}</> : <>Olá<button type="button" onClick={() => setEditando(true)} className={classeBotao('discreto', '!h-7 !px-2.5 !text-[12px]')}>Como posso te chamar?</button></>}
+    </p>
+  );
+};
+
 /** Exemplo clicável: o mesmo visual nos três modos */
 const ExampleChip: React.FC<{ label: string; title?: string; onClick: () => void }> = ({ label, title, onClick }) => (
   <button
     type="button"
     onClick={onClick}
     title={title}
-    className="h-8 px-3 rounded-full bg-white border border-omni-line text-[12.5px] text-omni-ink-secondary hover:text-omni-bordo hover:border-omni-bordo/30 transition-colors cursor-pointer whitespace-nowrap"
+    className="omni-exemplo h-8 pl-3 pr-3.5 inline-flex items-center gap-2 rounded-full bg-white border border-black/[0.06] shadow-[0_1px_2px_rgba(0,0,0,0.04)] text-[12.5px] font-medium text-[#3A3A3C] hover:text-omni-bordo hover:border-omni-bordo/25 transition-colors cursor-pointer whitespace-nowrap"
   >
+    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-omni-rubi/60 shrink-0" />
     {label}
   </button>
 );
 
 const ExampleRow: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="flex flex-wrap items-center gap-2">
-    <span className="text-xs text-omni-muted mr-0.5">Exemplos:</span>
+  <div className="omni-exemplos flex flex-wrap items-center gap-2">
+    <span className="text-xs font-medium text-[#86868B] mr-0.5">Experimente</span>
     {children}
   </div>
 );
@@ -523,6 +549,7 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
     <div className="w-full max-w-4xl mx-auto flex flex-col items-center justify-start">
       {/* Dynamic Animated Title and Subtitle */}
       <div className="flex flex-col items-center text-center justify-center mb-6 w-full min-h-[70px]">
+        <Saudacao />
         <AnimatePresence mode="wait">
           <motion.h2
             key={mode}
@@ -530,7 +557,7 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.18 }}
-            className="text-3xl sm:text-[38px] font-heading font-bold tracking-[-0.025em] leading-tight pb-1 bg-clip-text text-transparent"
+            className="text-3xl sm:text-[38px] font-heading font-bold tracking-[-0.035em] leading-tight pb-1 bg-clip-text text-transparent"
             style={{ backgroundImage: TITLE_GRADIENT }}
           >
             {getModeTitle()}
@@ -546,12 +573,10 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
       </div>
 
       {/* Central Unified Search Bar */}
-      <div className="w-full relative mb-3">
+      <div className="omni-busca-glow w-full relative mb-3" data-ativo={isFocused ? 'sim' : 'nao'}>
         <div
-          className={`w-full bg-white rounded-[14px] border transition-all duration-200 px-5 shadow-neu-card ${
-            mode === 'parametros' ? 'py-3.5 flex items-start gap-3.5' : 'min-h-[54px] flex items-center gap-3.5'
-          } ${
-            isFocused ? 'border-gray-300' : 'border-omni-line hover:border-gray-300'
+          className={`relative z-[1] w-full bg-white rounded-[20px] border border-black/[0.06] transition-shadow duration-300 pl-5 pr-2.5 shadow-[0_1px_2px_rgba(0,0,0,0.03),0_10px_30px_-10px_rgba(0,0,0,0.10)] ${
+            mode === 'parametros' ? 'py-3 flex items-start gap-3.5' : 'min-h-[60px] flex items-center gap-3.5'
           }`}
         >
           {mode === 'parametros' ? (
@@ -613,7 +638,7 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
 
           {/* Modos (ícones) + enviar (seta) */}
           <div className={`flex items-center gap-1 shrink-0 ${mode === 'parametros' ? 'mt-1' : ''}`}>
-            <div className="flex items-center gap-0.5" role="radiogroup" aria-label="Tipo de busca">
+            <div className="flex items-center gap-0.5 p-[3px] rounded-full bg-[rgba(118,118,128,0.10)]" role="radiogroup" aria-label="Tipo de busca">
               {SEARCH_MODES.map(({ id, label, icon: Icon }) => {
                 const active = mode === id;
                 return (
@@ -627,11 +652,15 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
                         setMode(id);
                         requestAnimationFrame(() => (id === 'parametros' ? textareaRef.current : inputRef.current)?.focus());
                       }}
-                      className={`w-9 h-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                        active ? 'bg-omni-bordo/10 text-omni-bordo' : 'text-omni-muted hover:text-omni-ink hover:bg-omni-mist'
+                      className={`relative w-[34px] h-[30px] rounded-full flex items-center justify-center transition-colors duration-200 cursor-pointer ${
+                        active ? 'text-[#A30B2B]' : 'text-[#6E6E73] hover:text-omni-ink'
                       }`}
                     >
-                      <Icon className="w-[18px] h-[18px]" />
+                      {active && (
+                        <motion.span layoutId="omni-modo-ativo" transition={{ type: 'spring', stiffness: 520, damping: 38 }}
+                          className="absolute inset-0 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.12),0_0_0_0.5px_rgba(0,0,0,0.04)]" aria-hidden="true" />
+                      )}
+                      <Icon className="relative w-4 h-4" />
                     </button>
                     <span
                       role="tooltip"
@@ -643,14 +672,14 @@ export const SearchCenter: React.FC<SearchCenterProps> = ({
                 );
               })}
             </div>
-            <span className="w-px h-6 bg-omni-line mx-1.5" aria-hidden="true" />
+            <span className="w-px h-6 bg-black/[0.06] mx-1.5" aria-hidden="true" />
             <button
               type="button"
               onClick={handleExecuteSearch}
               disabled={isSearching || questionLoading || !currentInputValue.trim()}
               aria-label={mode === 'pergunta' ? 'Perguntar' : 'Buscar'}
               title={mode === 'pergunta' ? 'Perguntar (Enter)' : 'Buscar (Enter)'}
-              className="w-10 h-10 rounded-full bg-omni-bordo text-white flex items-center justify-center shadow-sm hover:brightness-110 transition-colors cursor-pointer disabled:bg-omni-mist disabled:text-omni-muted disabled:shadow-none disabled:cursor-not-allowed disabled:hover:brightness-100"
+              className="omni-seta w-10 h-10 rounded-full text-white flex items-center justify-center transition-[filter,box-shadow,background] duration-200 cursor-pointer hover:brightness-110 disabled:cursor-not-allowed disabled:hover:brightness-100"
             >
               <ArrowRight className="w-[18px] h-[18px]" />
             </button>

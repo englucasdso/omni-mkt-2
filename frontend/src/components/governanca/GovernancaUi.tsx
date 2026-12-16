@@ -295,14 +295,17 @@ export const Indicador: React.FC<{ icone: React.ComponentType<{ className?: stri
 );
 
 export type TipoSituacao = 'ok' | 'alerta' | 'candidato' | 'neutro';
+/** Etiqueta de situação do kit: bolinha + palavra (nunca só cor). Verde ok, amarelo atenção, azul informação, cinza neutro. */
 const CORES: Record<TipoSituacao, string> = {
-  ok: 'bg-[#EAF1FB] text-[#2E5C9E]',
-  alerta: 'bg-[#FDF1DE] text-[#B45309]',
-  candidato: 'bg-[#F1ECFB] text-[#6B46C1]',
-  neutro: 'bg-omni-mist text-omni-muted',
+  ok: 'bg-[#E8F5EC] text-[#1E7A3C]',
+  alerta: 'bg-[#FFF4E0] text-[#9A5B00]',
+  candidato: 'bg-[#EEF2FB] text-[#2E5C9E]',
+  neutro: 'bg-[#F2F2F4] text-[#6E6E73]',
 };
 export const Situacao: React.FC<{ tipo: TipoSituacao; children: React.ReactNode }> = ({ tipo, children }) => (
-  <span className={`inline-flex items-center text-[11.5px] font-semibold rounded-md px-2 py-[3px] whitespace-nowrap ${CORES[tipo]}`}>{children}</span>
+  <span className={`inline-flex items-center gap-1.5 text-[11.5px] font-medium rounded-full pl-2 pr-2.5 py-[3px] whitespace-nowrap ${CORES[tipo]}`}>
+    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current shrink-0" />{children}
+  </span>
 );
 
 export function Abas<T extends string>({ valor, opcoes, onChange }: { valor: T; opcoes: { id: T; rotulo: string }[]; onChange: (v: T) => void }) {

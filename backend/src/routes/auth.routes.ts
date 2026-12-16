@@ -26,7 +26,7 @@ authRouter.get('/me', (req, res) => {
   const loginObrigatorio = accessRepo.loginRequired();
   const email = readToken(readCookie(req));
   const autenticado = local || !loginObrigatorio || Boolean(email && accessRepo.isAllowed(email));
-  res.json({ autenticado, local, loginObrigatorio, email: email || null, papel: autenticado ? papelDaRequisicao(req) : 'leitor', dominios: allowedDomains() });
+  res.json({ autenticado, local, loginObrigatorio, email: email || null, nome: email ? accessRepo.nomeDe(email) : '', papel: autenticado ? papelDaRequisicao(req) : 'leitor', dominios: allowedDomains() });
 });
 
 /** Pede o código. */
