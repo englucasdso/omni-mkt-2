@@ -211,6 +211,69 @@ export function dimensoesGa4(propriedade, { atualizar = false } = {}) {
   });
 }
 
+/** Parâmetros que identificam uma tela no GA4 (regra do time; path fica de fora). */
+export const PARAMETROS_DA_TELA = ['action', 'element_name', 'location', 'product', 'flow', 'index'];
+
+/** Eventos de interação e de visualização e as variações (Event_Data, event data, Screen_Data novo...). */
+const REGEX_EVENTO_DA_TELA = '.*(event|screen)[ _-]?data.*';
+
+/**
+ * Qual dimensão personalizada (de evento) a propriedade tem para cada parâmetro da tela:
+ * o mesmo nome, ou terminado nele (ga_event_action, ga_event.action). Sem dimensão: fica de fora.
+ */
+export function dimensoesDaTela(dimensoes = []) {
+  const deEvento = dimensoes.filter((d) => !d.escopo || d.escopo === 'EVENT');
+  const out = {};
+  for (const p of PARAMETROS_DA_TELA) {
+    const d = deEvento.find((x) => x.parametro === p) || deEvento.find((x) => x.parametro.endsWith(`_${p}`) || x.parametro.endsWith(`.${p}`));
+    if (d) out[p] = d.parametro;
+  }
+  return out;
+}
+
+/** Linhas do relatório: o evento, o valor de cada parâmetro e os disparos em 30 dias. */
+export function montarCombinacoes(relatorio, parametros) {
+  const linhas = [];
+  for (const row of relatorio.rows || []) {
+    const v = row.dimensionValues || [];
+    const valores = {};
+    parametros.forEach((p, i) => {
+      const x = v[i + 1]?.value;
+      // "(not set)": o parâmetro não veio nesse disparo
+      if (x && x !== '(not set)') valores[p] = x;
+    });
+    linhas.push({ evento: v[0]?.value || '', valores, total: Number(row.metricValues?.[0]?.value || 0) });
+  }
+  return linhas.sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Combinações que chegam no GA4 para os eventos de tela (interação e visualização), quebradas
+ * pelos parâmetros que identificam a tela e que a propriedade tem como dimensão.
+ * É com isso que cada tela dos mapas é conferida pelo snippet, e não só pelo nome do evento.
+ */
+export function combinacoesGa4(propriedade, { atualizar = false } = {}) {
+  const pid = String(propriedade || '').replace(/\D/g, '');
+  if (!pid) throw Object.assign(new Error('Escolha uma propriedade do GA4.'), { etapa: 'entrada', status: 400 });
+  return guardado(`ga4:combinacoes:${pid}`, atualizar, async () => {
+    const dims = await dimensoesGa4(pid);
+    const porParametro = dimensoesDaTela(dims.dimensoes || []);
+    const parametros = Object.keys(porParametro);
+    // Um parâmetro sem dimensão faria o GA4 recusar o pedido inteiro: só os que existem
+    const relatorio = await googleApi(`${DATA}/properties/${pid}:runReport`, {
+      method: 'POST',
+      body: {
+        dateRanges: [{ startDate: `${DIAS}daysAgo`, endDate: 'yesterday' }],
+        dimensions: [{ name: 'eventName' }, ...parametros.map((p) => ({ name: `customEvent:${porParametro[p]}` }))],
+        metrics: [{ name: 'eventCount' }],
+        dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { matchType: 'FULL_REGEXP', value: REGEX_EVENTO_DA_TELA, caseSensitive: false } } },
+        limit: 100000,
+      },
+    });
+    return { propriedade: pid, dias: DIAS, parametros, semDimensao: PARAMETROS_DA_TELA.filter((p) => !porParametro[p]), linhas: montarCombinacoes(relatorio, parametros) };
+  });
+}
+
 /* ---------------- Tag Manager ---------------- */
 
 /** Contêineres do Tag Manager que o login enxerga. */
@@ -572,7 +635,7 @@ export function baseCompleta(deparaDe = (_pid) => ({})) {
   return {
     propriedades: props.map((p) => {
       const eventos = dados(`ga4:eventos:${p.id}`);
-      return { ...p, eventos, regras: dados(`ga4:regras:${p.id}`)?.regras || [], depara: deparaDe(p.id) || {} };
+      return { ...p, eventos, regras: dados(`ga4:regras:${p.id}`)?.regras || [], depara: deparaDe(p.id) || {}, combinacoes: dados(`ga4:combinacoes:${p.id}`) };
     }),
     conteineres: conts.map((c) => {
       const t = dados(`gtm:tags:${c.contaId}:${c.id}`);

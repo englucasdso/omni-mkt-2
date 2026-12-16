@@ -81,3 +81,18 @@ test('Base completa: todas as propriedades e contêineres da base, sem falar com
   assert.equal(b.conteineres[0].tags.length, 1);
   assert.equal(b.conteineres[0].publicadaEm, '2026-12-01T00:00:00Z');
 });
+
+test('Combinações das telas: só os parâmetros com dimensão de evento (nome igual ou terminado nele); "(not set)" fica de fora', () => {
+  const porParametro = gov.dimensoesDaTela([
+    { parametro: 'action', escopo: 'EVENT' }, { parametro: 'ga_event_location', escopo: 'EVENT' },
+    { parametro: 'flow', escopo: 'USER' }, { parametro: 'product', escopo: 'EVENT' },
+  ]);
+  assert.deepEqual(porParametro, { action: 'action', location: 'ga_event_location', product: 'product' });
+  const linhas = gov.montarCombinacoes({ rows: [
+    { dimensionValues: [{ value: 'Event_Data' }, { value: 'clique-confirmar' }, { value: '(not set)' }], metricValues: [{ value: '10' }] },
+    { dimensionValues: [{ value: 'Screen_Data' }, { value: '(not set)' }, { value: 'home' }], metricValues: [{ value: '50' }] },
+  ] }, ['action', 'location']);
+  assert.deepEqual(linhas[0], { evento: 'Screen_Data', valores: { location: 'home' }, total: 50 });
+  assert.deepEqual(linhas[1].valores, { action: 'clique-confirmar' });
+  assert.ok(sinc.chavesCompletas([{ id: '9' }], [], []).includes('ga4:combinacoes:9'));
+});
