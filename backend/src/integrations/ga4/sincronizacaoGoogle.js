@@ -3,7 +3,9 @@
  *
  * Cada sincronização é uma leitura completa: todas as propriedades do GA4 e todos os
  * contêineres do Tag Manager que o login enxerga (eventos, regras, dimensões, combinações
- * das telas, histórico, tags e versões), em lotes pequenos e com pausa, para não estourar o limite do Google.
+ * das telas, histórico, tags e versões), em segundo plano e fatiada no tempo: cada API do Google tem um
+ * ritmo máximo por minuto (ritmoGoogle.js) e, se o Google pedir, o OMNI espera e tenta de novo.
+ * O histórico do Tag Manager só é relido quando o contêiner ganhou versão nova.
  * No fim fica tudo indexado na base local, e as telas só consultam a base.
  *
  * Quando roda:
@@ -18,7 +20,7 @@ import * as base from '../../repositories/googleBaseRepository.js';
 import * as historicoGa4 from '../../repositories/historicoGa4Repository.js';
 import * as time from '../../repositories/googleTimeRepository.js';
 import * as gov from './governanca.js';
-import { status as statusGoogle } from './ga4Client.js';
+import { status as statusGoogle, quandoAguardarLimite } from './ga4Client.js';
 import { agendarDiario, lerHorario } from '../../services/agendaDiaria.js';
 
 const HORARIO = lerHorario(process.env.OMNI_GOOGLE_HORARIO) ? process.env.OMNI_GOOGLE_HORARIO.trim() : '16:30';
@@ -153,6 +155,11 @@ export function situacao(agora = Date.now()) {
 }
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Quando o Google pede para ir mais devagar, a tela de progresso mostra a espera (não é falha)
+quandoAguardarLimite(({ api, segundos }) => {
+  if (estado.rodando) estado.fase = `Respeitando o limite por minuto do ${api}: continua em ${segundos} s`;
+});
 const bloqueia = (e) => ['proxy', 'login', 'token', 'credencial'].includes(e?.etapa);
 
 /**

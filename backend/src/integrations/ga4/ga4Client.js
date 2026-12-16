@@ -7,6 +7,7 @@
  *   %USERPROFILE%\omni-secrets\ga4-token.json         (criado pelo OMNI ao conectar)
  * Do proxy, só o endereço é gravado (ga4-proxy.json). Usuário e senha ficam só na memória.
  */
+import { criarRitmo, ehLimite, esperaAntesDe, MAX_TENTATIVAS } from './ritmoGoogle.js';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -102,7 +103,7 @@ export async function httpsRequest(url, { method = 'GET', headers = {}, body } =
       res.on('end', () => {
         let json = null;
         try { json = JSON.parse(data); } catch { /* resposta não-JSON */ }
-        resolve({ status: res.statusCode, json, text: data.slice(0, 500) });
+        resolve({ status: res.statusCode, json, text: data.slice(0, 500), retryAfter: res.headers['retry-after'] || '' });
       });
     });
     req.on('timeout', () => { req.destroy(); reject(Object.assign(new Error(`O Google não respondeu a tempo (${u.hostname}).`), { etapa: 'rede' })); });
@@ -205,21 +206,42 @@ async function accessToken() {
   return r.json.access_token;
 }
 
+const ritmo = criarRitmo();
+let aoAguardar = null;
+/** Quem quiser saber quando o OMNI está esperando o limite do Google (a sincronização mostra na tela). */
+export function quandoAguardarLimite(fn) { aoAguardar = fn; }
+
 /**
  * Chamada autenticada às APIs do Google (GA4 Admin, GA4 Data, Tag Manager).
  * Erros viram mensagens claras com a etapa: login, permissão, API desligada, rede.
  */
 export async function googleApi(url, { method = 'GET', body } = {}) {
-  const token = await accessToken();
-  const headers = { Authorization: `Bearer ${token}` };
+  const host = new URL(url).hostname;
   let payload;
-  if (body !== undefined) {
-    payload = JSON.stringify(body);
-    headers['Content-Type'] = 'application/json';
-    headers['Content-Length'] = Buffer.byteLength(payload);
+  if (body !== undefined) payload = JSON.stringify(body);
+  let r;
+  for (let tentativa = 1; ; tentativa += 1) {
+    await ritmo.vez(host);
+    const token = await accessToken();
+    const headers = { Authorization: `Bearer ${token}` };
+    if (payload !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+    r = await httpsRequest(url, { method, headers, body: payload });
+    if (r.status >= 200 && r.status < 300) { ritmo.acelerar(host); return r.json || {}; }
+    const passou = ehLimite(r.status, r.json?.error?.status || '', r.json?.error?.message || r.text || '');
+    if (!passou || tentativa >= MAX_TENTATIVAS) break;
+    // Passou do limite por minuto: espera a janela e tenta de novo (não conta como falha)
+    const ms = esperaAntesDe(tentativa, r.retryAfter);
+    ritmo.desacelerar(host, ms);
+    const api = /tagmanager/.test(host) ? 'Tag Manager' : 'GA4';
+    console.warn(`[GA4/GTM] O ${api} pediu para ir mais devagar (limite por minuto). Esperando ${Math.round(ms / 1000)} s e tentando de novo (${tentativa + 1} de ${MAX_TENTATIVAS}).`);
+    try { aoAguardar?.({ api, segundos: Math.round(ms / 1000), tentativa: tentativa + 1 }); } catch { /* só aviso */ }
   }
-  const r = await httpsRequest(url, { method, headers, body: payload });
-  if (r.status >= 200 && r.status < 300) return r.json || {};
+  if (ehLimite(r.status, r.json?.error?.status || '', r.json?.error?.message || '')) {
+    throw Object.assign(new Error('O Google seguiu limitando as leituras depois de várias esperas. O que já foi lido fica guardado; a próxima sincronização continua.'), { etapa: 'limite', status: 429 });
+  }
   const msg = r.json?.error?.message || r.text || '';
   const motivo = r.json?.error?.status || '';
   if (r.status === 401) { cacheAcesso = { token: '', vence: 0 }; throw Object.assign(new Error('O acesso ao Google expirou. Conecte de novo na tela de teste do GA4.'), { etapa: 'login', status: 401 }); }
