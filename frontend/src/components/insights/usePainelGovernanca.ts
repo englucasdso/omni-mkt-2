@@ -6,6 +6,7 @@ import {
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, telasComValores, type ContextoVinculo } from '../../domain/governanca/cruzamento';
 import { cabecalhosDosMapas } from '../../services/preCarregar';
+import { assinaturasDasTelas, conferirTelas, type CombinacoesGa4 } from '../../domain/governanca/assinatura';
 import { classificarRecebidos, eventosCobertos, resumoDasTags, type LinhaRecebida } from '../../domain/governanca/classificacao';
 
 export interface ConteinerResumo {
@@ -36,6 +37,8 @@ export interface PainelGovernanca {
   eventosDocumentados: number | null;
   /** Eventos (personalizados e padrão) com disparo nos últimos dias, somando as propriedades */
   eventosNoAr: number | null;
+  /** Conferência pelo snippet (tipo do evento + parâmetros da tela), quando a base já tem as combinações */
+  porTela: { telasNoAr: number; telas: number; combinacoes: number; foraDoMapa: number } | null;
   foraDoMapa: LinhaDaPropriedade[];
   conversoes: LinhaDaPropriedade[];
   /** Conversões que caíram pela metade ou pararam */
@@ -78,7 +81,7 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
 
   return useMemo(() => {
     const recarregar = () => setVersao((v) => v + 1);
-    const vazio = { foraDoMapa: [], conversoes: [], quedas: [], tagsSemMapa: [], tagsDocumentadas: null, tagsCustom: 0, eventosDocumentados: null, eventosNoAr: null, cobertos: null };
+    const vazio = { foraDoMapa: [], conversoes: [], quedas: [], tagsSemMapa: [], tagsDocumentadas: null, tagsCustom: 0, eventosDocumentados: null, eventosNoAr: null, porTela: null, cobertos: null };
     if (!base || estado.estado !== 'pronto') {
       return {
         recarregar, ...vazio,
@@ -121,6 +124,14 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
       for (const l of classificarRecebidos(ev, ctx)) linhas.push({ ...l, propriedadeId: p.id, propriedadeNome: p.nome });
       for (const e of ev.eventos || []) if (e.total > 0) { noAr += 1; nomesRecebidos.add(chaveEvento(e.nome)); }
     }
+    // Pelo snippet: cada tela do recorte conferida nas combinações que chegaram (todas as propriedades do recorte)
+    const combinacoes = props.map((p) => p.combinacoes).filter(Boolean) as CombinacoesGa4[];
+    let porTela: PainelGovernanca['porTela'] = null;
+    if (combinacoes.length) {
+      const r = conferirTelas(assinaturasDasTelas(filtrados || artifacts), combinacoes);
+      const total = combinacoes.reduce((n, c) => n + c.linhas.filter((l) => Object.keys(l.valores).length > 0).length, 0);
+      porTela = { telasNoAr: r.telas.filter((t) => t.situacao === 'no_ar').length, telas: r.telas.length, combinacoes: total, foraDoMapa: r.foraDoMapa.length };
+    }
     const personalizados = linhas.filter((l) => l.recebido && !l.padrao);
     const documentados = personalizados.filter((l) => l.mapas.length > 0).length;
     const conversoes = linhas.filter((l) => l.recebido && l.conversao).sort((a, b) => b.total - a.total);
@@ -139,7 +150,11 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
       tagsDocumentadas: resumoTags ? resumoTags.governada : null,
       tagsCustom: resumoTags ? resumoTags.custom : 0,
       tagsSemMapa: resumoTags ? resumoTags.semMapa : [],
-      eventosDocumentados: props.length && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
+      // Com as combinações: % das combinações de tela que chegam e têm tela nos mapas; sem elas, pelo nome
+      eventosDocumentados: porTela && porTela.combinacoes
+        ? Math.round(((porTela.combinacoes - porTela.foraDoMapa) / porTela.combinacoes) * 100)
+        : props.length && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
+      porTela,
       eventosNoAr: props.length ? noAr : null,
       // Mesma conta da aba "Fora do mapa" em Eventos recebidos (o que caiu fica na aba de quedas)
       foraDoMapa: personalizados.filter((l) => l.situacao.aba === 'fora').sort((a, b) => b.total - a.total),

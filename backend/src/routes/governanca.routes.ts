@@ -63,6 +63,7 @@ async function responder(res: Response, rotulo: string, fn: () => Promise<unknow
 router.get('/ga4/propriedades', (req, res) => responder(res, 'propriedades do GA4', () => gov.propriedadesGa4(opcoes(req))));
 router.get('/ga4/eventos', (req, res) => responder(res, 'eventos do GA4', () => gov.eventosGa4(req.query.propriedade, opcoes(req))));
 router.get('/ga4/regras', (req, res) => responder(res, 'regras de criar evento do GA4', () => gov.regrasGa4(req.query.propriedade, opcoes(req))));
+router.get('/ga4/combinacoes', (req, res) => responder(res, 'combinações das telas no GA4', () => gov.combinacoesGa4(req.query.propriedade, opcoes(req))));
 router.get('/ga4/dimensoes', (req, res) => responder(res, 'dimensões do GA4', () => gov.dimensoesGa4(req.query.propriedade, opcoes(req))));
 
 // Histórico do GA4: o que foi guardado na última sincronização; sem nada guardado, lê agora.

@@ -189,7 +189,9 @@ export const InsightsView: React.FC<{
         : `${fmt(gov.tagsCustom - gov.tagsSemMapa.length)} de ${fmt(gov.tagsCustom)} tags de Custom Event, ${gov.vendo.filtrado ? 'nos' : 'em todos os'} ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}`,
       serie: serieRecente(historico, (f) => f.tagsDocumentadas), semFonte: semGtm, onClick: ir(ROUTES.tags) },
     { chave: 'eventos', titulo: 'Eventos documentados', valor: gov.eventosDocumentados, variacao: v.eventos,
-      detalhe: `${plural(gov.foraDoMapa.length, 'evento chegando', 'eventos chegando')} sem mapa, ${gov.vendo.filtrado ? 'nas' : 'em todas as'} ${plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades')}`,
+      detalhe: gov.porTela
+        ? `${plural(gov.porTela.foraDoMapa, 'combinação de tela chegando', 'combinações de tela chegando')} sem tela nos mapas, ${gov.vendo.filtrado ? 'nas' : 'em todas as'} ${plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades')}`
+        : `${plural(gov.foraDoMapa.length, 'evento chegando', 'eventos chegando')} sem mapa, ${gov.vendo.filtrado ? 'nas' : 'em todas as'} ${plural(gov.ga4.propriedades.length, 'propriedade', 'propriedades')}`,
       serie: serieRecente(historico, (f) => f.eventosDocumentados), semFonte: semGa4, onClick: ir(ROUTES.recebidos) },
   ];
 
@@ -355,7 +357,9 @@ export const InsightsView: React.FC<{
             <NumeroDaBase icone={LayoutGrid} rotulo="Mapas" valor={fmt(mapas.totalMapas)} detalhe={`${fmt(mapas.homologados.length)} 100% homologados`} />
             <NumeroDaBase icone={Smartphone} rotulo="Telas" valor={fmt(mapas.totalTelas)} detalhe={`${fmt(mapas.status.VALIDADO)} validadas`} />
             <NumeroDaBase icone={Code} rotulo="Disparos" valor={fmt(disparos)} detalhe="documentados nos mapas" />
-            <NumeroDaBase icone={Activity} rotulo="Eventos no ar" valor={gov.eventosNoAr === null ? '—' : fmt(gov.eventosNoAr)} detalhe={gov.eventosNoAr === null ? 'sem leitura do GA4' : `no GA4 em ${gov.ga4.dias} dias`} />
+            {gov.porTela
+              ? <NumeroDaBase icone={Activity} rotulo="Telas no ar" valor={fmt(gov.porTela.telasNoAr)} detalhe={`de ${fmt(gov.porTela.telas)}, conferidas no GA4`} />
+              : <NumeroDaBase icone={Activity} rotulo="Eventos no ar" valor={gov.eventosNoAr === null ? '—' : fmt(gov.eventosNoAr)} detalhe={gov.eventosNoAr === null ? 'sem leitura do GA4' : `no GA4 em ${gov.ga4.dias} dias`} />}
             <NumeroDaBase icone={Tag} rotulo="Tags Custom Event" valor={gov.gtm.estado === 'pronto' ? fmt(gov.tagsCustom) : '—'} detalhe={gov.gtm.estado === 'pronto' ? `em ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}` : 'sem leitura do Tag Manager'} />
             <NumeroDaBase icone={Layers} rotulo="Produtos" valor={fmt(produtosRecorte.produtos)} detalhe={plural(produtosRecorte.subprodutos, 'subproduto', 'subprodutos')} />
           </div>

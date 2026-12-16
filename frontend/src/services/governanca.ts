@@ -186,10 +186,12 @@ export const fetchGtmTags = (contaId: string, conteinerId: string, atualizar?: b
 
 /* ---------- Base completa (todas as propriedades e contêineres, só da base local) ---------- */
 export interface BaseCompleta {
-  propriedades: (Ga4Propriedade & { eventos: Ga4Eventos | null; regras: Ga4Regra[]; depara: Record<string, VinculoManual[]> })[];
+  propriedades: (Ga4Propriedade & { eventos: Ga4Eventos | null; regras: Ga4Regra[]; depara: Record<string, VinculoManual[]>; combinacoes: Ga4Combinacoes | null })[];
   conteineres: { conteiner: GtmConteiner; tags: GtmTag[] | null; publicadaEm: string | null }[];
   sincronizadoEm: string | null;
 }
+export interface Ga4Combinacoes extends LeituraGuardada { propriedade: string; dias: number; parametros: string[]; semDimensao: string[]; linhas: { evento: string; valores: Record<string, string>; total: number }[]; guardadoEm: string }
+export const fetchGa4Combinacoes = (propriedade: string, atualizar?: boolean) => get<Ga4Combinacoes>(`/ga4/combinacoes?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
 export const fetchBaseCompleta = () => get<BaseCompleta>('/base-completa');
 
 /* ---------- Fonte do time ---------- */

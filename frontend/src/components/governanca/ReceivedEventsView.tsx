@@ -10,6 +10,7 @@ import { Abas, AvisoFonte, BuscaLista, CabecalhoGovernanca, dicaPorEtapa, fmt, F
 import { noServidor, podeComo } from '../../auth/AuthGate';
 import { Skeleton } from '../Skeleton';
 import { tituloDe, useOrdenacao } from '../TabelaOrdenavel';
+import { ConferenciaPorTela } from './ConferenciaPorTela';
 
 type Aba = 'todos' | 'fora' | 'queda' | 'sem_disparo';
 type Tipo = 'personalizados' | 'padrao';
@@ -38,6 +39,8 @@ export const ReceivedEventsView: React.FC<{
   const [aba, setAba] = useState<Aba>('todos');
   const [tipo, setTipo] = useState<Tipo>('personalizados');
   const [busca, setBusca] = useState('');
+  // Por tela (snippet: tipo do evento + parâmetros da tela) é o padrão; por nome é a visão antiga
+  const [visao, setVisao] = useState<'telas' | 'nomes'>('telas');
   const { ctx } = useContextoVinculo(artifacts, propriedade, conteineres);
 
   const ler = useCallback((atualizar?: boolean) => {
@@ -81,7 +84,7 @@ export const ReceivedEventsView: React.FC<{
       <CabecalhoGovernanca
         grupo="Conversões e coleta"
         titulo="Eventos recebidos"
-        texto="Tudo o que chegou no GA4 nos últimos 30 dias, cruzado com os mapas: o que chega sem documentação, o que parou ou caiu e o que o mapa documenta e não chega."
+        texto="Cada tela dos mapas conferida no GA4 pelo snippet: o tipo do evento (interação ou visualização) e os parâmetros que identificam a tela. Em “Por nome do evento”, tudo o que chegou nos últimos 30 dias, pelo nome."
         ajuda={<>
           <p>Cada linha é um nome de evento que chegou no GA4 (ou que está num mapa e não chegou). O mapa é ligado pelos mesmos caminhos dos Eventos de conversão: de-para manual, regra de “Criar evento”, Tag Manager e mesmo nome.</p>
           <Legenda tipo="alerta" rotulo="Parou de chegar">Teve disparo no período, mas nenhum nos últimos 3 dias.</Legenda>
@@ -106,7 +109,14 @@ export const ReceivedEventsView: React.FC<{
       {!propriedade && !erroFonte && <AvisoFonte titulo="Escolha uma propriedade do GA4" mensagem="Use o seletor no canto superior direito para escolher qual propriedade analisar." />}
       {propriedade && erro && <AvisoFonte titulo="Não foi possível ler o GA4 agora" mensagem={erro.message} dica={dicaPorEtapa(erro.etapa, noServidor())} />}
 
-      {propriedade && !erro && (
+      {propriedade && (
+        <div className="mt-[18px]">
+          <Segmento<'telas' | 'nomes'> valor={visao} onChange={setVisao} rotulo="Como conferir" opcoes={[{ id: 'telas', rotulo: 'Por tela (snippet)' }, { id: 'nomes', rotulo: 'Por nome do evento' }]} />
+        </div>
+      )}
+      {propriedade && visao === 'telas' && <ConferenciaPorTela artifacts={artifacts} propriedade={propriedade.id} onOpenMap={onOpenMap} buscaGlobal={buscaGlobal} />}
+
+      {propriedade && !erro && visao === 'nomes' && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 mt-[22px]">
             {carregando && !dados ? [0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />) : (

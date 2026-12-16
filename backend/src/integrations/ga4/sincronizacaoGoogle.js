@@ -2,8 +2,8 @@
  * Sincronização do GA4 e do Tag Manager com a base local.
  *
  * Cada sincronização é uma leitura completa: todas as propriedades do GA4 e todos os
- * contêineres do Tag Manager que o login enxerga (eventos, regras, dimensões, histórico,
- * tags e versões), em lotes pequenos e com pausa, para não estourar o limite do Google.
+ * contêineres do Tag Manager que o login enxerga (eventos, regras, dimensões, combinações
+ * das telas, histórico, tags e versões), em lotes pequenos e com pausa, para não estourar o limite do Google.
  * No fim fica tudo indexado na base local, e as telas só consultam a base.
  *
  * Quando roda:
@@ -56,6 +56,7 @@ const ROTULO = [
   [/^ga4:regras:/, 'regras do GA4'],
   [/^ga4:dimensoes:/, 'dimensões do GA4'],
   [/^ga4:historico:/, 'histórico do GA4'],
+  [/^ga4:combinacoes:/, 'combinações das telas no GA4'],
   [/^gtm:conteineres$/, 'contêineres do Tag Manager'],
   [/^gtm:tags:/, 'tags do Tag Manager'],
   [/^gtm:historico:/, 'versões do Tag Manager'],
@@ -74,6 +75,7 @@ export async function atualizarChave(chave) {
   if (p[0] === 'ga4' && p[1] === 'regras') return gov.regrasGa4(p[2], atualizar);
   if (p[0] === 'ga4' && p[1] === 'dimensoes') return gov.dimensoesGa4(p[2], atualizar);
   if (p[0] === 'ga4' && p[1] === 'historico') return atualizarHistoricoGa4(p[2]);
+  if (p[0] === 'ga4' && p[1] === 'combinacoes') return gov.combinacoesGa4(p[2], atualizar);
   if (p[0] === 'gtm' && p[1] === 'tags') return gov.tagsGtm(p[2], p[3], atualizar);
   if (p[0] === 'gtm' && p[1] === 'historico') return gov.historicoGtm(p[2], p[3], atualizar);
   return null;
@@ -99,7 +101,8 @@ export function chavesCompletas(propriedades = [], conteineres = [], naBase = []
   const chaves = [];
   for (const p of propriedades) {
     const pid = String(p?.id || '').replace(/\D/g, '');
-    if (pid) chaves.push(`ga4:eventos:${pid}`, `ga4:regras:${pid}`, `ga4:dimensoes:${pid}`, `ga4:historico:${pid}`);
+    // combinacoes depois de dimensoes: usa as dimensões recém-lidas
+    if (pid) chaves.push(`ga4:eventos:${pid}`, `ga4:regras:${pid}`, `ga4:dimensoes:${pid}`, `ga4:combinacoes:${pid}`, `ga4:historico:${pid}`);
   }
   for (const c of conteineres) {
     if (c?.contaId && c?.id) chaves.push(`gtm:tags:${c.contaId}:${c.id}`, `gtm:historico:${c.contaId}:${c.id}`);
