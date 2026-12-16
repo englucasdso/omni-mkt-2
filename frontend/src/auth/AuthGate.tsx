@@ -29,18 +29,13 @@ export const podeComo = (papel: 'editor' | 'admin') => NIVEL[papelAtual()] >= NI
 const AuthContext = createContext<{ info: AuthInfo | null; logout: () => void }>({ info: null, logout: () => {} });
 export const useAuth = () => useContext(AuthContext);
 
-const CHAVE_NOME = 'omni:nome';
-/** Primeiro nome para a saudação: o cadastrado em Acessos, o do e-mail ou o que a pessoa informou neste navegador. */
+/** Primeiro nome para a saudação: o cadastrado em Acessos ou o do e-mail (lucas.oliveira@… → Lucas). */
 export function primeiroNome(info: AuthInfo | null): string {
   const cap = (t: string) => t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : '';
   const cadastrado = (info?.nome || '').trim().split(/\s+/)[0];
   if (cadastrado) return cap(cadastrado);
   const doEmail = (info?.email || '').split('@')[0].split(/[._-]/)[0];
-  if (doEmail && /^[a-zà-ú]{2,}$/i.test(doEmail)) return cap(doEmail);
-  try { return (localStorage.getItem(CHAVE_NOME) || '').trim(); } catch { return ''; }
-}
-export function guardarNome(nome: string) {
-  try { localStorage.setItem(CHAVE_NOME, nome.replace(/\s+/g, ' ').trim().slice(0, 30)); } catch { /* sem armazenamento */ }
+  return doEmail && /^[a-zà-ú]{2,}$/i.test(doEmail) ? cap(doEmail) : '';
 }
 
 /** Disparado pela camada de API quando o servidor responde 401 (sessão vencida ou acesso retirado). */

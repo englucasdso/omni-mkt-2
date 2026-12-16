@@ -24,8 +24,7 @@ import { safeFetch, describeError } from '../../services/api';
 import { getActiveWorkspaceId } from '../../services/workspace';
 import { guarded } from '../../resilience/circuitBreaker';
 import { Skeleton } from '../Skeleton';
-import { useAuth, primeiroNome, guardarNome } from '../../auth/AuthGate';
-import { classeBotao } from '../ui/Botao';
+import { useAuth, primeiroNome } from '../../auth/AuthGate';
 import {
   getContentMatchLabel,
   type ContentSearchResult,
@@ -108,27 +107,11 @@ const SEARCH_MODES: Array<{ id: SearchMode; label: string; icon: React.ElementTy
 /** Mesmo gradiente do menu lateral, na horizontal para ler bem no texto */
 const TITLE_GRADIENT = 'linear-gradient(100deg, #3D000B 0%, #7B0209 40%, #CC092F 100%)';
 
-/** "Olá, Lucas" acima do título: nome do usuário logado; sem login, o que a pessoa informar neste navegador. */
+/** "Olá, Lucas" acima do título: o nome vem do cadastro em Acessos ou do e-mail do login. Sem nome, só "Olá". */
 const Saudacao: React.FC = () => {
   const { info } = useAuth();
-  const [nome, setNome] = useState(() => primeiroNome(info));
-  const [editando, setEditando] = useState(false);
-  const [rascunho, setRascunho] = useState('');
-  useEffect(() => { setNome(primeiroNome(info)); }, [info]);
-  if (editando) {
-    return (
-      <form className="flex items-center gap-2 mb-2" onSubmit={(e) => { e.preventDefault(); guardarNome(rascunho); setNome(primeiroNome(info)); setEditando(false); }}>
-        <input autoFocus value={rascunho} onChange={(e) => setRascunho(e.target.value)} maxLength={30} placeholder="Seu nome"
-          aria-label="Como posso te chamar" className="h-8 w-40 px-3 rounded-[10px] bg-[rgba(118,118,128,0.10)] text-[13px] outline-none focus:bg-white focus:ring-2 focus:ring-omni-rubi/20" />
-        <button type="submit" className={classeBotao('discreto', '!h-8')}>Salvar</button>
-      </form>
-    );
-  }
-  return (
-    <p className="omni-ola mb-1.5 text-[17px] font-medium tracking-[-0.01em] text-[#86868B] flex items-center gap-2">
-      {nome ? <>Olá, {nome}</> : <>Olá<button type="button" onClick={() => setEditando(true)} className={classeBotao('discreto', '!h-7 !px-2.5 !text-[12px]')}>Como posso te chamar?</button></>}
-    </p>
-  );
+  const nome = primeiroNome(info);
+  return <p className="omni-ola mb-1.5 text-[17px] font-medium tracking-[-0.01em] text-[#86868B]">{nome ? `Olá, ${nome}` : 'Olá'}</p>;
 };
 
 /** Exemplo clicável: o mesmo visual nos três modos */

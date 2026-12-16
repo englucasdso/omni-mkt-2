@@ -7,6 +7,7 @@ import { AcoesDoTopo, Botao, Segmento } from '../ui/Botao';
 import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
 import { podeComo } from '../../auth/AuthGate';
 import { esquecerLeituras } from '../../services/cacheLeituras';
+import { CabecalhoDestino, useNoDestino } from '../navegacao/CabecalhoDestino';
 
 /** Pedaços visuais compartilhados pelas telas de Governança (GA4 e Tag Manager). */
 
@@ -18,6 +19,22 @@ export const Migalha: React.FC<{ grupo: string }> = ({ grupo }) => (
 
 export const CabecalhoGovernanca: React.FC<{ grupo: string; titulo: string; texto: string; ajuda?: React.ReactNode; children?: React.ReactNode }> = ({ grupo, titulo, texto, ajuda, children }) => {
   const [aberta, setAberta] = useState(false);
+  const noDestino = useNoDestino();
+  const botaoAjuda = ajuda && (
+    <button type="button" onClick={() => setAberta((v) => !v)} aria-expanded={aberta} aria-label="Como ler esta tela" title="Como ler esta tela"
+      className={`w-7 h-7 rounded-full flex items-center justify-center transition-colors cursor-pointer ${aberta ? 'bg-omni-bordo/10 text-omni-bordo' : 'text-omni-muted hover:text-omni-bordo hover:bg-omni-mist'}`}>
+      <CircleHelp className="w-[18px] h-[18px]" />
+    </button>
+  );
+  const caixaAjuda = ajuda && aberta && (
+    <div className="mt-3 max-w-3xl rounded-xl border border-omni-line bg-white p-4 text-[13px] text-omni-ink-secondary leading-relaxed space-y-2">
+      <p className="font-semibold text-omni-ink">Como ler esta tela</p>
+      {ajuda}
+    </div>
+  );
+  if (noDestino) {
+    return <CabecalhoDestino subtitulo={texto} extra={botaoAjuda}>{caixaAjuda}{children}</CabecalhoDestino>;
+  }
   return (
     <header className="pt-6">
       <Migalha grupo={grupo} />
