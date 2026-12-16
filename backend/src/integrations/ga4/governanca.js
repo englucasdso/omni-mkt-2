@@ -11,6 +11,7 @@
  */
 import { googleApi } from './ga4Client.js';
 import * as base from '../../repositories/googleBaseRepository.js';
+const base_ler = (chave) => { try { return base.ler(chave); } catch { return null; } };
 
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
 const ADMIN_ALPHA = 'https://analyticsadmin.googleapis.com/v1alpha';
@@ -376,8 +377,6 @@ export function tagsGtm(contaId, conteinerId, { atualizar = false } = {}) {
 
 /* ---------------- Histórico de mudanças ---------------- */
 
-const ESPERA_GTM_MS = 1200; // a API do Tag Manager aceita poucas chamadas por segundo
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 const VERSOES_HISTORICO = 6;
 
 /** Itens de uma versão do contêiner, por tipo, com a marca de alteração de cada um. */
@@ -408,6 +407,15 @@ export function diffVersoes(anterior, atual) {
  * Últimas versões do contêiner e o que cada uma mudou em relação à anterior.
  * O Tag Manager não informa pela API quem publicou: só a data em que a versão foi criada.
  */
+/** O histórico guardado ainda vale? (a versão mais recente e a publicada são as mesmas) */
+export function salvoAtual(dados, maisRecente, publicada) {
+  const itens = dados?.itens;
+  if (!Array.isArray(itens) || !itens.length || !maisRecente) return false;
+  if (String(itens[0].id) !== String(maisRecente)) return false;
+  const pub = itens.find((i) => i.publicada);
+  return pub ? String(pub.id) === String(publicada) : !itens.some((i) => String(i.id) === String(publicada));
+}
+
 export function historicoGtm(contaId, conteinerId, { atualizar = false } = {}) {
   const a = String(contaId || '').replace(/\D/g, '');
   const c = String(conteinerId || '').replace(/\D/g, '');
@@ -420,12 +428,15 @@ export function historicoGtm(contaId, conteinerId, { atualizar = false } = {}) {
       .map((h) => Number(h.containerVersionId))
       .sort((x, y) => y - x)
       .slice(0, VERSOES_HISTORICO + 1); // uma a mais, para saber o que a mais antiga mudou
+    // Nada novo desde a última leitura (mesma versão mais recente e mesma publicada): reaproveita,
+    // sem ler versão por versão. É o que mais economiza chamadas ao Tag Manager.
+    const salvo = base_ler(`gtm:historico:${a}:${c}`);
+    if (salvoAtual(salvo?.dados, ids[0], viva.containerVersionId)) return salvo.dados;
     const versoes = [];
     let aviso = '';
     for (const id of ids) {
       if (String(id) === String(viva.containerVersionId)) { versoes.push(viva); continue; }
       try {
-        await esperar(ESPERA_GTM_MS);
         versoes.push(await googleApi(`${base}/versions/${id}`));
       } catch (e) {
         if (e.status === 429) { aviso = 'O Tag Manager limitou as leituras: aparecem só as versões mais recentes.'; break; }
