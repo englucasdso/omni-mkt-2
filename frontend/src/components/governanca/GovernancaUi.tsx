@@ -166,7 +166,7 @@ const tempoRestante = (seg: number | null) => (seg === null ? 'calculando…' : 
 /**
  * Botão do topo "Sincronizar GA4 e GTM": leitura completa de todas as propriedades e contêineres.
  * Qualquer pessoa do time pode usar, dentro da cota do dia (somando todos os e-mails).
- * Quem clica espera numa tela de carregamento com o andamento; no fim, a tela lê a base nova.
+ * Roda em segundo plano: quem clica vê o andamento num cartão no canto e continua usando o OMNI; no fim, a tela lê a base nova.
  * A automática do dia roda sozinha e não gasta a cota.
  */
 export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onConcluir }) => {
@@ -256,42 +256,32 @@ export const SincronizarGoogle: React.FC<{ onConcluir?: () => void }> = ({ onCon
   );
 };
 
-/** Tela de carregamento de quem pediu a sincronização: trava a tela até a base nova ficar pronta. */
+/**
+ * Progresso de quem pediu a sincronização, em segundo plano: um cartão no canto,
+ * sem travar a tela (pedido do Lucas, 16/12). A leitura segue fatiada no ritmo do Google.
+ */
 const CarregandoSincronizacao: React.FC<{ sit: SituacaoSincronizacaoGoogle }> = ({ sit }) => {
-  const numero = (rotulo: string, valor: string) => (
-    <div className="bg-omni-mist rounded-xl px-3.5 py-3">
-      <div className="text-[12px] text-omni-muted">{rotulo}</div>
-      <div className="text-[18px] font-bold text-omni-ink mt-0.5 tabular-nums">{valor}</div>
-    </div>
-  );
   const parte = (p: { feitos: number; total: number }) => (p.total ? `${p.feitos} de ${p.total}` : '…');
   return createPortal(
-    <div className="fixed inset-0 z-[200] bg-[#1F2430]/35 flex items-center justify-center p-6" role="dialog" aria-modal="true" aria-label="Sincronizando GA4 e GTM">
-      <div className="bg-white rounded-2xl shadow-overlay w-full max-w-[640px] p-6">
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-full bg-[#E6F5EC] flex items-center justify-center shrink-0">
-            <RefreshCw className="w-5 h-5 text-[#2F8F5B] animate-spin" aria-hidden="true" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-[16px] font-bold text-omni-ink">Sincronizando tudo do GA4 e do Tag Manager</h2>
-            <p className="text-[13px] text-omni-ink-secondary mt-1 leading-relaxed">
-              Lendo todas as propriedades e todos os contêineres, em lotes com pausa, para não estourar o limite do Google.
-              Ao terminar, fica tudo salvo e conta 1 das {sit.cota.limite} sincronizações de hoje. Se parar no meio, não conta.
-            </p>
-          </div>
-          <div className="text-[24px] font-bold text-omni-ink tabular-nums">{sit.percentual}%</div>
+    <div className="fixed bottom-6 right-6 z-[200] w-[360px] max-w-[calc(100vw-48px)] bg-white rounded-2xl shadow-[0_20px_50px_-12px_rgba(0,0,0,0.25),0_0_0_0.5px_rgba(0,0,0,0.06)] p-4"
+      role="status" aria-live="polite" aria-label="Sincronizando GA4 e GTM">
+      <div className="flex items-center gap-3">
+        <div className="w-9 h-9 rounded-full bg-[#E6F5EC] flex items-center justify-center shrink-0">
+          <RefreshCw className="w-4 h-4 text-[#2F8F5B] animate-spin" aria-hidden="true" />
         </div>
-        <div className="h-2.5 rounded-full bg-[#E6F5EC] mt-5 overflow-hidden" role="progressbar" aria-valuenow={sit.percentual} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-[#6CC79A] transition-[width] duration-500" style={{ width: `${sit.percentual}%` }} />
+        <div className="flex-1 min-w-0">
+          <p className="text-[13.5px] font-semibold text-omni-ink">Sincronizando GA4 e Tag Manager</p>
+          <p className="text-[12px] text-omni-muted">Em segundo plano: pode continuar usando o OMNI.</p>
         </div>
-        <p className="text-[12px] text-omni-muted mt-2 truncate">{sit.fase}</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
-          {numero('Propriedades GA4', parte(sit.partes.ga4))}
-          {numero('Contêineres GTM', parte(sit.partes.gtm))}
-          {numero('Leituras', `${sit.feitos} de ${sit.total}`)}
-          {numero('Tempo restante', tempoRestante(sit.restanteSeg))}
-        </div>
+        <div className="text-[18px] font-bold text-omni-ink tabular-nums">{sit.percentual}%</div>
       </div>
+      <div className="h-1.5 rounded-full bg-[#E6F5EC] mt-3 overflow-hidden" role="progressbar" aria-valuenow={sit.percentual} aria-valuemin={0} aria-valuemax={100}>
+        <div className="h-full rounded-full bg-[#6CC79A] transition-[width] duration-500" style={{ width: `${sit.percentual}%` }} />
+      </div>
+      <p className="text-[12px] text-omni-ink-secondary mt-2 truncate" title={sit.fase}>{sit.fase}</p>
+      <p className="text-[11.5px] text-omni-muted mt-1 tabular-nums">
+        GA4 {parte(sit.partes.ga4)} · GTM {parte(sit.partes.gtm)} · {sit.feitos} de {sit.total} leituras · {tempoRestante(sit.restanteSeg)}
+      </p>
     </div>,
     document.body,
   );

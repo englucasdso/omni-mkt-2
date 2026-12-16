@@ -96,3 +96,32 @@ test('Combinações das telas: só os parâmetros com dimensão de evento (nome 
   assert.deepEqual(linhas[1].valores, { action: 'clique-confirmar' });
   assert.ok(sinc.chavesCompletas([{ id: '9' }], [], []).includes('ga4:combinacoes:9'));
 });
+
+test('Ritmo do Google: fila por API, espera no limite e histórico reaproveitado', async () => {
+  const { intervaloDe, ehLimite, esperaAntesDe, criarRitmo } = await import('../src/integrations/ga4/ritmoGoogle.js');
+  const { salvoAtual } = await import('../src/integrations/ga4/governanca.js');
+  // Tag Manager mais devagar que o GA4
+  assert.ok(intervaloDe('tagmanager.googleapis.com', {}) >= 4000);
+  assert.ok(intervaloDe('analyticsadmin.googleapis.com', {}) < intervaloDe('tagmanager.googleapis.com', {}));
+  assert.equal(intervaloDe('tagmanager.googleapis.com', { OMNI_GTM_INTERVALO_MS: '6000' }), 6000);
+  // O que conta como "passou do limite"
+  assert.equal(ehLimite(429), true);
+  assert.equal(ehLimite(403, 'RESOURCE_EXHAUSTED'), true);
+  assert.equal(ehLimite(403, '', "Quota exceeded for quota metric 'Queries' per minute per user"), true);
+  assert.equal(ehLimite(403, 'PERMISSION_DENIED', 'sem acesso'), false);
+  // Espera: respeita o Retry-After e dobra a cada tentativa, até ~65 s
+  assert.equal(esperaAntesDe(1, '30', { sorte: () => 0 }), 30000);
+  assert.equal(esperaAntesDe(2, '', { sorte: () => 0 }), 16000);
+  assert.equal(esperaAntesDe(9, '', { sorte: () => 0 }), 65000);
+  // Fila: 3 chamadas ao Tag Manager saem espaçadas pelo intervalo
+  let t = 0; const dormiu = [];
+  const r = criarRitmo({ agora: () => t, dormir: async (ms) => { dormiu.push(ms); t += ms; }, intervalo: () => 4000 });
+  await r.vez('tagmanager.googleapis.com'); await r.vez('tagmanager.googleapis.com'); await r.vez('tagmanager.googleapis.com');
+  assert.deepEqual(dormiu, [4000, 4000]);
+  // Histórico do GTM: só relê quando há versão nova
+  const dados = { itens: [{ id: '12', publicada: true }, { id: '11', publicada: false }] };
+  assert.equal(salvoAtual(dados, 12, '12'), true);
+  assert.equal(salvoAtual(dados, 13, '13'), false);
+  assert.equal(salvoAtual(dados, 12, '11'), false);
+  assert.equal(salvoAtual(null, 12, '12'), false);
+});
