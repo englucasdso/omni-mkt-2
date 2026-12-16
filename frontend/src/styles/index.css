@@ -704,3 +704,175 @@ select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .omni-skeleton { animation: none; opacity: 1; }
 }
+
+/* ==========================================================================
+   KIT DE UX DO OMNI (PR 63, aprovado em 15/12/2026)
+   Visual comum a todas as telas. Botões novos usam o componente Botao; as regras
+   abaixo alinham os botões, campos e títulos feitos à mão ao mesmo padrão.
+   ========================================================================== */
+:root {
+  --omni-degrade: linear-gradient(135deg, #7B0209 0%, #CC092F 70%, #E8436F 100%);
+  --omni-degrade-titulo: linear-gradient(100deg, #3D000B 0%, #7B0209 40%, #CC092F 100%);
+  --omni-curva: cubic-bezier(.2, .8, .2, 1);
+}
+
+/* Botão principal: degradê da seta */
+.omni-btn-primario,
+:is(main, [role="dialog"], #omni-acoes-topo) :is(button, a):is(.bg-omni-rubi, .bg-omni-bordo):not([role="tab"]):not([role="radio"]):not([role="option"]) {
+  background-image: var(--omni-degrade);
+  background-color: #CC092F;
+  color: #fff;
+  border-color: transparent;
+  border-radius: 9999px;
+  box-shadow: 0 4px 14px -4px rgba(204, 9, 47, .5);
+}
+.omni-btn-primario:disabled,
+:is(main, [role="dialog"]) button:is(.bg-omni-rubi, .bg-omni-bordo):disabled {
+  background-image: none;
+  background-color: #F1F3F6;
+  color: #A0A6B0;
+  box-shadow: none;
+}
+
+/* Botões secundários feitos à mão (pequenos, com contorno): pílula branca, texto e contorno bordô */
+:is(main, [role="dialog"], header, #omni-acoes-topo) button.border:is(.rounded-lg, .rounded-md, .rounded-\[10px\], .rounded-full):not([role="tab"]):not([role="radio"]):not([role="option"]):not([role="switch"]):not(.w-full):not(.text-left):not(.bg-omni-rubi):not(.bg-omni-bordo):not(.bg-omni-ink):not([class^="bg-[#"]):not([class*=" bg-[#"]):not(.omni-exemplo) {
+  border-radius: 9999px;
+  border-color: rgba(142, 11, 38, .22);
+  color: #8E0B26;
+  background-color: #fff;
+}
+:is(main, [role="dialog"], header, #omni-acoes-topo) button.border:is(.rounded-lg, .rounded-md, .rounded-\[10px\], .rounded-full):not([role="tab"]):not([role="radio"]):not([role="option"]):not([role="switch"]):not(.w-full):not(.text-left):not(.bg-omni-rubi):not(.bg-omni-bordo):not(.bg-omni-ink):not([class^="bg-[#"]):not([class*=" bg-[#"]):not(.omni-exemplo):hover:not(:disabled) {
+  background-color: #FFF6F8;
+  border-color: rgba(142, 11, 38, .38);
+}
+
+/* Link solto em texto vermelho vira botão discreto (só dentro de frase continua link) */
+:is(main, [role="dialog"]) :is(a, button)[class*="hover:underline"]:not(table *):not(p *):not(li *) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background-color: rgba(142, 11, 38, .07);
+  color: #8E0B26;
+  font-weight: 500;
+  text-decoration: none;
+}
+:is(main, [role="dialog"]) :is(a, button)[class*="hover:underline"]:not(table *):not(p *):not(li *):hover {
+  background-color: rgba(142, 11, 38, .12);
+  text-decoration: none;
+}
+
+/* Títulos das telas: o degradê da busca */
+main h1.font-heading,
+main header h2.font-heading.text-\[26px\],
+.omni-titulo {
+  background-image: var(--omni-degrade-titulo);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  letter-spacing: -0.035em;
+}
+
+/* Cards e quadros: borda quase invisível, cantos de 16 px, sombra suave */
+main :is(.rounded-xl, .rounded-2xl).border:not(button):not(input):not(select):not(textarea),
+main :is(button, a):is(.rounded-xl, .rounded-2xl).border.text-left {
+  border-color: rgba(0, 0, 0, .05);
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .03), 0 8px 24px -14px rgba(0, 0, 0, .12);
+}
+main :is(button, a):is(.rounded-xl, .rounded-2xl).border.text-left {
+  transition: transform .2s var(--omni-curva), box-shadow .2s var(--omni-curva);
+}
+main :is(button, a):is(.rounded-xl, .rounded-2xl).border.text-left:hover {
+  transform: translateY(-1px);
+}
+
+/* Campos: fundo cinza claro sem borda; no foco, branco com anel bordô */
+:is(main, [role="dialog"]) :is(input.border:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea.border, select.border) {
+  background-color: rgba(118, 118, 128, .10);
+  border-color: transparent;
+  border-radius: 10px;
+}
+:is(main, [role="dialog"]) :is(input.border:not([type="checkbox"]):not([type="radio"]), textarea.border, select.border):focus {
+  background-color: #fff;
+  box-shadow: 0 0 0 3px rgba(204, 9, 47, .12), 0 0 0 1px rgba(204, 9, 47, .4);
+  outline: none;
+}
+:is(main, [role="dialog"]) select.border {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238E0B26' stroke-width='2' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 11px center;
+}
+
+/* Caixas de marcar e bolinhas em bordô */
+input[type="checkbox"], input[type="radio"] { accent-color: #8E0B26; }
+
+/* Foco visível em tudo (teclado) */
+:is(button, a, [role="tab"], [role="radio"], summary):focus-visible {
+  outline: 2px solid rgba(204, 9, 47, .45);
+  outline-offset: 2px;
+}
+
+/* ---------- Busca: glow sutil (arco que passeia pela borda) ---------- */
+@property --omni-ang {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes omni-giro { to { --omni-ang: 360deg; } }
+.omni-busca-glow { isolation: isolate; }
+.omni-busca-glow::before,
+.omni-busca-glow::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: 21px;
+  z-index: 0;
+  background: conic-gradient(from var(--omni-ang), transparent 0deg, transparent 150deg, rgba(204, 9, 47, .55) 230deg, rgba(242, 122, 147, .7) 290deg, rgba(204, 9, 47, .35) 330deg, transparent 360deg);
+  animation: omni-giro 5s linear infinite;
+  transition: opacity .6s var(--omni-curva);
+}
+.omni-busca-glow::before { inset: -1px; opacity: .55; }
+.omni-busca-glow::after { inset: -6px; filter: blur(20px); opacity: .28; }
+.omni-busca-glow[data-ativo="sim"]::before { opacity: .85; }
+.omni-busca-glow[data-ativo="sim"]::after { opacity: .45; }
+
+/* Seta: degradê quando dá para buscar, cinza com o campo vazio */
+.omni-seta:not(:disabled) { background-image: var(--omni-degrade); box-shadow: 0 4px 14px -4px rgba(204, 9, 47, .5); }
+.omni-seta:disabled { background: #E9E9EE; color: #A0A6B0; box-shadow: none; }
+
+/* Exemplos entram um de cada vez */
+@keyframes omni-sobe { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.omni-exemplos > .omni-exemplo { animation: omni-sobe .4s var(--omni-curva) both; }
+.omni-exemplos > .omni-exemplo:nth-child(2) { animation-delay: .04s; }
+.omni-exemplos > .omni-exemplo:nth-child(3) { animation-delay: .1s; }
+.omni-exemplos > .omni-exemplo:nth-child(4) { animation-delay: .16s; }
+.omni-exemplos > .omni-exemplo:nth-child(5) { animation-delay: .22s; }
+.omni-exemplos > .omni-exemplo:nth-child(n+6) { animation-delay: .28s; }
+
+/* Dica do OMNI (substitui a dica nativa do navegador) */
+.omni-dica {
+  position: fixed;
+  z-index: 9999;
+  max-width: 280px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #1D1D1F;
+  color: #fff;
+  font: 500 12px/1.4 var(--font-ui, 'Rethink Sans', system-ui, sans-serif);
+  pointer-events: none;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .35);
+  animation: omni-dica-entra .15s var(--omni-curva) both;
+  white-space: pre-line;
+}
+@keyframes omni-dica-entra { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .omni-busca-glow::before, .omni-busca-glow::after { animation: none; }
+  .omni-exemplos > .omni-exemplo { animation: none; }
+  .omni-dica { animation: none; }
+}

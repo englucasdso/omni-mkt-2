@@ -10,6 +10,8 @@ export interface AuthInfo {
   local: boolean;
   loginObrigatorio: boolean;
   email: string | null;
+  /** Nome cadastrado em Acessos (para a saudação) */
+  nome?: string;
   /** leitor (padrão), editor (trilhas e documentos) ou admin (tudo); na máquina do servidor, admin */
   papel?: 'leitor' | 'editor' | 'admin';
   dominios: string[];
@@ -26,6 +28,20 @@ export const podeComo = (papel: 'editor' | 'admin') => NIVEL[papelAtual()] >= NI
 
 const AuthContext = createContext<{ info: AuthInfo | null; logout: () => void }>({ info: null, logout: () => {} });
 export const useAuth = () => useContext(AuthContext);
+
+const CHAVE_NOME = 'omni:nome';
+/** Primeiro nome para a saudação: o cadastrado em Acessos, o do e-mail ou o que a pessoa informou neste navegador. */
+export function primeiroNome(info: AuthInfo | null): string {
+  const cap = (t: string) => t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : '';
+  const cadastrado = (info?.nome || '').trim().split(/\s+/)[0];
+  if (cadastrado) return cap(cadastrado);
+  const doEmail = (info?.email || '').split('@')[0].split(/[._-]/)[0];
+  if (doEmail && /^[a-zà-ú]{2,}$/i.test(doEmail)) return cap(doEmail);
+  try { return (localStorage.getItem(CHAVE_NOME) || '').trim(); } catch { return ''; }
+}
+export function guardarNome(nome: string) {
+  try { localStorage.setItem(CHAVE_NOME, nome.replace(/\s+/g, ' ').trim().slice(0, 30)); } catch { /* sem armazenamento */ }
+}
 
 /** Disparado pela camada de API quando o servidor responde 401 (sessão vencida ou acesso retirado). */
 export const LOGIN_REQUIRED_EVENT = 'omni:login-required';
@@ -89,7 +105,7 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
     if (digits.length === 6) enter(undefined, digits);
   };
 
-  const input = 'w-full h-11 px-3.5 rounded-lg border border-omni-line bg-white text-omni-ink focus:outline-none focus:ring-2 focus:ring-omni-rubi/25 focus:border-omni-rubi';
+  const input = 'w-full h-11 px-3.5 rounded-[10px] border border-black/[0.06] bg-white text-omni-ink transition-shadow focus:outline-none focus:border-transparent focus:shadow-[0_0_0_3px_rgba(204,9,47,0.12),0_0_0_1px_rgba(204,9,47,0.4)]';
 
   return (
     <div className="min-h-screen flex bg-white">
@@ -148,7 +164,7 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
             </div>
             {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
             <button type="submit" disabled={busy}
-              className="w-full h-11 rounded-lg bg-omni-rubi hover:bg-omni-bordo text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60">
+              className="omni-btn-primario w-full h-11 rounded-full text-white font-semibold inline-flex items-center justify-center gap-2 transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.99] disabled:opacity-60">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />}
               {busy ? 'Enviando código…' : 'Receber código'}
             </button>
@@ -165,7 +181,7 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
             </div>
             {error && <p role="alert" className="text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-3 py-2">{error}</p>}
             <button type="submit" disabled={busy || codigo.length !== 6}
-              className="w-full h-11 rounded-lg bg-omni-rubi hover:bg-omni-bordo text-white font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60">
+              className="omni-btn-primario w-full h-11 rounded-full text-white font-semibold inline-flex items-center justify-center gap-2 transition-[filter,transform] duration-150 hover:brightness-110 active:scale-[0.99] disabled:opacity-60">
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
               {busy ? 'Conferindo…' : 'Entrar'}
             </button>
@@ -173,7 +189,7 @@ const LoginScreen: React.FC<{ dominios: string[]; onDone: () => void }> = ({ dom
               <button type="button" onClick={() => { setStep('email'); setError(null); }} className="inline-flex items-center gap-1 text-omni-ink-secondary hover:text-omni-ink">
                 <ArrowLeft className="w-3.5 h-3.5" />Trocar e-mail
               </button>
-              <button type="button" onClick={() => askCode()} disabled={busy} className="font-semibold text-omni-bordo hover:underline disabled:opacity-60">
+              <button type="button" onClick={() => askCode()} disabled={busy} className="inline-flex items-center h-7 px-2.5 rounded-full bg-[rgba(142,11,38,0.07)] text-[#8E0B26] font-medium hover:bg-[rgba(142,11,38,0.12)] disabled:opacity-60">
                 Enviar outro código
               </button>
             </div>

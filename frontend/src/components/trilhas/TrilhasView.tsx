@@ -9,7 +9,7 @@ import { ControlledDoc, formatShortDate, montarTrilhas, trilhaDoDoc } from '../.
 import { describeError, fetchDocuments, fetchStandards, peekDocuments, peekStandards, updateDocument } from '../../services/api';
 import { fetchTrilhas, marcarLido, ordenarTrilha, salvarTrilha, type TrilhaMeta } from '../../services/trilhas';
 import { Skeleton } from '../Skeleton';
-import { Botao } from '../ui/Botao';
+import { Botao, classeBotao } from '../ui/Botao';
 import { PageHeader } from '../PageHeader';
 import { FileCheck2 } from 'lucide-react';
 
@@ -24,14 +24,18 @@ const norm = (s: string) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g,
 const fmt = (n: number) => n.toLocaleString('pt-BR');
 
 /* ---------- Seções: cor e ícone ---------- */
+/** Kit de UX: acento das trilhas em bordô suave; concluído é sempre verde. */
+const BORDO = '#8E0B26';
+const BORDO_CLARO = '#FFF1F3';
+const VERDE = '#2FA866';
 const SECOES: Record<string, { cor: string; fundo: string; icone: React.ComponentType<{ className?: string; style?: React.CSSProperties }> }> = {
-  padroes: { cor: '#2563EB', fundo: '#EEF4FF', icone: Code2 },
-  taxonomia: { cor: '#7C3AED', fundo: '#F4EFFF', icone: Shapes },
-  mapas: { cor: '#0F766E', fundo: '#E8F6F3', icone: MapIcon },
-  homologacao: { cor: '#BE185D', fundo: '#FDF0F6', icone: BadgeCheck },
+  padroes: { cor: BORDO, fundo: BORDO_CLARO, icone: Code2 },
+  taxonomia: { cor: BORDO, fundo: BORDO_CLARO, icone: Shapes },
+  mapas: { cor: BORDO, fundo: BORDO_CLARO, icone: MapIcon },
+  homologacao: { cor: BORDO, fundo: BORDO_CLARO, icone: BadgeCheck },
 };
 const PALETA = [
-  { cor: '#0369A1', fundo: '#E8F4FB' }, { cor: '#4F46E5', fundo: '#EEF0FF' }, { cor: '#9333EA', fundo: '#F6EEFE' }, { cor: '#0E7490', fundo: '#E7F6F9' },
+  { cor: BORDO, fundo: BORDO_CLARO },
 ];
 function estiloSecao(nome: string) {
   const k = norm(nome).replace(/[^a-z]/g, '');
@@ -62,7 +66,7 @@ interface Passo { doc: ControlledDoc; conteudo: StandardDoc | null; minutos: num
 
 /* ---------- Anel de progresso ---------- */
 const Anel: React.FC<{ feito: number; total: number; tamanho?: number; espessura?: number; cor?: string; texto?: boolean }> = ({
-  feito, total, tamanho = 62, espessura = 5, cor = '#A3122E', texto = true,
+  feito, total, tamanho = 62, espessura = 5, cor = VERDE, texto = true,
 }) => {
   const r = (tamanho - espessura) / 2 - 1;
   const c = 2 * Math.PI * r;
@@ -207,18 +211,17 @@ const Inicio: React.FC<{
         {trilhas.map((t, i) => {
           const feito = t.passos.filter((p) => lidos.has(p.doc.id)).length;
           const total = t.passos.length;
-          const cor = [estiloSecao(t.passos[0]?.secao || t.nome).cor, '#A3122E'][i === 0 ? 1 : 0];
           const proximo = t.passos.find((p) => !lidos.has(p.doc.id));
           return (
             <button key={t.nome} type="button" onClick={() => onAbrir(t.nome, proximo?.doc.id)}
               className="text-left bg-white border border-omni-line rounded-2xl p-5 flex items-center gap-4 hover:border-omni-bordo/40 hover:shadow-sm transition cursor-pointer">
-              <Anel feito={feito} total={total} tamanho={84} espessura={7} cor={cor} />
+              <Anel feito={feito} total={total} tamanho={84} espessura={7} />
               <div className="min-w-0">
                 <p className="text-base font-bold text-omni-ink">{t.nome}</p>
                 <p className="text-[13px] text-omni-muted mt-0.5">{meta[t.nome]?.descricao || `${fmt(total)} ${total === 1 ? 'documento' : 'documentos'}`}</p>
-                <p className={`text-[12.5px] font-semibold mt-2.5 ${feito > 0 && feito < total ? 'text-omni-bordo' : 'text-omni-ink-secondary'}`}>
-                  {total === 0 ? 'Sem documentos ainda' : feito === total ? 'Concluída' : feito > 0 ? 'Continuar de onde parou →' : 'Começar →'}
-                </p>
+                {total === 0 ? <p className="text-[12.5px] text-omni-muted mt-2.5">Sem documentos ainda</p>
+                  : feito === total ? <span className="inline-flex items-center gap-1.5 mt-2.5 h-7 px-2.5 rounded-full bg-[#E8F5EC] text-[#1E7A3C] text-[12px] font-medium"><Check className="w-3.5 h-3.5" strokeWidth={2.5} />Concluída</span>
+                  : <span className="inline-flex items-center mt-2.5 h-7 px-3 rounded-full bg-[rgba(142,11,38,0.07)] text-[#8E0B26] text-[12.5px] font-medium">{feito > 0 ? 'Continuar de onde parou' : 'Começar'}</span>}
               </div>
             </button>
           );
@@ -273,7 +276,7 @@ const TrilhaPagina: React.FC<{
 
   return (
     <div className="pt-6 pb-20">
-      <button type="button" onClick={onVoltar} className="text-xs text-omni-muted hover:text-omni-bordo inline-flex items-center gap-1 cursor-pointer"><ArrowLeft className="w-3.5 h-3.5" />Trilhas</button>
+      <button type="button" onClick={onVoltar} className={classeBotao('discreto', '!h-7 !px-2.5 !text-[12px]')}><ArrowLeft className="w-3.5 h-3.5" />Trilhas</button>
       <div className="flex items-center gap-4 mt-2">
         <Anel feito={feito} total={passos.length} />
         <div className="min-w-0 flex-1">
@@ -285,7 +288,7 @@ const TrilhaPagina: React.FC<{
         </div>
         {podeEditar && (
           <button type="button" onClick={() => setEditando(!editando)}
-            className={`h-9 px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${editando ? 'bg-omni-ink text-white border-omni-ink' : 'bg-white text-omni-ink border-omni-line hover:bg-omni-mist'}`}>
+            className={classeBotao(editando ? 'primario' : 'secundario')}>
             {editando ? <><Check className="w-4 h-4" />Concluir</> : <><Pencil className="w-4 h-4" />Organizar trilha</>}
           </button>
         )}
@@ -322,13 +325,13 @@ const TrilhaPagina: React.FC<{
                   <span className="w-[46px] text-right text-[11.5px] text-omni-muted tabular-nums">{comTempo ? `${acumulado[i]} min` : `Passo ${i + 1}`}</span>
                   <span className="w-11 flex justify-center relative z-[1]">
                     <span className="rounded-full flex items-center justify-center transition-all"
-                      style={{ width: ativo ? 40 : 34, height: ativo ? 40 : 34, background: lido || ativo ? est.cor : est.fundo, boxShadow: ativo ? `0 0 0 5px ${est.fundo}` : undefined }}>
-                      {lido ? <Check className="w-4 h-4 text-white" strokeWidth={3} /> : <Icone className="w-4 h-4" style={{ color: ativo ? '#fff' : est.cor }} />}
+                      style={{ width: ativo ? 40 : 34, height: ativo ? 40 : 34, background: lido ? VERDE : est.fundo, boxShadow: ativo && !lido ? `inset 0 0 0 1.5px ${est.cor}, 0 0 0 5px rgba(142,11,38,0.06)` : undefined }}>
+                      {lido ? <Check className="w-4 h-4 text-white" strokeWidth={3} /> : <Icone className="w-4 h-4" style={{ color: est.cor }} />}
                     </span>
                   </span>
                   <button type="button" onClick={() => onPasso(p.doc.id)} aria-current={ativo ? 'step' : undefined}
                     className="flex-1 min-w-0 h-[46px] rounded-full bg-white flex items-center gap-2.5 px-4 text-left border cursor-pointer hover:shadow-sm"
-                    style={{ borderColor: ativo ? est.cor : '#EEF0F3' }}>
+                    style={{ borderColor: ativo ? 'rgba(142,11,38,0.35)' : '#EEF0F3' }}>
                     <span className={`text-[13.5px] truncate ${ativo ? 'font-bold text-omni-ink' : lido ? 'text-omni-muted' : 'font-medium text-omni-ink'}`}>{p.doc.titulo}</span>
                     {p.minutos !== null && <span className="ml-auto shrink-0 text-xs text-omni-muted">{p.minutos} min</span>}
                   </button>
@@ -441,12 +444,12 @@ const Detalhe: React.FC<{
 
       <div className="flex flex-wrap gap-2 mt-5">
         {passo.link ? (
-          <a href={passo.link} target="_blank" rel="noreferrer" className="h-9 px-3.5 rounded-lg text-sm font-semibold bg-omni-bordo text-white hover:bg-[#8A0F26] inline-flex items-center gap-1.5">
+          <a href={passo.link} target="_blank" rel="noreferrer" className={classeBotao('primario')}>
             <BookOpen className="w-4 h-4" />Ler no Confluence<ExternalLink className="w-3.5 h-3.5 opacity-80" />
           </a>
         ) : <span className="h-9 px-3.5 rounded-lg text-sm text-omni-muted bg-omni-mist inline-flex items-center">Sem link do Confluence no cadastro</span>}
         <button type="button" onClick={() => onLido(!lido)}
-          className={`h-9 px-3.5 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 border cursor-pointer ${lido ? 'bg-omni-mist border-omni-line text-omni-ink' : 'bg-white border-omni-line text-omni-ink hover:bg-omni-mist'}`}>
+          className={lido ? 'inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-[13px] font-medium bg-[#E8F5EC] text-[#1E7A3C] hover:bg-[#DDF0E3] cursor-pointer transition-colors' : classeBotao('secundario')}>
           <Check className="w-4 h-4" />{lido ? 'Lido · desmarcar' : 'Marcar como lido'}
         </button>
       </div>

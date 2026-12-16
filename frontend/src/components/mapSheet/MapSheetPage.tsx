@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
-import { ArrowLeft, ChevronDown, Copy, Check, Download, ExternalLink, ImageOff, Loader2 } from 'lucide-react';
+import { ChevronDown, Copy, Check, Download, ExternalLink, ImageOff, Loader2 } from 'lucide-react';
 import { Artifact, ScreenItem, SnippetItem } from '../../types';
 import { fetchInventory } from '../../services/api';
 import { getActiveWorkspaceId, setActiveWorkspaceId, FALLBACK_WORKSPACES } from '../../services/workspace';
@@ -32,7 +32,7 @@ const OS_LABEL: Record<string, string> = { android: 'Android', ios: 'iOS' };
 const StatusPill: React.FC<{ status?: string | null }> = ({ status }) => {
   const s = getStatusStyle(status);
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-semibold border ${s.bg} ${s.text} ${s.border}`}>
+    <span className={`inline-flex items-center gap-1.5 pl-2 pr-2.5 py-0.5 rounded-full text-[11.5px] font-medium ${s.bg} ${s.text}`}>
       <span className="w-1.5 h-1.5 rounded-full" style={{ background: s.hex }} />{s.label}
     </span>
   );
@@ -324,7 +324,7 @@ export const MapSheetPage: React.FC = () => {
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 text-center px-6">
         <p className="text-base font-semibold text-omni-ink">{state === 'notfound' ? 'Mapa não encontrado neste espaço.' : 'Não foi possível abrir o mapa.'}</p>
         <p className="text-sm text-omni-muted max-w-md">{state === 'notfound' ? 'Confira se o link é do espaço certo (Salla ou BE) ou se o mapa ainda existe no Confluence.' : error}</p>
-        <Link to="/" className="mt-2 text-sm font-semibold text-omni-bordo hover:underline">Voltar ao OMNI</Link>
+        <Link to="/" className={classeBotao('secundario', 'mt-2')}>Voltar ao OMNI</Link>
       </div>
     );
   }
@@ -357,7 +357,7 @@ export const MapSheetPage: React.FC = () => {
     ['GTM', header.gtm ? <CelulaGtm bruto={header.gtm} fontes={noAr.fontes} versao={noAr.versao} carregando={carregandoNoAr} /> : ''],
     ['Firebase', header.firebase],
     ['Domínio', header.dominio],
-    ['Figma', header.figma ? <a href={header.figma} target="_blank" rel="noreferrer" className="text-omni-bordo hover:underline">Abrir no Figma</a> : ''],
+    ['Figma', header.figma ? <a href={header.figma} target="_blank" rel="noreferrer" className={classeBotao('discreto', '!h-8')}><ExternalLink className="w-3.5 h-3.5" />Abrir no Figma</a> : ''],
   ];
 
   const btn = 'h-9 px-3.5 rounded-[10px] text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors';
@@ -366,7 +366,6 @@ export const MapSheetPage: React.FC = () => {
     <div className="omni-sheet min-h-screen bg-omni-mist print:bg-white">
       {/* Barra superior */}
       <header className="bg-white border-b border-omni-line px-4 sm:px-8 py-3 flex flex-wrap items-center gap-3 print:hidden sticky top-0 z-10">
-        <Link to="/cards" className="inline-flex items-center gap-1.5 text-sm text-omni-ink-secondary hover:text-omni-ink"><ArrowLeft className="w-4 h-4" />OMNI</Link>
         <div className="flex-1" />
         {map.link && <BotaoLink href={map.link} target="_blank" rel="noreferrer" icone={ExternalLink}>Abrir no Confluence</BotaoLink>}
         <button type="button" onClick={copyLink} className={classeBotao('secundario')}>
@@ -380,12 +379,12 @@ export const MapSheetPage: React.FC = () => {
         <div className="max-w-[1280px] mx-auto space-y-5">
           <div>
             <div className="flex flex-wrap gap-2 mb-2">
-              <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-omni-mist text-omni-ink-secondary">{getMeasurementLabel(resolveMeasurementClass(map))}</span>
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium pl-2 pr-2.5 py-0.5 rounded-full bg-[#EEF2FB] text-[#2E5C9E]"><span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-current" />{getMeasurementLabel(resolveMeasurementClass(map))}</span>
               {metrics.homologationPercentage !== null && (
                 <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-omni-mist text-omni-ink-secondary">{metrics.homologationPercentage}% homologado</span>
               )}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-heading font-bold text-omni-ink leading-tight">{map.titulo}</h1>
+            <h1 className="omni-titulo text-2xl sm:text-[32px] font-heading font-bold leading-tight pb-0.5">{map.titulo}</h1>
             <p className="text-xs text-omni-muted mt-1.5">
               Versão {map.versao} · atualizado em {formatUltimaSincronizacao(map.ultima_atualizacao)}
               {map.responsavel && map.responsavel !== '-' ? ` por ${map.responsavel}` : ''}
@@ -564,7 +563,7 @@ const MenuExportar: React.FC<{ btn: string; onPdf: () => Promise<'baixado' | 'im
   return (
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setAberto((v) => !v)} aria-haspopup="menu" aria-expanded={aberto} disabled={gerando}
-        className={`${btn} bg-omni-rubi text-white hover:bg-omni-bordo cursor-pointer disabled:opacity-80 disabled:cursor-wait`}>
+        className={classeBotao('primario', 'disabled:opacity-80 disabled:cursor-wait')}>
         {gerando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
         {gerando ? 'Gerando o PDF…' : 'Exportar'}
         {!gerando && <ChevronDown className={`w-4 h-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />}

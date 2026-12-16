@@ -79,6 +79,13 @@ export class AccessRepository {
     return x && PAPEIS.includes(x.papel) ? x.papel : 'leitor';
   }
 
+  /** Nome cadastrado de um e-mail liberado (para a saudação); vazio se não tiver. */
+  nomeDe(email) {
+    const e = normalizeEmail(email);
+    const x = this.list().find((y) => y.email === e);
+    return x && x.nome ? String(x.nome) : '';
+  }
+
   definirPapel(email, papel) {
     if (!PAPEIS.includes(papel)) throw new Error('Papel inválido.');
     const data = this.read();

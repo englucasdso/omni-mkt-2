@@ -301,7 +301,7 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
             onClick={stop}
             onKeyDown={stop}
             title="Abrir a página no Confluence"
-            className="shrink-0 text-xs font-medium text-omni-ink-secondary hover:text-omni-bordo inline-flex items-center gap-1.5 transition-colors"
+            className="shrink-0 h-7 px-3 rounded-full text-xs font-medium bg-[rgba(142,11,38,0.07)] text-[#8E0B26] hover:bg-[rgba(142,11,38,0.12)] inline-flex items-center gap-1.5 transition-colors"
           >
             <span>Confluence</span>
             <ExternalLink className="w-3.5 h-3.5" />
