@@ -80,7 +80,8 @@ const GraphView = ({
   targetRequestKey,
   onClearTargetArtifactId,
   onClose, 
-  onOpenMap 
+  onOpenMap,
+  onOpenJourney
 }: { 
   data: Artifact[], 
   isEmbedded?: boolean, 
@@ -88,7 +89,8 @@ const GraphView = ({
   targetRequestKey?: number,
   onClearTargetArtifactId?: () => void,
   onClose?: () => void, 
-  onOpenMap?: (item: Artifact) => void 
+  onOpenMap?: (item: Artifact) => void,
+  onOpenJourney?: (item: Artifact) => void
 }) => {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(targetArtifactId || null);
 
@@ -109,7 +111,7 @@ const GraphView = ({
   }, [onOpenMap]);
 
   const content = (
-    <div className="flex-1 rounded-[40px] overflow-hidden border border-gray-100 dark:border-slate-700/50 shadow-sm relative w-full h-[calc(100vh-250px)] min-h-[600px] flex">
+    <div className="w-full flex">
       <ConexoesCanvas 
         data={data} 
         selectedItemId={selectedItemId} 
@@ -118,12 +120,13 @@ const GraphView = ({
         onClearTargetArtifactId={onClearTargetArtifactId}
         onSelectItem={handleSelectItem} 
         onOpenItem={handleOpenItem}
+        onOpenJourney={onOpenJourney}
       />
     </div>
   );
 
   if (isEmbedded) {
-    return <div className="flex flex-col h-[800px] min-h-[800px]">{content}</div>;
+    return <div className="flex flex-col">{content}</div>;
   }
 
   return (
@@ -485,6 +488,13 @@ export default function App() {
     navigate(`${ROUTES.graph}?artifactId=${encodeURIComponent(artifactId)}`);
   }, [navigate]);
 
+  // Árvore → Jornadas: abre a jornada do mapa
+  const abrirJornada = useCallback((art: Artifact) => {
+    setJourneyMapId(String(art.id));
+    setRawAppState('journeys');
+    navigate(ROUTES.journeys);
+  }, [navigate]);
+
   const handleOpenMapDetail = useCallback((art: Artifact) => {
     setDetailModalItem(art);
   }, []);
@@ -542,8 +552,6 @@ export default function App() {
     }
   }, [location.pathname, location.search]);
 
-  const [journeyProduct, setJourneyProduct] = useState("");
-  const [journeySubproduct, setJourneySubproduct] = useState("");
   const [journeyMapId, setJourneyMapId] = useState("");
   const [journeyShowCode, setJourneyShowCode] = useState(false);
   // Saúde da documentação: limites de tempo e produto (botão Filtros)
@@ -2098,7 +2106,7 @@ export default function App() {
                 <PageHeader
                   title="Árvore"
                   caminho={["Mapas", "Árvore"]}
-                  subtitle="A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos."
+                  subtitle="A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um."
                 />
                 <ErrorBoundary area="as Conexões">
                 <GraphView 
@@ -2108,6 +2116,7 @@ export default function App() {
                   targetRequestKey={conexoesTargetRequest}
                   onClearTargetArtifactId={handleClearConexoesTarget}
                   onOpenMap={handleOpenMapDetail}
+                  onOpenJourney={abrirJornada}
                 />
                 </ErrorBoundary>
               </motion.section>
@@ -2120,17 +2129,12 @@ export default function App() {
                 initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
                 className="journeys-container pb-20 space-y-6 flex flex-col flex-1"
-                style={{ height: 'calc(100vh - 100px)' }}
               >
-                <PageHeader title="Jornadas" caminho={["Mapas", "Jornadas"]} subtitle="A sequência de telas de um mapa, agrupada por etapa." />
+                <PageHeader title="Jornadas" caminho={["Mapas", "Jornadas"]} subtitle="As telas de um mapa na ordem das etapas, com o print de cada uma." />
                 <ErrorBoundary area="as Jornadas">
-                {/* Escolha do mapa, centralizada no topo: Produto → Subproduto → Mapa */}
+                {/* Escolha do mapa: uma busca só */}
                 <JourneyMapPicker
                   artifacts={fullInventory}
-                  selectedProduct={journeyProduct}
-                  onSelectProduct={setJourneyProduct}
-                  selectedSubproduct={journeySubproduct}
-                  onSelectSubproduct={setJourneySubproduct}
                   selectedMapId={journeyMapId}
                   onSelectMapId={setJourneyMapId}
                   isLoading={loading}
@@ -2143,6 +2147,8 @@ export default function App() {
                     setDetailModalItem(map);
                     setDetailTarget(target || null);
                   }}
+                  onOpenInTree={handleViewInTree}
+                  onOpenMap={handleOpenMapDetail}
                 />
                 </ErrorBoundary>
               </motion.section>
