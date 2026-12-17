@@ -14,7 +14,7 @@ import { contarStatus } from '../utils/statusUtils';
 import { buildLocalJourney } from '../domain/journey/localJourney';
 import { resolveMeasurementClass } from '../domain/measurement';
 import { getMapStatusMetrics } from '../domain/status';
-import { localPrintUrl, screenImageUrl } from '../domain/export/mapContract';
+import { localPrintUrl } from '../domain/export/mapContract';
 import { resolveArtifactTaxonomy } from '../utils/taxonomyResolver';
 import { classeBotao, Segmento } from './ui/Botao';
 
@@ -129,15 +129,17 @@ function alturaUtil(img: HTMLImageElement): number {
   }
 }
 
-/** Print da tela: primeiro o guardado no OMNI; se falhar, o do Confluence; se falhar, o evento no lugar. */
-const Print: React.FC<{ caminho?: string; evento: string; numero: number; formato: Formato | null; onFormato: (f: Formato) => void }> = ({
+/** Print da tela guardado no OMNI; sem ele, o evento no lugar. */
+const Print: React.FC<{ caminho?: string; evento: string; numero: number; primeiras: boolean; formato: Formato | null; onFormato: (f: Formato) => void }> = ({
   caminho,
   evento,
   numero,
+  primeiras,
   formato,
   onFormato,
 }) => {
-  const fontes = useMemo(() => [localPrintUrl(caminho), screenImageUrl(caminho)].filter(Boolean) as string[], [caminho]);
+  // Só o print guardado no OMNI: buscar no Confluence passa pelo login e deixa a jornada lenta
+  const fontes = useMemo(() => [localPrintUrl(caminho)].filter(Boolean) as string[], [caminho]);
   const [i, setI] = useState(0);
   if (i >= fontes.length) {
     return (
@@ -153,7 +155,9 @@ const Print: React.FC<{ caminho?: string; evento: string; numero: number; format
     <img
       src={fontes[i]}
       alt={`Print da tela ${numero}`}
-      loading="lazy"
+      // As primeiras telas carregam já; as outras quando chegam perto ao rolar
+      loading={primeiras ? 'eager' : 'lazy'}
+      {...({ fetchpriority: primeiras ? 'high' : 'low' } as any)}
       decoding="async"
       onError={() => setI((n) => n + 1)}
       onLoad={(e) => {
@@ -173,12 +177,13 @@ const CodigoEscuro: React.FC<{ codigo?: string }> = ({ codigo }) =>
   ) : null;
 
 /** Uma tela na trilha. Todas com a mesma altura; celular estreito, computador largo (mapa híbrido tem os dois). */
-const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number; showCode: boolean; onAbrir: () => void }> = ({
+const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number; showCode: boolean; primeiras: boolean; onAbrir: () => void }> = ({
   tela: t,
   n,
   ev,
   extras,
   showCode,
+  primeiras,
   onAbrir,
 }) => {
   const [formato, setFormato] = useState<Formato | null>(null);
@@ -191,7 +196,7 @@ const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number;
         title="Abrir esta tela no detalhe do mapa"
         className="block w-full h-[280px] rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
       >
-        <Print caminho={t.image_name} evento={ev} numero={n} formato={formato} onFormato={setFormato} />
+        <Print caminho={t.image_name} evento={ev} numero={n} primeiras={primeiras} formato={formato} onFormato={setFormato} />
       </button>
       <button type="button" onClick={onAbrir} className="w-full text-left mt-2 cursor-pointer group">
         <span className="flex items-center justify-between gap-2">
@@ -392,7 +397,7 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
                     const ev = eventoDa(t);
                     const extras = Math.max(0, (t.snippets || []).length - 1);
                     return (
-                      <TelaComPrint key={t.screen_id ?? i} tela={t} n={n} ev={ev} extras={extras} showCode={showCode} onAbrir={() => abrir(t)} />
+                      <TelaComPrint key={t.screen_id ?? i} tela={t} n={n} ev={ev} extras={extras} showCode={showCode} primeiras={n <= 12} onAbrir={() => abrir(t)} />
                     );
                   })}
                 </div>
