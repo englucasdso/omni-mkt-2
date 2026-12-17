@@ -62,32 +62,47 @@ function parametrosDa(s: any): { principais: [string, string][]; outros: [string
   return { principais, outros };
 }
 
-/** Etiquetas com os valores que identificam a tela; "+N" mostra o resto. */
+/**
+ * O que identifica a tela: em destaque o element_name (interação) ou, sem ele, o
+ * location ou o flow (visualização); embaixo, a ficha nome · valor dos outros.
+ * "+N parâmetros" abre o resto na mesma ficha.
+ */
 const Parametros: React.FC<{ tela: any }> = ({ tela }) => {
   const [aberto, setAberto] = useState(false);
   const { principais, outros } = useMemo(() => parametrosDa(tela), [tela]);
-  const lista = aberto ? [...principais, ...outros] : principais.length ? principais.slice(0, 3) : outros.slice(0, 3);
-  const resto = principais.length + outros.length - lista.length;
-  if (!lista.length) return null;
+  const destaque =
+    principais.find(([n]) => n === 'element_name') || principais.find(([n]) => n === 'location') || principais.find(([n]) => n === 'flow') || null;
+  const resto = principais.filter((p) => p !== destaque);
+  const ficha = aberto ? [...resto, ...outros] : resto.slice(0, 3);
+  const faltam = resto.length + outros.length - ficha.length;
+  if (!destaque && !ficha.length && !faltam) return null;
   return (
-    <div className="mt-1.5 flex flex-wrap gap-1">
-      {lista.map(([n, v]) => (
-        <span
-          key={n}
-          title={`${n}: ${v}`}
-          className="max-w-full truncate text-[10px] font-mono px-1.5 py-0.5 rounded bg-omni-mist border border-omni-line text-omni-ink-secondary"
-        >
-          {n}: {v}
-        </span>
-      ))}
-      {(resto > 0 || aberto) && (
+    <div className="mt-2">
+      {destaque && (
+        <p className="text-[12.5px] font-semibold text-omni-ink truncate" title={`${destaque[0]}: ${destaque[1]}`}>
+          {destaque[1]}
+        </p>
+      )}
+      {ficha.length > 0 && (
+        <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[11px]">
+          {ficha.map(([n, v]) => (
+            <React.Fragment key={n}>
+              <dt className="text-omni-muted">{n}</dt>
+              <dd className="text-omni-ink-secondary truncate" title={v}>
+                {v}
+              </dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      )}
+      {(faltam > 0 || aberto) && (
         <button
           type="button"
-          onClick={() => setAberto((a) => !a)}
-          className="text-[10px] font-semibold px-1.5 py-0.5 rounded text-omni-bordo hover:bg-red-50 cursor-pointer"
+          onClick={() => setAberto((x) => !x)}
+          className="mt-1 text-[11px] font-semibold text-omni-bordo hover:underline cursor-pointer"
           aria-expanded={aberto}
         >
-          {aberto ? 'menos' : `+${resto}`}
+          {aberto ? 'Mostrar menos' : `+${faltam} ${faltam === 1 ? 'parâmetro' : 'parâmetros'}`}
         </button>
       )}
     </div>
