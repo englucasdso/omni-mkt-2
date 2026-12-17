@@ -120,11 +120,25 @@ class SearchWorkerClient {
     return this.isIndexReady || artifactSearchEngine.ready;
   }
 
+  /**
+   * Índice local (na tela) só quando precisar: antes ele era montado sempre, junto com o do
+   * worker, e prendia a tela na abertura com a base inteira (PR 69). Agora a busca roda no worker
+   * e o índice local só é montado se o worker não existir ou não responder a tempo.
+   */
+  private artefatosLocais: Artifact[] | null = null;
+  private indiceLocalDe: Artifact[] | null = null;
+  private garantirLocal() {
+    if (this.artefatosLocais && this.indiceLocalDe !== this.artefatosLocais) {
+      artifactSearchEngine.buildIndex(this.artefatosLocais);
+      this.indiceLocalDe = this.artefatosLocais;
+    }
+  }
+
   public initIndex(artifacts: Artifact[]): Promise<void> {
-    // Always index synchronously in the in-memory engine first
-    artifactSearchEngine.buildIndex(artifacts);
+    this.artefatosLocais = artifacts;
 
     if (!this.useWorker || !this.worker) {
+      this.garantirLocal();
       this.isIndexReady = true;
       return Promise.resolve();
     }
@@ -167,6 +181,7 @@ class SearchWorkerClient {
     limit = 500
   ): Promise<{ results: ContentSearchResult[]; total: number; durationMs: number }> {
     const fallbackFn = () => {
+      this.garantirLocal();
       const start = Date.now();
       const results = artifactSearchEngine.searchContent(query, limit);
       return { results, total: results.length, durationMs: Date.now() - start };
@@ -182,7 +197,7 @@ class SearchWorkerClient {
       const timer = setTimeout(() => {
         this.pendingCallbacks.delete(queryId);
         resolve(fallbackFn());
-      }, 400);
+      }, 3000);
 
       this.pendingCallbacks.set(queryId, {
         resolve,
@@ -215,6 +230,7 @@ class SearchWorkerClient {
     }
   ): Promise<AdvancedParameterSearchResponse> {
     const fallbackFn = () => {
+      this.garantirLocal();
       return artifactSearchEngine.searchCodeAndParameters(rawQuery, options);
     };
 
@@ -228,7 +244,7 @@ class SearchWorkerClient {
       const timer = setTimeout(() => {
         this.pendingCallbacks.delete(queryId);
         resolve(fallbackFn());
-      }, 400);
+      }, 3000);
 
       this.pendingCallbacks.set(queryId, {
         resolve,
@@ -258,6 +274,7 @@ class SearchWorkerClient {
     limit = 500
   ): Promise<{ results: ParameterSearchResult[]; total: number; durationMs: number }> {
     const fallbackFn = () => {
+      this.garantirLocal();
       const start = Date.now();
       const results = artifactSearchEngine.searchParameters(criteria, combination, scope, limit);
       return { results, total: results.length, durationMs: Date.now() - start };
@@ -273,7 +290,7 @@ class SearchWorkerClient {
       const timer = setTimeout(() => {
         this.pendingCallbacks.delete(queryId);
         resolve(fallbackFn());
-      }, 400);
+      }, 3000);
 
       this.pendingCallbacks.set(queryId, {
         resolve,
@@ -298,6 +315,7 @@ class SearchWorkerClient {
 
   public getParameterSuggestions(field: string, input: string, limit = 10): Promise<string[]> {
     const fallbackFn = () => {
+      this.garantirLocal();
       return artifactSearchEngine.getSuggestions(field, input, limit);
     };
 
@@ -311,7 +329,7 @@ class SearchWorkerClient {
       const timer = setTimeout(() => {
         this.pendingCallbacks.delete(queryId);
         resolve(fallbackFn());
-      }, 400);
+      }, 3000);
 
       this.pendingCallbacks.set(queryId, {
         resolve,

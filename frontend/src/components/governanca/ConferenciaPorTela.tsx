@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { conferenciaCompleta } from '../../domain/governanca/conferenciaEmSegundoPlano';
 import { Check, CircleDashed, CircleHelp, FileQuestion, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { fetchGa4Combinacoes, type Ga4Combinacoes } from '../../services/governanca';
-import { assinaturasDasTelas, conferirTelas, type ParametroConferido, type SituacaoDaTela, type TelaConferida, type TipoDaTela } from '../../domain/governanca/assinatura';
+import { type ResultadoDaConferencia, type ParametroConferido, type SituacaoDaTela, type TelaConferida, type TipoDaTela } from '../../domain/governanca/assinatura';
 import { Segmento } from '../ui/Botao';
 import { Abas, BuscaLista, fmt, Indicador, paraBusca, Situacao, type TipoSituacao } from './GovernancaUi';
 import { Skeleton } from '../Skeleton';
@@ -46,8 +47,17 @@ export const ConferenciaPorTela: React.FC<{
     return () => { vivo = false; };
   }, [propriedade]);
 
-  const assinaturas = useMemo(() => assinaturasDasTelas(artifacts), [artifacts]);
-  const r = useMemo(() => conferirTelas(assinaturas, comb ? [comb] : []), [assinaturas, comb]);
+  // A conferência roda em segundo plano (PR 69): a tela mostra o esqueleto até ela ficar pronta
+  const combs = useMemo(() => (comb ? [comb] : null), [comb]);
+  const [calculo, setCalculo] = useState<{ de: unknown; r: ResultadoDaConferencia } | null>(null);
+  useEffect(() => {
+    if (!combs) return;
+    let vivo = true;
+    conferenciaCompleta(artifacts, combs).then((r) => { if (vivo) setCalculo({ de: combs, r }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [artifacts, combs]);
+  const r: ResultadoDaConferencia = calculo && calculo.de === combs ? calculo.r : { telas: [], foraDoMapa: [], temLeitura: false, semDimensao: [] };
+  const calculando = Boolean(combs) && !(calculo && calculo.de === combs);
 
   const doTipo = r.telas.filter((t) => tipo === 'todos' || t.tipo === tipo);
   const conta = (s: SituacaoDaTela) => doTipo.filter((t) => t.situacao === s).length;
@@ -61,7 +71,7 @@ export const ConferenciaPorTela: React.FC<{
     .filter((l) => passa(`${l.evento} ${Object.values(l.valores).join(' ')}`));
   const MAX = 300;
 
-  if (carregando) return <div className="mt-[22px] grid grid-cols-2 lg:grid-cols-5 gap-3.5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />)}</div>;
+  if (carregando || calculando) return <div className="mt-[22px] grid grid-cols-2 lg:grid-cols-5 gap-3.5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />)}</div>;
   if (erro || !comb) {
     return (
       <div className="mt-[22px] rounded-xl border border-[#F6DDB0] bg-[#FFFBF4] px-5 py-4 text-[13px] text-[#92400E]">

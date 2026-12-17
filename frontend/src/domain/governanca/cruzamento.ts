@@ -41,7 +41,21 @@ export const ROTULO_VIA: Record<ViaVinculo, string> = {
 };
 
 /** Índice: nome do evento (normalizado) → onde aparece nos mapas, na ordem do inventário. */
+/** Calculados uma vez por lista de mapas e reaproveitados entre as telas (PR 69). */
+const guardaIndice = new WeakMap<Artifact[], Map<string, OndeNoMapa[]>>();
+const guardaTelas = new WeakMap<Artifact[], TelaComValores[]>();
 export function indiceDeEventos(artifacts: Artifact[]): Map<string, OndeNoMapa[]> {
+  let r = guardaIndice.get(artifacts);
+  if (!r) { r = calcularIndiceDeEventos(artifacts); guardaIndice.set(artifacts, r); }
+  return r;
+}
+export function telasComValores(artifacts: Artifact[]): TelaComValores[] {
+  let r = guardaTelas.get(artifacts);
+  if (!r) { r = calcularTelasComValores(artifacts); guardaTelas.set(artifacts, r); }
+  return r;
+}
+
+function calcularIndiceDeEventos(artifacts: Artifact[]): Map<string, OndeNoMapa[]> {
   const indice = new Map<string, OndeNoMapa[]>();
   const add = (nome: string, onde: OndeNoMapa) => {
     const k = chaveEvento(nome);
@@ -97,7 +111,7 @@ const CAMPOS_TITULO = ['page_title', 'title', 'screen.name', 'screen_name', 'fir
 export interface TelaComValores { mapa: Artifact; tela: ScreenItem; caminhos: string[]; titulos: string[] }
 
 /** Caminhos de página e nomes de tela que cada tela dos mapas declara nos parâmetros. */
-export function telasComValores(artifacts: Artifact[]): TelaComValores[] {
+function calcularTelasComValores(artifacts: Artifact[]): TelaComValores[] {
   const out: TelaComValores[] = [];
   for (const mapa of artifacts) {
     if (mapa.artifact_type && mapa.artifact_type !== 'MAPA') continue;

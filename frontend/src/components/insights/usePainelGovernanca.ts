@@ -6,7 +6,9 @@ import {
 } from '../../services/governanca';
 import { chaveEvento, indiceDeEventos, telasComValores, type ContextoVinculo } from '../../domain/governanca/cruzamento';
 import { cabecalhosDosMapas } from '../../services/preCarregar';
-import { assinaturasDasTelas, conferirTelas, type CombinacoesGa4 } from '../../domain/governanca/assinatura';
+import { type CombinacoesGa4 } from '../../domain/governanca/assinatura';
+import { resumoPorTela, type ResumoPorTela } from '../../domain/governanca/conferenciaEmSegundoPlano';
+import { medir } from '../../services/medicao';
 import { classificarRecebidos, eventosCobertos, resumoDasTags, type LinhaRecebida } from '../../domain/governanca/classificacao';
 
 export interface ConteinerResumo {
@@ -67,9 +69,13 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
     Promise.all([fetchBaseCompleta(), cabecalhos.length ? fetchRelacao(cabecalhos).catch(() => null) : Promise.resolve(null)])
       .then(([b, r]) => {
         if (!vivo) return;
-        setBase(b);
-        setRel(r);
-        setEstado(b.propriedades.length || b.conteineres.length ? { estado: 'pronto' } : { estado: 'sem_escolha' });
+        // Os números são montados numa tarefa separada da leitura (PR 69): a tela não fica presa
+        setTimeout(() => {
+          if (!vivo) return;
+          setBase(b);
+          setRel(r);
+          setEstado(b.propriedades.length || b.conteineres.length ? { estado: 'pronto' } : { estado: 'sem_escolha' });
+        }, 0);
       })
       .catch((e) => { if (vivo) setEstado({ estado: 'erro', mensagem: msg(e) }); });
     return () => { vivo = false; };
@@ -79,7 +85,7 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
   const indice = useMemo(() => indiceDeEventos(artifacts), [artifacts]);
   const telas = useMemo(() => telasComValores(artifacts), [artifacts]);
 
-  return useMemo(() => {
+  const calculado = useMemo(() => medir('Painel: números do GA4 e do GTM', () => {
     const recarregar = () => setVersao((v) => v + 1);
     const vazio = { foraDoMapa: [], conversoes: [], quedas: [], tagsSemMapa: [], tagsDocumentadas: null, tagsCustom: 0, eventosDocumentados: null, eventosNoAr: null, porTela: null, cobertos: null };
     if (!base || estado.estado !== 'pronto') {
@@ -126,12 +132,8 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
     }
     // Pelo snippet: cada tela do recorte conferida nas combinações que chegaram (todas as propriedades do recorte)
     const combinacoes = props.map((p) => p.combinacoes).filter(Boolean) as CombinacoesGa4[];
-    let porTela: PainelGovernanca['porTela'] = null;
-    if (combinacoes.length) {
-      const r = conferirTelas(assinaturasDasTelas(filtrados || artifacts), combinacoes);
-      const total = combinacoes.reduce((n, c) => n + c.linhas.filter((l) => Object.keys(l.valores).length > 0).length, 0);
-      porTela = { telasNoAr: r.telas.filter((t) => t.situacao === 'no_ar').length, telas: r.telas.length, combinacoes: total, foraDoMapa: r.foraDoMapa.length };
-    }
+    // A conferência por tela roda em segundo plano (PR 69): aqui só o total de combinações
+    const totalCombinacoes = combinacoes.reduce((n, c) => n + c.linhas.filter((l) => Object.keys(l.valores).length > 0).length, 0);
     const personalizados = linhas.filter((l) => l.recebido && !l.padrao);
     const documentados = personalizados.filter((l) => l.mapas.length > 0).length;
     const conversoes = linhas.filter((l) => l.recebido && l.conversao).sort((a, b) => b.total - a.total);
@@ -151,10 +153,9 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
       tagsCustom: resumoTags ? resumoTags.custom : 0,
       tagsSemMapa: resumoTags ? resumoTags.semMapa : [],
       // Com as combinações: % das combinações de tela que chegam e têm tela nos mapas; sem elas, pelo nome
-      eventosDocumentados: porTela && porTela.combinacoes
-        ? Math.round(((porTela.combinacoes - porTela.foraDoMapa) / porTela.combinacoes) * 100)
-        : props.length && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
-      porTela,
+      eventosDocumentadosPeloNome: props.length && personalizados.length ? Math.round((documentados / personalizados.length) * 100) : null,
+      combinacoesGa4: combinacoes.length ? combinacoes : null,
+      totalCombinacoes,
       eventosNoAr: props.length ? noAr : null,
       // Mesma conta da aba "Fora do mapa" em Eventos recebidos (o que caiu fica na aba de quedas)
       foraDoMapa: personalizados.filter((l) => l.situacao.aba === 'fora').sort((a, b) => b.total - a.total),
@@ -162,5 +163,29 @@ export function usePainelGovernanca(artifacts: Artifact[], filtrados: Artifact[]
       quedas: conversoes.filter((l) => l.situacao.aba === 'queda'),
       cobertos: props.length ? eventosCobertos(nomesRecebidos, tags) : null,
     };
-  }, [artifacts, filtrados, base, rel, estado, indice, telas]);
+  }), [artifacts, filtrados, base, rel, estado, indice, telas]);
+
+  // Telas no ar: calculada fora da tela e encaixada quando fica pronta
+  const [resumo, setResumo] = useState<{ de: CombinacoesGa4[]; r: ResumoPorTela } | null>(null);
+  const combinacoesGa4 = (calculado as any).combinacoesGa4 as CombinacoesGa4[] | null | undefined;
+  useEffect(() => {
+    if (!combinacoesGa4) return;
+    let vivo = true;
+    resumoPorTela(filtrados || artifacts, combinacoesGa4).then((r) => { if (vivo) setResumo({ de: combinacoesGa4, r }); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [combinacoesGa4, filtrados, artifacts]);
+
+  return useMemo(() => {
+    const { combinacoesGa4: c, totalCombinacoes, eventosDocumentadosPeloNome, ...resto } = calculado as any;
+    const r = c && resumo && resumo.de === c ? resumo.r : null;
+    const porTela = r ? { ...r, combinacoes: totalCombinacoes } : null;
+    return {
+      ...resto,
+      porTela,
+      // Com as combinações: % das combinações de tela que chegam e têm tela nos mapas; sem elas, pelo nome
+      eventosDocumentados: porTela && porTela.combinacoes
+        ? Math.round(((porTela.combinacoes - porTela.foraDoMapa) / porTela.combinacoes) * 100)
+        : eventosDocumentadosPeloNome ?? null,
+    } as PainelGovernanca;
+  }, [calculado, resumo]);
 }
