@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SeletorComBusca } from './ui/SeletorComBusca';
 import { ChevronDown, ChevronRight, X } from 'lucide-react';
 import type { Artifact } from '../types';
 import { isMap } from '../domain/artifacts';
@@ -79,24 +80,19 @@ export const ParameterValuesView: React.FC<{
       <div className="flex flex-wrap items-center gap-2.5">
         <label className="flex items-center gap-2 text-xs text-omni-muted">
           Chave
-          <select value={chave} onChange={(e) => { setChave(e.target.value); setAberto(null); }} className={`${sel} font-mono max-w-[320px]`} aria-label="Chave do parâmetro">
-            {chaves.map((k) => <option key={k} value={k}>{ehCta(k) ? `${k} · CTAs` : k}</option>)}
-          </select>
+          <SeletorComBusca rotulo="Chave do parâmetro" mono ativo={false} className="max-w-[320px]" valor={chave} onChange={(v) => { setChave(v); setAberto(null); }}
+            opcoes={chaves.map((k) => ({ valor: k, rotulo: ehCta(k) ? `${k} · CTAs` : k }))} />
         </label>
         <span className="w-px h-6 bg-omni-line mx-1" />
         <label className="flex items-center gap-2 text-xs text-omni-muted">
           Produto
-          <select value={produto} onChange={(e) => { setProduto(e.target.value); setSubproduto(''); }} className={`${sel} ${produto ? 'border-omni-rubi' : ''}`} aria-label="Produto">
-            <option value="">Todos</option>
-            {porProduto.map((p) => <option key={p.nome} value={p.nome}>{p.nome}</option>)}
-          </select>
+          <SeletorComBusca rotulo="Produto" valor={produto} onChange={(v) => { setProduto(v); setSubproduto(''); }}
+            opcoes={[{ valor: '', rotulo: 'Todos' }, ...porProduto.map((p) => ({ valor: p.nome, rotulo: p.nome }))]} />
         </label>
         <label className="flex items-center gap-2 text-xs text-omni-muted">
           Subproduto
-          <select value={subproduto} onChange={(e) => setSubproduto(e.target.value)} disabled={!produto} className={`${sel} disabled:opacity-50 disabled:cursor-not-allowed`} aria-label="Subproduto">
-            <option value="">Todos</option>
-            {subprodutos.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          <SeletorComBusca rotulo="Subproduto" desabilitado={!produto} valor={subproduto} onChange={setSubproduto}
+            opcoes={[{ valor: '', rotulo: 'Todos' }, ...subprodutos.map((x) => ({ valor: x, rotulo: x }))]} />
         </label>
         {(produto || subproduto) && (
           <button type="button" onClick={() => { setProduto(''); setSubproduto(''); }} className="inline-flex items-center gap-1 text-xs font-semibold text-omni-bordo hover:underline cursor-pointer">

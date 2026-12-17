@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SeletorComBusca } from '../ui/SeletorComBusca';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowDown, ArrowLeft, ArrowUp, BadgeCheck, BookOpen, Check, Clock, Code2, ExternalLink, Map as MapIcon,
@@ -350,11 +351,9 @@ const TrilhaPagina: React.FC<{
             })}
             {editando && fora.length > 0 && (
               <li className="pl-[104px] pt-2">
-                <select value="" disabled={salvando} onChange={(e) => e.target.value && reordenar([...passos.map((p) => p.doc.id), e.target.value])}
-                  className="h-9 w-full px-2.5 bg-white border border-dashed border-omni-line rounded-full text-[13px] text-omni-ink-secondary cursor-pointer">
-                  <option value="">+ Adicionar documento à trilha</option>
-                  {fora.map((p) => <option key={p.doc.id} value={p.doc.id}>{p.doc.titulo}{p.doc.trilha ? ` (está em ${p.doc.trilha})` : ''}</option>)}
-                </select>
+                <SeletorComBusca rotulo="Documentos" placeholder="+ Adicionar documento à trilha" className="w-full" ativo={false} desabilitado={salvando} valor=""
+                  onChange={(v) => v && reordenar([...passos.map((p) => p.doc.id), v])}
+                  opcoes={fora.map((p) => ({ valor: p.doc.id, rotulo: p.doc.titulo, detalhe: p.doc.trilha ? `Está em ${p.doc.trilha}` : undefined }))} />
               </li>
             )}
           </ol>

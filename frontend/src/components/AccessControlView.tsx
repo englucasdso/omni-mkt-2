@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { SeletorComBusca } from './ui/SeletorComBusca';
 import { Plus, Trash2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from './PageHeader';
 
@@ -96,9 +97,8 @@ export const AccessControlView: React.FC = () => {
             </div>
             <div className="flex-[1_1_140px]">
               <label htmlFor="acc-papel" className="block text-xs font-semibold text-omni-ink-secondary mb-1">Papel</label>
-              <select id="acc-papel" className={`${input} w-full cursor-pointer`} value={papel} onChange={(e) => setPapel(e.target.value as Papel)}>
-                {PAPEIS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
-              </select>
+              <SeletorComBusca<Papel> rotulo="Papel" className="w-full" ativo={false} valor={papel} onChange={setPapel}
+                opcoes={PAPEIS.map((p) => ({ valor: p.id as Papel, rotulo: p.rotulo, detalhe: p.descricao }))} />
             </div>
             <button type="submit" disabled={busy} className="h-10 px-4 rounded-lg text-sm font-semibold bg-omni-rubi text-white hover:bg-omni-bordo inline-flex items-center gap-1.5 disabled:opacity-60">
               <Plus className="w-4 h-4" />Liberar acesso
@@ -127,11 +127,10 @@ export const AccessControlView: React.FC = () => {
                         <div className="text-sm font-semibold text-omni-ink truncate">{x.nome || x.email}</div>
                         {x.nome && <div className="text-xs text-omni-muted truncate">{x.email}</div>}
                       </div>
-                      <select value={x.papel || 'leitor'} disabled={busy} onChange={(e) => trocarPapel(x.email, e.target.value as Papel)}
-                        aria-label={`Papel de ${x.email}`} title={PAPEIS.find((p) => p.id === (x.papel || 'leitor'))?.descricao}
-                        className={`h-8 px-2 rounded-lg border text-xs font-semibold cursor-pointer ${x.papel === 'admin' ? 'bg-[#FBE9EC] border-[#F3C9D1] text-omni-bordo' : x.papel === 'editor' ? 'bg-[#EEF4FF] border-[#CFDDFB] text-[#1D4ED8]' : 'bg-white border-omni-line text-omni-ink-secondary'}`}>
-                        {PAPEIS.map((p) => <option key={p.id} value={p.id}>{p.rotulo}</option>)}
-                      </select>
+                      <SeletorComBusca<Papel> rotulo={`Papel de ${x.email}`} desabilitado={busy} ativo={false} valor={(x.papel || 'leitor') as Papel}
+                        onChange={(v) => trocarPapel(x.email, v)}
+                        className={`!h-8 !min-w-[96px] text-xs font-semibold ${x.papel === 'admin' ? '!bg-[#FBE9EC] text-omni-bordo' : x.papel === 'editor' ? '!bg-[#EEF4FF] text-[#1D4ED8]' : 'text-omni-ink-secondary'}`}
+                        opcoes={PAPEIS.map((p) => ({ valor: p.id as Papel, rotulo: p.rotulo, detalhe: p.descricao }))} />
                       {confirm === x.email ? (
                         <span className="flex items-center gap-1.5 text-xs">
                           <button type="button" onClick={() => remove(x.email)} disabled={busy} className="h-7 px-2.5 rounded-md bg-[#C21D33] text-white font-semibold">Remover</button>
