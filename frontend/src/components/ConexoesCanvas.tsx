@@ -16,7 +16,8 @@ type Tipo = 'produto' | 'subproduto' | 'grupo' | 'mapa' | 'documento';
 
 interface ArvoreCtx {
   filhos: (id: string) => Artifact[];
-  fechado: Set<string>;
+  /** Ramos abertos. Abre só com os produtos; vindo de outra tela, abre o caminho até o item. */
+  aberto: Set<string>;
   alternar: (id: string) => void;
   /** Durante a busca: só o que leva a um resultado aparece */
   visivel: ((id: string) => boolean) | null;
@@ -50,7 +51,7 @@ const Linha = ({ h = 14 }: { h?: number }) => (
 const Cartao: React.FC<{ item: Artifact; nivel: number; ctx: ArvoreCtx; filhos: number }> = ({ item, nivel, ctx, filhos }) => {
   const tipo = tipoDe(item, nivel);
   const telas = Array.isArray(item.screens) ? item.screens.length : 0;
-  const aberto = !ctx.fechado.has(item.id);
+  const aberto = ctx.aberto.has(item.id);
   const achado = ctx.achados.has(item.id);
   const atual = ctx.atual === item.id;
   const selecionado = ctx.selecionado === item.id;
@@ -121,7 +122,7 @@ const ListaDescendentes: React.FC<{ itens: Artifact[]; nivel: number; ctx: Arvor
     <ul className="flex flex-col gap-1.5 items-start">
       {mostrar.map((i) => {
         const filhos = ctx.filhos(i.id);
-        const aberto = !ctx.fechado.has(i.id) || Boolean(ctx.visivel);
+        const aberto = ctx.aberto.has(i.id) || Boolean(ctx.visivel);
         return (
           <li key={i.id} className="flex flex-col items-start">
             <Cartao item={i} nivel={nivel} ctx={ctx} filhos={filhos.length} />
@@ -140,7 +141,7 @@ const ListaDescendentes: React.FC<{ itens: Artifact[]; nivel: number; ctx: Arvor
 /** Um ramo: o cartão e, embaixo, os filhos lado a lado (produto) ou empilhados (subproduto). */
 const Ramo: React.FC<{ item: Artifact; nivel: number; ctx: ArvoreCtx }> = ({ item, nivel, ctx }) => {
   const filhos = ctx.filhos(item.id);
-  const aberto = !ctx.fechado.has(item.id) || Boolean(ctx.visivel);
+  const aberto = ctx.aberto.has(item.id) || Boolean(ctx.visivel);
   const mostrar = ctx.visivel ? filhos.filter((f) => ctx.visivel!(f.id)) : filhos;
 
   return (
@@ -191,7 +192,7 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
   onOpenJourney,
 }) => {
   const area = useRef<HTMLDivElement>(null);
-  const [fechado, setFechado] = useState<Set<string>>(() => new Set());
+  const [aberto, setAberto] = useState<Set<string>>(() => new Set());
   const [busca, setBusca] = useState('');
   const termo = norm(useDeferredValue(busca));
   const [posicao, setPosicao] = useState(0);
@@ -296,18 +297,14 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
     }
     setNaoAchou(false);
     setBusca('');
-    const abrir = ancestrais(targetArtifactId);
-    setFechado((f) => {
-      const n = new Set(f);
-      abrir.forEach((x) => n.delete(x));
-      return n;
-    });
+    // Abre só o caminho até o item pedido
+    setAberto(new Set(ancestrais(targetArtifactId)));
     onSelectItem?.(targetArtifactId);
     rolarAte(targetArtifactId);
   }, [targetArtifactId, targetRequestKey, data.length, porId, ancestrais, onSelectItem, rolarAte]);
 
   const alternar = useCallback((id: string) => {
-    setFechado((f) => {
+    setAberto((f) => {
       const n = new Set(f);
       if (n.has(id)) n.delete(id);
       else n.add(id);
@@ -315,11 +312,34 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
     });
   }, []);
 
-  const tudoFechado = produtos.length > 0 && produtos.every((p) => fechado.has(p.id));
+  const algoAberto = aberto.size > 0;
+
+  // Arrastar com o mouse para navegar (o trackpad e a rolagem já funcionam na área)
+  const arraste = useRef<{ x: number; y: number; l: number; t: number; id: number } | null>(null);
+  const comecarArrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, input')) return;
+    const el = area.current;
+    if (!el) return;
+    arraste.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, id: e.pointerId };
+    el.setPointerCapture(e.pointerId);
+  };
+  const arrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    const a = arraste.current;
+    const el = area.current;
+    if (!a || !el) return;
+    el.scrollLeft = a.l - (e.clientX - a.x);
+    el.scrollTop = a.t - (e.clientY - a.y);
+  };
+  const pararArrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (arraste.current) area.current?.releasePointerCapture(arraste.current.id);
+    arraste.current = null;
+    void e;
+  };
 
   const ctx: ArvoreCtx = {
     filhos,
-    fechado,
+    aberto,
     alternar,
     visivel: buscando ? (id) => caminho.has(id) : null,
     achados,
@@ -396,18 +416,26 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
           ) : (
             <button
               type="button"
-              onClick={() => setFechado(tudoFechado ? new Set() : new Set(produtos.map((p) => p.id)))}
+              onClick={() => setAberto(algoAberto ? new Set() : new Set(Array.from(porPai.keys())))}
               className="text-[11px] font-medium text-omni-ink-secondary hover:text-omni-bordo whitespace-nowrap cursor-pointer"
             >
-              {tudoFechado ? 'Abrir tudo' : 'Recolher tudo'}
+              {algoAberto ? 'Recolher tudo' : 'Abrir tudo'}
             </button>
           )}
         </div>
       </div>
 
       {/* Árvore */}
-      <div ref={area} className="w-full overflow-x-auto pb-6">
-        <div className="min-w-fit flex flex-col items-center px-2">
+      <div
+        ref={area}
+        onPointerDown={comecarArrastar}
+        onPointerMove={arrastar}
+        onPointerUp={pararArrastar}
+        onPointerCancel={pararArrastar}
+        className="w-full h-[calc(100vh-300px)] min-h-[460px] overflow-auto custom-scrollbar rounded-2xl border border-omni-line bg-omni-mist/40 cursor-grab active:cursor-grabbing select-none"
+        style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.25) 1px, transparent 1px)', backgroundSize: '22px 22px' }}
+      >
+        <div className="min-w-full w-max flex flex-col items-center p-8">
           {raiz && (
             <>
               <div className="rounded-[12px] border border-omni-line bg-white dark:bg-slate-900 px-4 py-2 text-center">
@@ -422,7 +450,7 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
               {buscando ? 'Nenhum produto, subproduto ou mapa com esse nome.' : 'A árvore está vazia. Rode a atualização do Confluence.'}
             </p>
           ) : (
-            <div className={`flex flex-wrap justify-center items-start gap-x-8 gap-y-10 pt-6 w-full ${raiz ? 'border-t border-omni-line' : ''}`}>
+            <div className={`flex flex-wrap justify-center items-start gap-x-6 gap-y-8 pt-6 max-w-[1180px] ${raiz ? 'border-t border-omni-line' : ''}`}>
               {produtosVisiveis.map((p) => (
                 <Ramo key={p.id} item={p} nivel={0} ctx={ctx} />
               ))}
