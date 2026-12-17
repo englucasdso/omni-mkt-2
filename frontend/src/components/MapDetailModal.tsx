@@ -134,6 +134,17 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
     return { s, i, chave: chaveDaTela(s, i), status: normalizarStatus(s.status || s.status_raw), tipo, valores, nome };
   }), [telas]);
 
+  // Telas agrupadas pela etapa (seção da página), na ordem em que aparecem no mapa
+  const etapas = useMemo(() => {
+    const out: { nome: string; linhas: typeof linhas }[] = [];
+    for (const l of linhas) {
+      const nome = (l.s.section || '').replace(/\s+/g, ' ').trim();
+      const ult = out[out.length - 1];
+      if (ult && ult.nome === nome) ult.linhas.push(l); else out.push({ nome, linhas: [l] });
+    }
+    return out;
+  }, [linhas]);
+
   // Cada parâmetro do mapa: telas em que aparece, valores e o que pede atenção
   const parametros = useMemo(() => {
     if (!item) return [];
@@ -309,51 +320,69 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
               </div>
 
               {visao === 'telas' ? (
-                <ul className="divide-y divide-omni-line rounded-xl ring-1 ring-inset ring-omni-line overflow-hidden">
-                  {linhas.map((l) => {
-                    const aberta = !!abertas[l.chave];
-                    const valores = IDENTIFICAM.filter((k) => l.valores[k]);
-                    return (
-                      <li key={l.chave} data-tela={l.chave}>
-                        <button type="button" onClick={() => setAbertas((a) => ({ ...a, [l.chave]: !a[l.chave] }))} aria-expanded={aberta}
-                          className={`w-full flex items-start gap-3 px-4 py-3 text-left cursor-pointer ${aberta ? 'bg-[#FAFAFB]' : 'hover:bg-[#FAFAFB]'}`}>
-                          <span className="w-8 shrink-0 pt-0.5 text-[12px] font-semibold text-omni-muted tabular-nums">#{(l.s.screen_index ?? l.i) + 1}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                              <SituacaoTela status={l.status} />
-                              {l.tipo && (
-                                <span className="inline-flex items-center gap-1 text-[12px] text-omni-ink-secondary">
-                                  {l.tipo === 'interacao' ? <MousePointerClick className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                                  {l.tipo === 'interacao' ? 'Interação' : 'Visualização'}
+                <div>
+                  {etapas.map((et, k) => {
+                    const comLinha = etapas.length > 1 || !!et.nome;
+                    const ultima = k === etapas.length - 1;
+                    const lista = (
+                      <ul className="divide-y divide-omni-line rounded-xl ring-1 ring-inset ring-omni-line overflow-hidden">
+                        {et.linhas.map((l) => {
+                          const aberta = !!abertas[l.chave];
+                          const valores = IDENTIFICAM.filter((c) => l.valores[c]);
+                          return (
+                            <li key={l.chave} data-tela={l.chave}>
+                              <button type="button" onClick={() => setAbertas((a) => ({ ...a, [l.chave]: !a[l.chave] }))} aria-expanded={aberta}
+                                className={`w-full flex items-center gap-4 px-4 py-2.5 text-left cursor-pointer ${aberta ? 'bg-[#FAFAFB]' : 'hover:bg-[#FAFAFB]'}`}>
+                                <span className="w-9 shrink-0 text-[12px] font-semibold text-omni-muted tabular-nums">#{(l.s.screen_index ?? l.i) + 1}</span>
+                                <span className="w-[110px] shrink-0"><SituacaoTela status={l.status} /></span>
+                                <span className="flex-1 min-w-0 inline-flex items-center gap-1.5 text-[12.5px] text-omni-ink-secondary">
+                                  {l.tipo === 'interacao' ? <MousePointerClick className="w-3.5 h-3.5" /> : l.tipo === 'visualizacao' ? <Eye className="w-3.5 h-3.5" /> : null}
+                                  {l.tipo === 'interacao' ? 'Interação' : l.tipo === 'visualizacao' ? 'Visualização' : ''}
                                 </span>
+                                <ChevronDown className={`w-4 h-4 shrink-0 text-omni-muted transition-transform ${aberta ? 'rotate-180' : ''}`} aria-hidden="true" />
+                              </button>
+                              {aberta && (
+                                <div className="px-4 pb-4 pl-[68px] space-y-2.5 bg-[#FAFAFB]">
+                                  {valores.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {valores.map((c) => (
+                                        <span key={c} className="inline-flex items-center h-6 px-2 rounded-md bg-[rgba(118,118,128,0.08)] text-[11.5px] font-mono text-omni-ink-secondary max-w-[260px]">
+                                          <span className="text-omni-muted">{c}:</span>&nbsp;<span className="truncate text-omni-ink">{l.valores[c]}</span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {l.s.instruction && l.s.instruction !== et.nome && <p className="text-[12.5px] text-omni-ink-secondary">{l.s.instruction}</p>}
+                                  {(l.s.snippets || []).map((sn, j) => (
+                                    <Codigo key={sn.snippet_id || j} sn={sn} ancora={l.chave} indice={j} destaque={destaque === `${l.chave}:${j}`} />
+                                  ))}
+                                  {(l.s.snippets || []).length === 0 && <p className="text-[12.5px] text-omni-muted">Esta tela não tem código de disparo.</p>}
+                                </div>
                               )}
-                              {l.nome && <span className="text-[13px] text-omni-ink truncate max-w-[420px]">{l.nome}</span>}
-                            </span>
-                            {valores.length > 0 && (
-                              <span className="mt-1.5 flex flex-wrap gap-1">
-                                {valores.map((k) => (
-                                  <span key={k} className="inline-flex items-center h-6 px-2 rounded-md bg-[rgba(118,118,128,0.08)] text-[11.5px] font-mono text-omni-ink-secondary max-w-[260px]">
-                                    <span className="text-omni-muted">{k}:</span>&nbsp;<span className="truncate text-omni-ink">{l.valores[k]}</span>
-                                  </span>
-                                ))}
-                              </span>
-                            )}
-                          </span>
-                          <ChevronDown className={`w-4 h-4 mt-1 shrink-0 text-omni-muted transition-transform ${aberta ? 'rotate-180' : ''}`} aria-hidden="true" />
-                        </button>
-                        {aberta && (
-                          <div className="px-4 pb-4 pl-[60px] space-y-2.5 bg-[#FAFAFB]">
-                            {l.s.instruction && l.s.instruction !== l.nome && <p className="text-[12.5px] text-omni-ink-secondary">{l.s.instruction}</p>}
-                            {(l.s.snippets || []).map((sn, k) => (
-                              <Codigo key={sn.snippet_id || k} sn={sn} ancora={l.chave} indice={k} destaque={destaque === `${l.chave}:${k}`} />
-                            ))}
-                            {(l.s.snippets || []).length === 0 && <p className="text-[12.5px] text-omni-muted">Esta tela não tem código de disparo.</p>}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    );
+                    if (!comLinha) return <div key={k}>{lista}</div>;
+                    // Opção B (aprovada em 17/12): as etapas viram marcos de uma linha do tempo bordô
+                    return (
+                      <div key={k} className="flex gap-3.5">
+                        <div className="flex flex-col items-center w-4 shrink-0" aria-hidden="true">
+                          <span className="mt-[3px] w-3.5 h-3.5 rounded-full bg-white border-[3px] border-[#A30B2B]" />
+                          <span className={`flex-1 w-[2px] ${ultima ? 'bg-transparent' : 'bg-[#F3C9D1]'}`} />
+                        </div>
+                        <div className="flex-1 min-w-0 pb-5">
+                          <div className="flex items-baseline gap-2 mb-2">
+                            <h4 className="text-[12.5px] font-bold tracking-[0.01em] text-[#A30B2B] uppercase">{et.nome || 'Sem etapa'}</h4>
+                            <span className="text-[11.5px] text-omni-muted">{et.linhas.length} {et.linhas.length === 1 ? 'tela' : 'telas'}</span>
                           </div>
-                        )}
-                      </li>
+                          {lista}
+                        </div>
+                      </div>
                     );
                   })}
-                </ul>
+                </div>
               ) : (
                 <ul className="divide-y divide-omni-line rounded-xl ring-1 ring-inset ring-omni-line overflow-hidden">
                   {paramsVisiveis.map((p) => {
