@@ -11,7 +11,7 @@ import {
 } from '../domain/health/documentationHealth';
 import { STATUS_CONFIGS } from '../domain/status';
 import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
-import { Segmento } from './ui/Botao';
+import { Segmento, classeBotao } from './ui/Botao';
 
 interface Props {
   artifacts: Artifact[];
@@ -36,58 +36,10 @@ const KIND_HEX: Record<HealthKind, string> = {
   PARADO: NEUTRAL_BAR,
 };
 
-const Panel: React.FC<{ title: string; hint?: React.ReactNode; className?: string; children: React.ReactNode }> = ({
-  title,
-  hint,
-  className = '',
-  children,
-}) => (
-  <section className={`panel min-w-0 p-6 space-y-4 ${className}`}>
-    <div className="flex items-start justify-between gap-3">
-      <h3 className="text-base font-heading font-bold text-omni-ink">{title}</h3>
-      {hint}
-    </div>
-    {children}
-  </section>
-);
-
-const Bars: React.FC<{
-  rows: Array<{ key: string; label: string; value: number; detail?: string; ids: string[] }>;
-  color: string;
-  unit: [string, string];
-  onClick: (label: string, ids: string[]) => void;
-}> = ({ rows, color, unit, onClick }) => {
-  const max = Math.max(...rows.map((r) => r.value), 1);
-  if (!rows.length) return <p className="text-xs text-omni-muted">Nada nesta situação.</p>;
-  return (
-    <div className="space-y-1">
-      {rows.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          onClick={() => onClick(r.label, r.ids)}
-          disabled={!r.ids.length}
-          title={`${r.label}: ${fmt(r.value)} ${r.value === 1 ? unit[0] : unit[1]}${r.detail ? `, ${r.detail}` : ''}`}
-          className="w-full flex items-center gap-3 py-1.5 px-1 rounded-lg text-left hover:bg-omni-mist disabled:hover:bg-transparent cursor-pointer disabled:cursor-default group"
-        >
-          <span className="w-44 shrink-0 text-xs text-omni-ink truncate group-hover:text-omni-bordo">{r.label}</span>
-          <span className="flex-1 h-2 rounded-full bg-omni-mist overflow-hidden">
-            <span className="block h-full rounded-full" style={{ width: `${(r.value / max) * 100}%`, background: color }} />
-          </span>
-          <span className="w-16 shrink-0 text-right text-xs font-semibold text-omni-ink tabular-nums">{fmt(r.value)}</span>
-          {r.detail !== undefined && (
-            <span className="w-20 shrink-0 text-right text-[11px] text-omni-muted tabular-nums">{r.detail}</span>
-          )}
-        </button>
-      ))}
-    </div>
-  );
-};
-
 export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays, wasteDays, product, onOpenMap, onDrillDown }) => {
   const [showHelp, setShowHelp] = useState(false);
   const noDestino = useNoDestino('saude');
-  const [groupBy, setGroupBy] = useState<'produto' | 'responsavel'>('produto');
+  const [groupBy, setGroupBy] = useState<'produto' | 'responsavel'>('responsavel');
   const [kindFilter, setKindFilter] = useState<HealthKind | 'TODOS'>('TODOS');
   const [showAll, setShowAll] = useState(false);
 
@@ -100,9 +52,31 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
     [scoped, staleDays, wasteDays]
   );
 
-  const drill = (label: string, ids: string[]) => ids.length && onDrillDown(label, ids, 'cards');
 
-  const listAll = kindFilter === 'TODOS' ? report.items : report.items.filter((i) => i.kind === kindFilter);
+  const [dono, setDono] = useState<string | null>(null);
+  // Fila: o mais grave primeiro (desperdício, correção esquecida, parado) e, dentro, o mais antigo
+  const GRAVIDADE: Record<HealthKind, number> = { DESPERDICIO: 0, CORRECAO_ESQUECIDA: 1, PARADO: 2 };
+  const daSituacao = useMemo(() => (kindFilter === 'TODOS' ? report.items : report.items.filter((i) => i.kind === kindFilter))
+    .slice().sort((a, b) => GRAVIDADE[a.kind] - GRAVIDADE[b.kind] || b.days - a.days), [report, kindFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chaveDono = (i: { produto: string; responsavel: string }) => (groupBy === 'produto' ? i.produto : i.responsavel);
+  const listAll = dono ? daSituacao.filter((i) => chaveDono(i) === dono) : daSituacao;
+  const ranking = useMemo(() => {
+    const m = new Map<string, { nome: string; mapas: number; telas: number }>();
+    for (const i of daSituacao) {
+      const k = chaveDono(i) || 'Sem responsável';
+      const g = m.get(k) || { nome: k, mapas: 0, telas: 0 };
+      g.mapas += 1; g.telas += (i.novo || 0) + (i.correcao || 0);
+      m.set(k, g);
+    }
+    return [...m.values()].sort((a, b) => b.mapas - a.mapas || b.telas - a.telas);
+  }, [daSituacao, groupBy]); // eslint-disable-line react-hooks/exhaustive-deps
+  const emDia = Math.max(0, report.evaluated - report.items.length);
+  const partes = [
+    { id: 'EM_DIA', titulo: 'Em dia', n: emDia, cor: STATUS_CONFIGS.VALIDADO.hex, detalhe: 'nada a fazer' },
+    { id: 'DESPERDICIO', titulo: 'Desperdício', n: report.byKind.DESPERDICIO.ids.length, cor: KIND_HEX.DESPERDICIO, detalhe: `${fmt(report.wasteScreens)} telas nunca validadas` },
+    { id: 'CORRECAO_ESQUECIDA', titulo: 'Correção esquecida', n: report.byKind.CORRECAO_ESQUECIDA.ids.length, cor: KIND_HEX.CORRECAO_ESQUECIDA, detalhe: `${fmt(report.byKind.CORRECAO_ESQUECIDA.screens)} telas paradas em correção` },
+    { id: 'PARADO', titulo: 'Parado', n: report.byKind.PARADO.ids.length, cor: KIND_HEX.PARADO, detalhe: `${fmt(report.byKind.PARADO.screens)} telas em Novo sem andar` },
+  ];
   // Ordenar clicando no título da coluna (vale para a lista inteira, antes do "ver todos")
   const ordem = useOrdenacao(listAll, {
     mapa: (i) => i.title, produto: (i) => i.produto, responsavel: (i) => i.responsavel, dias: (i) => i.days,
@@ -110,25 +84,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
   });
   const titulo = tituloDe(ordem);
   const list = showAll ? ordem.ordenada : ordem.ordenada.slice(0, 25);
-  const groups: HealthGroup[] = groupBy === 'produto' ? report.wasteByProduct : report.wasteByOwner;
 
-  const tiles: Array<{ kind: HealthKind; title: string; detail: string }> = [
-    {
-      kind: 'DESPERDICIO',
-      title: 'Desperdício',
-      detail: `${fmt(report.wasteScreens)} telas criadas e nunca validadas, sem atualização há mais de ${wasteDays} dias`,
-    },
-    {
-      kind: 'CORRECAO_ESQUECIDA',
-      title: 'Correção esquecida',
-      detail: `${fmt(report.byKind.CORRECAO_ESQUECIDA.screens)} telas em Correção ou Novo, paradas há mais de ${staleDays} dias`,
-    },
-    {
-      kind: 'PARADO',
-      title: 'Parado',
-      detail: `${fmt(report.byKind.PARADO.screens)} telas em Novo, sem atualização há mais de ${staleDays} dias`,
-    },
-  ];
 
   return (
     <div className="space-y-6 pb-16">
@@ -221,149 +177,147 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
         )}
       </div>
 
-      {/* Números principais: clique abre os mapas em Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {tiles.map((t) => {
-          const ids = report.byKind[t.kind].ids;
-          return (
-            <button
-              key={t.kind}
-              type="button"
-              disabled={!ids.length}
-              onClick={() => drill(`${t.title} (Saúde dos mapas)`, ids)}
-              className={`panel p-5 min-w-0 text-left ${ids.length ? 'cursor-pointer hover:border-omni-bordo/30' : 'cursor-default'}`}
-            >
-              <p className="text-xs font-medium text-omni-muted flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full" style={{ background: KIND_HEX[t.kind] }} aria-hidden="true" />
-                {t.title}
-              </p>
-              <p className="kpi-number text-3xl font-bold text-omni-ink tabular-nums mt-1">
-                {fmt(ids.length)}
-                <span className="text-sm font-medium text-omni-muted ml-1.5">
-                  {ids.length === 1 ? 'mapa' : 'mapas'} ({pct(ids.length, report.evaluated)}%)
-                </span>
-              </p>
-              <p className="text-[11.5px] text-omni-muted mt-1.5 leading-snug">{t.detail}</p>
-            </button>
-          );
-        })}
-      </div>
-
-      <p className="text-xs text-omni-muted -mt-2">
-        {fmt(report.evaluated)} mapas com telas avaliados. Cada mapa entra numa só situação, a mais grave.
-        {report.withoutDate > 0 && ` ${fmt(report.withoutDate)} mapas sem data de atualização ficaram de fora.`}
-      </p>
-
-      {/* Onde e há quanto tempo está o desperdício */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Panel
-          title="Onde está o desperdício"
-          className="lg:col-span-7"
-          hint={
-            <Segmento<'produto' | 'responsavel'> rotulo="Agrupar desperdício por" valor={groupBy} onChange={setGroupBy}
-              opcoes={[{ id: 'produto', rotulo: 'Produto' }, { id: 'responsavel', rotulo: 'Responsável' }]} />
-          }
-        >
-          <p className="text-xs text-omni-muted -mt-2">Mapas em desperdício e quantas telas eles somam. Clique para abrir os mapas.</p>
-          <Bars
-            rows={groups.slice(0, 10).map((g) => ({
-              key: g.name,
-              label: g.name,
-              value: g.ids.length,
-              detail: `${fmt(g.screens)} telas`,
-              ids: g.ids,
-            }))}
-            color={KIND_HEX.DESPERDICIO}
-            unit={['mapa', 'mapas']}
-            onClick={(label, ids) => drill(`Desperdício: ${label}`, ids)}
-          />
-        </Panel>
-
-        <Panel title="Há quanto tempo" className="lg:col-span-5">
-          <p className="text-xs text-omni-muted -mt-2">Tempo sem atualização dos mapas em desperdício.</p>
-          <Bars
-            rows={report.wasteAge.map((b) => ({ key: b.id, label: b.label, value: b.ids.length, ids: b.ids }))}
-            color={NEUTRAL_BAR}
-            unit={['mapa', 'mapas']}
-            onClick={(label, ids) => drill(`Desperdício há ${label.toLowerCase()}`, ids)}
-          />
-        </Panel>
-      </div>
-
-      {/* Lista para revisar */}
-      <Panel
-        title="Mapas para revisar"
-        hint={<span className="text-xs text-omni-muted">Do mais antigo para o mais recente</span>}
-      >
-        <Segmento<HealthKind | 'TODOS'> className="-mt-1" valor={kindFilter} onChange={(k) => { setKindFilter(k); setShowAll(false); }}
-          opcoes={(['TODOS', 'DESPERDICIO', 'CORRECAO_ESQUECIDA', 'PARADO'] as const).map((k) => ({ id: k, rotulo: k === 'TODOS' ? 'Todos' : HEALTH_KIND_LABEL[k] }))} />
-
-        {list.length === 0 ? (
-          <p className="text-sm text-omni-muted py-6 text-center">Nenhum mapa nesta situação com os limites escolhidos.</p>
-        ) : (
-          <div className="overflow-x-auto -mx-2">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-left text-omni-muted border-b border-omni-line">
-                  {titulo('mapa', 'Mapa', { className: 'font-medium py-2 px-2' })}
-                  {titulo('produto', 'Produto', { className: 'font-medium py-2 px-2' })}
-                  {titulo('responsavel', 'Responsável', { className: 'font-medium py-2 px-2' })}
-                  {titulo('dias', 'Sem atualizar', { className: 'font-medium py-2 px-2 whitespace-nowrap' })}
-                  {titulo('telas', 'Telas', { className: 'font-medium py-2 px-2 text-right whitespace-nowrap', direita: true })}
-                  {titulo('pendentes', 'Pendentes', { className: 'font-medium py-2 px-2 whitespace-nowrap' })}
-                  {titulo('situacao', 'Situação', { className: 'font-medium py-2 px-2' })}
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((it) => (
-                  <tr
-                    key={it.id}
-                    onClick={() => onOpenMap(it.artifact, undefined, [{ label: HEALTH_KIND_LABEL[it.kind], hex: KIND_HEX[it.kind] }])}
-                    className="border-b border-omni-line-subtle hover:bg-omni-mist cursor-pointer group"
-                  >
-                    <td className="py-2 px-2 max-w-[340px]">
-                      <span className="block truncate font-medium text-omni-ink group-hover:text-omni-bordo" title={it.title}>
-                        {it.title}
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-omni-ink-secondary whitespace-nowrap">{it.produto}</td>
-                    <td className="py-2 px-2 text-omni-ink-secondary max-w-[180px]">
-                      <span className="block truncate" title={it.responsavel}>
-                        {it.responsavel}
-                      </span>
-                    </td>
-                    <td className="py-2 px-2 text-omni-ink-secondary whitespace-nowrap tabular-nums">{formatAge(it.days)}</td>
-                    <td className="py-2 px-2 text-right tabular-nums text-omni-ink-secondary">
-                      {fmt(it.validated)}/{fmt(it.totalScreens)} validadas
-                    </td>
-                    <td className="py-2 px-2 whitespace-nowrap tabular-nums text-omni-ink-secondary">
-                      {[it.novo ? `${fmt(it.novo)} Novo` : '', it.correcao ? `${fmt(it.correcao)} Correção` : '']
-                        .filter(Boolean)
-                        .join(' | ')}
-                    </td>
-                    <td className="py-2 px-2 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5 text-omni-ink">
-                        <span className="w-2 h-2 rounded-full" style={{ background: KIND_HEX[it.kind] }} aria-hidden="true" />
-                        {HEALTH_KIND_LABEL[it.kind]}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {/* Situação de todos os mapas avaliados, numa barra só: cada parte filtra a fila abaixo */}
+      <section className="panel p-6">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[13px] font-medium text-omni-ink-secondary">Mapas em dia</p>
+            <p className="mt-0.5 flex items-baseline gap-2">
+              <span className="kpi-number text-[40px] leading-none font-bold text-omni-ink tabular-nums">{pct(emDia, report.evaluated)}%</span>
+              <span className="text-[13px] text-omni-ink-secondary">{fmt(emDia)} de {fmt(report.evaluated)} mapas com telas</span>
+            </p>
           </div>
+          <p className="text-[12.5px] text-omni-muted max-w-[420px] text-right">
+            Em dia: atualizado nos últimos {staleDays} dias ou com todas as telas validadas. Clique numa situação para ver os mapas.
+          </p>
+        </div>
+        <div className="mt-4 flex h-3 rounded-full overflow-hidden gap-[2px] bg-[rgba(118,118,128,0.12)]" aria-hidden="true">
+          {partes.filter((p) => p.n > 0).map((p) => (
+            <span key={p.id} style={{ width: `${(p.n / Math.max(1, report.evaluated)) * 100}%`, background: p.cor }} />
+          ))}
+        </div>
+        <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {partes.map((p) => {
+            const ativa = p.id !== 'EM_DIA' && kindFilter === p.id;
+            return (
+              <button key={p.id} type="button" disabled={p.id === 'EM_DIA' || p.n === 0}
+                onClick={() => { setKindFilter(ativa ? 'TODOS' : (p.id as HealthKind)); setShowAll(false); }}
+                aria-pressed={ativa}
+                className={`text-left rounded-xl px-3.5 py-3 transition-colors ${ativa ? 'bg-[#FFF1F3] ring-1 ring-inset ring-[#A30B2B]/40' : 'bg-[rgba(118,118,128,0.06)] hover:bg-[rgba(118,118,128,0.12)]'} ${p.id === 'EM_DIA' || p.n === 0 ? 'cursor-default hover:bg-[rgba(118,118,128,0.06)]' : 'cursor-pointer'}`}>
+                <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-omni-ink">
+                  <span className="w-2 h-2 rounded-full" style={{ background: p.cor }} aria-hidden="true" />{p.titulo}
+                </span>
+                <span className="mt-1 block text-[22px] font-bold text-omni-ink tabular-nums leading-tight">{fmt(p.n)}</span>
+                <span className="block text-[11.5px] text-omni-muted leading-snug">{p.detalhe}</span>
+              </button>
+            );
+          })}
+        </div>
+        {report.withoutDate > 0 && (
+          <p className="mt-3 text-[11.5px] text-omni-muted">{fmt(report.withoutDate)} mapas sem data de atualização ficaram de fora.</p>
         )}
+      </section>
 
-        {listAll.length > 25 && (
-          <button
-            type="button"
-            onClick={() => setShowAll((v) => !v)}
-            className="text-xs font-semibold text-omni-ink-secondary hover:text-omni-bordo cursor-pointer"
-          >
-            {showAll ? 'Mostrar só os 25 primeiros' : `Mostrar todos (${fmt(listAll.length)})`}
-          </button>
-        )}
-      </Panel>
+      {/* Fila de revisão + quem precisa agir */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <section className="panel p-6 xl:col-span-8 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-heading font-bold text-omni-ink">Fila de revisão</h3>
+              <p className="text-[12.5px] text-omni-muted mt-0.5">O mais grave e mais antigo primeiro. Clique no mapa para ver as telas.</p>
+            </div>
+            {(kindFilter !== 'TODOS' || dono) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {kindFilter !== 'TODOS' && (
+                  <span className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-[#FFF1F3] text-[12px] font-medium text-[#8E0B26] ring-1 ring-inset ring-[#A30B2B]/25">
+                    {HEALTH_KIND_LABEL[kindFilter]}
+                    <button type="button" onClick={() => setKindFilter('TODOS')} aria-label="Tirar filtro de situação" className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-[#A30B2B]/10 cursor-pointer"><X className="w-3 h-3" /></button>
+                  </span>
+                )}
+                {dono && (
+                  <span className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full bg-[#FFF1F3] text-[12px] font-medium text-[#8E0B26] ring-1 ring-inset ring-[#A30B2B]/25 max-w-[240px]">
+                    <span className="truncate">{groupBy === 'produto' ? 'Produto' : 'Responsável'}: {dono}</span>
+                    <button type="button" onClick={() => setDono(null)} aria-label="Tirar filtro" className="w-5 h-5 rounded-full flex items-center justify-center hover:bg-[#A30B2B]/10 cursor-pointer"><X className="w-3 h-3" /></button>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {list.length === 0 ? (
+            <p className="text-sm text-omni-muted py-10 text-center">Nenhum mapa para revisar com esses filtros.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto -mx-2">
+              <table className="w-full text-[12.5px]">
+                <thead>
+                  <tr className="text-left text-omni-muted border-b border-omni-line">
+                    {titulo('situacao', 'Situação', { className: 'font-medium py-2 px-2' })}
+                    {titulo('mapa', 'Mapa', { className: 'font-medium py-2 px-2' })}
+                    {titulo('responsavel', 'Responsável', { className: 'font-medium py-2 px-2' })}
+                    {titulo('dias', 'Sem atualizar', { className: 'font-medium py-2 px-2 whitespace-nowrap' })}
+                    {titulo('pendentes', 'Telas pendentes', { className: 'font-medium py-2 px-2 whitespace-nowrap text-right', direita: true })}
+                  </tr>
+                </thead>
+                <tbody>
+                  {list.map((it) => (
+                    <tr key={it.id}
+                      onClick={() => onOpenMap(it.artifact, undefined, [{ label: HEALTH_KIND_LABEL[it.kind], hex: KIND_HEX[it.kind] }])}
+                      className="border-b border-omni-line-subtle hover:bg-[#FAFAFB] cursor-pointer group">
+                      <td className="py-2.5 px-2 whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-omni-ink-secondary">
+                          <span className="w-2 h-2 rounded-full" style={{ background: KIND_HEX[it.kind] }} aria-hidden="true" />
+                          {HEALTH_KIND_LABEL[it.kind]}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-2 max-w-[320px]">
+                        <span className="block truncate font-medium text-omni-ink group-hover:text-[#A30B2B]" title={it.title}>{it.title}</span>
+                        <span className="block truncate text-[11.5px] text-omni-muted">{it.produto}{it.subproduto && it.subproduto !== '—' ? ` · ${it.subproduto}` : ''}</span>
+                      </td>
+                      <td className="py-2.5 px-2 text-omni-ink-secondary max-w-[160px]"><span className="block truncate" title={it.responsavel}>{it.responsavel}</span></td>
+                      <td className={`py-2.5 px-2 whitespace-nowrap tabular-nums ${it.days >= 365 ? 'font-semibold text-[#B45309]' : 'text-omni-ink-secondary'}`}>{formatAge(it.days)}</td>
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap tabular-nums text-omni-ink-secondary">
+                        {fmt((it.novo || 0) + (it.correcao || 0))} de {fmt(it.totalScreens)}
+                        <span className="block text-[11px] text-omni-muted">{[it.correcao ? `${fmt(it.correcao)} correção` : '', it.novo ? `${fmt(it.novo)} novo` : ''].filter(Boolean).join(' · ')}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {listAll.length > 25 && (
+            <button type="button" onClick={() => setShowAll((v) => !v)} className={`${classeBotao('discreto')} mt-3`}>
+              {showAll ? 'Mostrar só os 25 primeiros' : `Mostrar todos (${fmt(listAll.length)})`}
+            </button>
+          )}
+        </section>
+
+        <section className="panel p-6 xl:col-span-4 min-w-0 self-start">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-base font-heading font-bold text-omni-ink">Quem precisa agir</h3>
+            <Segmento<'produto' | 'responsavel'> rotulo="Agrupar por" valor={groupBy} onChange={(v) => { setGroupBy(v); setDono(null); }}
+              opcoes={[{ id: 'responsavel', rotulo: 'Pessoa' }, { id: 'produto', rotulo: 'Produto' }]} />
+          </div>
+          <p className="text-[12.5px] text-omni-muted mt-1">Mapas na fila {kindFilter === 'TODOS' ? '' : `(${HEALTH_KIND_LABEL[kindFilter].toLowerCase()}) `}por {groupBy === 'produto' ? 'produto' : 'responsável'}. Clique para filtrar a fila.</p>
+          <ul className="mt-3 space-y-0.5">
+            {ranking.slice(0, 12).map((g, i) => {
+              const ativo = dono === g.nome;
+              return (
+                <li key={g.nome}>
+                  <button type="button" onClick={() => { setDono(ativo ? null : g.nome); setShowAll(false); }} aria-pressed={ativo}
+                    className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-left cursor-pointer ${ativo ? 'bg-[#FFF1F3]' : 'hover:bg-[rgba(118,118,128,0.08)]'}`}>
+                    <span className="w-5 text-[11.5px] text-omni-muted tabular-nums">{i + 1}</span>
+                    <span className={`flex-1 min-w-0 truncate text-[13px] ${ativo ? 'font-semibold text-[#8E0B26]' : 'text-omni-ink'}`}>{g.nome}</span>
+                    <span className="text-[13px] font-semibold text-omni-ink tabular-nums">{fmt(g.mapas)}</span>
+                    <span className="w-[74px] text-right text-[11.5px] text-omni-muted tabular-nums">{fmt(g.telas)} telas</span>
+                  </button>
+                </li>
+              );
+            })}
+            {ranking.length === 0 && <li className="py-6 text-center text-[13px] text-omni-muted">Ninguém com mapa na fila.</li>}
+          </ul>
+        </section>
+      </div>
     </div>
   );
 };
