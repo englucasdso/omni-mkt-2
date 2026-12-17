@@ -12,11 +12,28 @@ import {
   FilterSearchableSingle, 
   FilterMultiSelectSearchable 
 } from './SidebarFilterPopover';
+import { BotaoFiltros, FilterToggle, EtiquetasAtivas, type FiltroAtivo } from './SidebarFilterPopover';
+import { createPortal } from 'react-dom';
 
 import { CardFilters, CardFilterOptions, countCardFilters } from '../domain/filters/cardFilters';
 
-export interface SidebarContextualAreaProps {
+export /** Bolinhas coloridas no painel de Filtros (mesmas cores das etiquetas do OMNI) */
+const CORES_HOMOLOGACAO: Record<string, string> = { HOMOLOGADO: '#10b981', PARCIAL: '#eab308', NAO_HOMOLOGADO: '#ef4444', NAO_CALCULAVEL: '#94a3b8' };
+const CORES_STATUS: Record<string, string> = { 'VALIDADO': '#10b981', 'CORREÇÃO': '#ef4444', 'NOVO': '#eab308', 'EXCLUIR': '#94a3b8', 'DESCONTINUAR': '#64748b' };
+const CORES_MENSURACAO: Record<string, string> = { GA4: '#F59E0B', GA3: '#8B5CF6', HIBRIDO: '#3B82F6' };
+
+/** Filtros ativos à vista, logo abaixo da barra do topo da tela (fora do painel) */
+const FiltrosAtivosNaTela: React.FC<{ ativos: FiltroAtivo[]; limpar: () => void }> = ({ ativos, limpar }) => {
+  const [alvo, setAlvo] = React.useState<HTMLElement | null>(null);
+  React.useEffect(() => { setAlvo(document.getElementById('omni-filtros-ativos')); }, []);
+  if (!alvo || ativos.length === 0) return null;
+  return createPortal(<EtiquetasAtivas ativos={ativos} limpar={limpar} />, alvo);
+};
+
+interface SidebarContextualAreaProps {
   currentRouteId: string;
+  /** Quantos resultados a tela mostra com os filtros de agora (para o botão "Mostrar N") */
+  contagemResultados?: number;
 
   // Cards (results)
   cardSearch: string;
@@ -89,6 +106,7 @@ export interface SidebarContextualAreaProps {
 
 export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
   currentRouteId,
+  contagemResultados,
 
   // Cards
   cardSearch,
@@ -155,6 +173,18 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
     if (cardSort !== defaultSort) activeFiltersCount++;
     activeFiltersCount += countCardFilters(cardFilters);
     const setFilter = (patch: Partial<CardFilters>) => onCardFiltersChange({ ...cardFilters, ...patch });
+    const nomeDe = (lista: { v: string; l: string }[], v: string) => (lista.find((o) => o.v === v)?.l || v).replace(/\s*\(\d[\d.]*\)$/, '');
+    const ROTULO_ORDEM: Record<string, string> = { relevancia: 'Relevância', recentes: 'Mais recentes', antigos: 'Mais antigos', az: 'A a Z', za: 'Z a A' };
+    const ativosCards: FiltroAtivo[] = [
+      ...(cardSort !== defaultSort ? [{ chave: 'ordem', rotulo: `Ordem: ${ROTULO_ORDEM[cardSort]}`, remover: () => onCardSortChange(defaultSort as any) }] : []),
+      ...(cardFilters.divergente ? [{ chave: 'div', rotulo: 'Só divergentes', remover: () => setFilter({ divergente: false }) }] : []),
+      ...(['tipo', 'homologacao', 'statusTela', 'mensuracao', 'produto', 'responsavel', 'ano'] as const).flatMap((k) =>
+        (cardFilters[k] as string[]).map((v) => ({
+          chave: `${k}:${v}`,
+          rotulo: nomeDe(cardFilterOptions[k], v),
+          remover: () => setFilter({ [k]: (cardFilters[k] as string[]).filter((x) => x !== v) } as Partial<CardFilters>),
+        }))),
+    ];
 
     const sortOptions = [
       ...(hasActiveSearch || cardSort === 'relevancia'
@@ -192,24 +222,8 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
         </div>
 
         {/* Botão de Refinar Resultados (Abre o Popover Flutuante) */}
-        <button
-          ref={filterButtonRef}
-          type="button"
-          onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-          aria-expanded={isPopoverOpen}
-          className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-            isPopoverOpen || activeFiltersCount > 0
-              ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-              : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-          }`}
-        >
-          <span>Filtros</span>
-          {activeFiltersCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">
-              {activeFiltersCount}
-            </span>
-          )}
-        </button>
+        <BotaoFiltros ref={filterButtonRef} aberto={isPopoverOpen} contagem={activeFiltersCount} onClick={() => setIsPopoverOpen(!isPopoverOpen)} />
+        <FiltrosAtivosNaTela ativos={ativosCards} limpar={onResetCardFilters} />
 
         {/* Popover Flutuante rendered via Portal */}
         <SidebarFilterPopover
@@ -219,35 +233,24 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
           title="Filtros dos Cards"
           activeCount={activeFiltersCount}
           onResetAll={onResetCardFilters}
+          ativos={ativosCards}
+          resultado={typeof contagemResultados === 'number' ? { n: contagemResultados, rotulo: 'resultados', rotuloUm: 'resultado' } : undefined}
         >
           {/* Ordenação */}
           <FilterSegmentedRow
-            label="Ordenação"
+            label="Ordenar"
             value={cardSort}
             onChange={(v) => onCardSortChange(v)}
             options={sortOptions}
           />
 
 
-          {/* Exceções e status (mesmo bloco do Inventário) */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-ui font-semibold text-omni-ink-secondary block">Exceções e status</label>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setFilter({ divergente: !cardFilters.divergente })}
-                aria-pressed={cardFilters.divergente}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-ui font-medium border transition-colors cursor-pointer flex items-center gap-1 ${
-                  cardFilters.divergente
-                    ? 'bg-red-50 dark:bg-red-950/40 text-[#7B0209] border-[#7B0209]/40 font-semibold'
-                    : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-100'
-                }`}
-              >
-                <AlertTriangle className="w-3 h-3 text-[#7B0209]" />
-                Divergentes
-              </button>
-            </div>
-          </div>
+          <FilterToggle
+            label="Só divergentes"
+            explicacao="Mapas em que o status do cabeçalho não bate com o status calculado pelas telas."
+            checked={cardFilters.divergente}
+            onChange={(v) => setFilter({ divergente: v })}
+          />
 
           <FilterMultiSelectSearchable
             label="Tipo de Artefato"
@@ -258,7 +261,8 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
           />
 
           <FilterMultiSelectSearchable
-            label="Homologação"
+            label="Homologação do mapa"
+            cores={CORES_HOMOLOGACAO}
             options={cardFilterOptions.homologacao}
             values={cardFilters.homologacao}
             onChange={(vals) => setFilter({ homologacao: vals })}
@@ -266,7 +270,8 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
           />
 
           <FilterMultiSelectSearchable
-            label="Tem telas em"
+            label="Tem tela em"
+            cores={CORES_STATUS}
             options={cardFilterOptions.statusTela}
             values={cardFilters.statusTela}
             onChange={(vals) => setFilter({ statusTela: vals })}
@@ -274,7 +279,8 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
           />
 
           <FilterMultiSelectSearchable
-            label="Classificação"
+            label="Mensuração"
+            cores={CORES_MENSURACAO}
             options={cardFilterOptions.mensuracao}
             values={cardFilters.mensuracao}
             onChange={(vals) => setFilter({ mensuracao: vals })}
@@ -316,6 +322,20 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
     ).length;
     const togglesCount = (onlyWithoutResponsible ? 1 : 0) + (onlyWithoutSubproduct ? 1 : 0) + (onlyDivergent ? 1 : 0);
     const totalActiveCount = activeMultiCount + togglesCount;
+    const OPCOES_TABELA: Record<string, { v: string; l: string }[]> = {
+      tipo_mapa: filterOptions.tipoArtefato, measurement_class: filterOptions.classificacao, produto: filterOptions.produtos,
+      subproduto: filterOptions.subprodutos, parametro: filterOptions.parametros, ano: filterOptions.anos,
+    };
+    const ativosTabela: FiltroAtivo[] = [
+      ...(onlyDivergent ? [{ chave: 'div', rotulo: 'Só divergentes', remover: onToggleOnlyDivergent }] : []),
+      ...(onlyWithoutResponsible ? [{ chave: 'resp', rotulo: 'Sem responsável', remover: onToggleOnlyWithoutResponsible }] : []),
+      ...(onlyWithoutSubproduct ? [{ chave: 'sub', rotulo: 'Sem subproduto', remover: onToggleOnlyWithoutSubproduct }] : []),
+      ...Object.entries(inventoryFilters).flatMap(([k, vals]) => ((vals as string[]) || []).filter((v) => v !== 'all').map((v) => ({
+        chave: `${k}:${v}`,
+        rotulo: ((OPCOES_TABELA[k] || []).find((o) => o.v === v)?.l || v).replace(/\s*\(\d[\d.]*\)$/, ''),
+        remover: () => onInventoryFiltersChange({ ...inventoryFilters, [k]: (vals as string[]).filter((x) => x !== v) }),
+      }))),
+    ];
 
     return (
       <div className="flex items-center gap-2 min-w-0" id="sidebar-contextual-inventory">
@@ -343,24 +363,8 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
         </div>
 
         {/* Botão de Filtros */}
-        <button
-          ref={filterButtonRef}
-          type="button"
-          onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-          aria-expanded={isPopoverOpen}
-          className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-            isPopoverOpen || totalActiveCount > 0
-              ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-              : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-          }`}
-        >
-          <span>Filtros</span>
-          {totalActiveCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">
-              {totalActiveCount}
-            </span>
-          )}
-        </button>
+        <BotaoFiltros ref={filterButtonRef} aberto={isPopoverOpen} contagem={totalActiveCount} onClick={() => setIsPopoverOpen(!isPopoverOpen)} />
+        <FiltrosAtivosNaTela ativos={ativosTabela} limpar={onResetInventoryFilters} />
 
         {/* Popover Flutuante */}
         <SidebarFilterPopover
@@ -370,48 +374,13 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
           title="Filtros do Inventário"
           activeCount={totalActiveCount}
           onResetAll={onResetInventoryFilters}
+          ativos={ativosTabela}
+          resultado={typeof contagemResultados === 'number' ? { n: contagemResultados, rotulo: 'linhas', rotuloUm: 'linha' } : undefined}
         >
-          {/* Toggles Rápidos */}
-          <div className="space-y-1.5">
-            <span className="text-xs font-ui font-semibold text-omni-ink-secondary block">
-              Exceções e status
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={onToggleOnlyWithoutResponsible}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-ui font-medium border transition-colors cursor-pointer ${
-                  onlyWithoutResponsible
-                    ? 'bg-red-50 dark:bg-red-950/40 text-[#7B0209] border-[#7B0209]/40 font-semibold'
-                    : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-100'
-                }`}
-              >
-                Sem responsável
-              </button>
-              <button
-                type="button"
-                onClick={onToggleOnlyWithoutSubproduct}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-ui font-medium border transition-colors cursor-pointer ${
-                  onlyWithoutSubproduct
-                    ? 'bg-red-50 dark:bg-red-950/40 text-[#7B0209] border-[#7B0209]/40 font-semibold'
-                    : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-100'
-                }`}
-              >
-                Sem subproduto
-              </button>
-              <button
-                type="button"
-                onClick={onToggleOnlyDivergent}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-ui font-medium border transition-colors cursor-pointer flex items-center gap-1 ${
-                  onlyDivergent
-                    ? 'bg-red-50 dark:bg-red-950/40 text-[#7B0209] border-[#7B0209]/40 font-semibold'
-                    : 'bg-gray-50 dark:bg-slate-800 text-gray-700 dark:text-slate-300 border-gray-200 dark:border-slate-700 hover:bg-gray-100'
-                }`}
-              >
-                <AlertTriangle className="w-3 h-3 text-[#7B0209]" />
-                Divergentes
-              </button>
-            </div>
+          <div className="space-y-4">
+            <FilterToggle label="Só divergentes" explicacao="Status do cabeçalho diferente do calculado pelas telas." checked={onlyDivergent} onChange={onToggleOnlyDivergent} />
+            <FilterToggle label="Sem responsável" checked={onlyWithoutResponsible} onChange={onToggleOnlyWithoutResponsible} />
+            <FilterToggle label="Sem subproduto" checked={onlyWithoutSubproduct} onChange={onToggleOnlyWithoutSubproduct} />
           </div>
 
           {/* Artefato */}
@@ -423,9 +392,9 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
             placeholder="Buscar tipo de artefato..."
           />
 
-          {/* Classificação */}
+          {/* Mensuração */}
           <FilterMultiSelectSearchable
-            label="Classificação"
+            label="Mensuração"
             options={filterOptions.classificacao}
             values={inventoryFilters.measurement_class || []}
             onChange={(vals) => onInventoryFiltersChange({ ...inventoryFilters, measurement_class: vals })}
@@ -502,24 +471,7 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
         </div>
 
         {/* Botão de Filtros */}
-        <button
-          ref={filterButtonRef}
-          type="button"
-          onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-          aria-expanded={isPopoverOpen}
-          className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-            isPopoverOpen || isFiltered
-              ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-              : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-          }`}
-        >
-          <span>Filtros</span>
-          {isFiltered && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">
-              1
-            </span>
-          )}
-        </button>
+        <BotaoFiltros ref={filterButtonRef} aberto={isPopoverOpen} contagem={(isFiltered) ? 1 : 0} onClick={() => setIsPopoverOpen(!isPopoverOpen)} />
 
         {/* Popover Flutuante */}
         <SidebarFilterPopover
@@ -594,24 +546,7 @@ export const SidebarContextualArea: React.FC<SidebarContextualAreaProps> = ({
     return (
       <div className="flex items-center gap-2 min-w-0" id="sidebar-contextual-insights">
         {/* Botão de Filtros */}
-        <button
-          ref={filterButtonRef}
-          type="button"
-          onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-          aria-expanded={isPopoverOpen}
-          className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-            isPopoverOpen || activeInsightsCount > 0
-              ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-              : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-          }`}
-        >
-          <span>Filtros</span>
-          {activeInsightsCount > 0 && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">
-              {activeInsightsCount}
-            </span>
-          )}
-        </button>
+        <BotaoFiltros ref={filterButtonRef} aberto={isPopoverOpen} contagem={activeInsightsCount} onClick={() => setIsPopoverOpen(!isPopoverOpen)} />
 
         {/* Popover Flutuante */}
         <SidebarFilterPopover

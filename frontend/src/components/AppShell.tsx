@@ -154,6 +154,8 @@ export const AppShell: React.FC<AppShellProps> = ({
           <div id="omni-acoes-topo" className="flex flex-wrap items-center justify-end gap-2 empty:hidden" />
           {currentRouteId !== 'initial' && <BotaoFontes lastSync={lastSync} onSyncConfluence={onSyncClick} />}
         </header>
+        {/* Filtros ativos da tela, à vista (cada etiqueta com X) — PR 71 */}
+        <div id="omni-filtros-ativos" className="px-6 sm:px-10 pt-3 empty:hidden max-w-[1440px] w-full mx-auto" />
 
         {/* Conteúdo Principal */}
         <main className="flex-1 flex flex-col w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-2">

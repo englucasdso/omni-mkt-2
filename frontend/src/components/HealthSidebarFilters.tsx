@@ -3,6 +3,7 @@ import { Artifact } from '../types';
 import { isMap } from '../domain/artifacts/artifactSelectors';
 import { DEFAULT_HEALTH_THRESHOLDS } from '../domain/health/documentationHealth';
 import { SidebarFilterPopover, FilterSegmentedRow, FilterSearchableSingle } from './SidebarFilterPopover';
+import { BotaoFiltros } from './SidebarFilterPopover';
 
 interface Props {
   artifacts: Artifact[];
@@ -44,22 +45,7 @@ export const HealthSidebarFilters: React.FC<Props> = ({
 
   return (
     <div className="flex items-center gap-2 min-w-0" id="sidebar-contextual-saude">
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-          open || activeCount > 0
-            ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-            : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-        }`}
-      >
-        <span>Filtros</span>
-        {activeCount > 0 && (
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">{activeCount}</span>
-        )}
-      </button>
+      <BotaoFiltros ref={buttonRef} aberto={open} contagem={activeCount} onClick={() => setOpen(!open)} />
 
       <SidebarFilterPopover
         isOpen={open}
