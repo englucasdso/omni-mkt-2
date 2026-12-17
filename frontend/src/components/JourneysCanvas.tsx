@@ -204,29 +204,31 @@ const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number;
   const [formato, setFormato] = useState<Formato | null>(null);
   const deitado = formato ? formato.w > formato.h * formato.util * 1.1 : false;
   return (
-    <div className={`${deitado ? 'w-[420px]' : 'w-[184px]'} shrink-0`}>
+    <div className={`${deitado ? 'w-[420px]' : 'w-[184px]'} shrink-0 rounded-2xl border border-omni-line bg-white dark:bg-slate-900 overflow-hidden`}>
       <button
         type="button"
         onClick={onAbrir}
         title="Abrir esta tela no detalhe do mapa"
-        className="block w-full h-[280px] rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
+        className="block w-full h-[280px] border-b border-omni-line overflow-hidden bg-white cursor-pointer hover:opacity-90 transition-opacity"
       >
         <Print caminho={t.image_name} evento={ev} numero={n} primeiras={primeiras} formato={formato} onFormato={setFormato} />
       </button>
-      <button type="button" onClick={onAbrir} className="w-full text-left mt-2 cursor-pointer group">
-        <span className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-omni-ink tabular-nums group-hover:text-omni-bordo">Tela {n}</span>
-          {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
-        </span>
-        {ev && (
-          <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5" title={ev}>
-            {ev}
-            {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
+      <div className="p-3">
+        <button type="button" onClick={onAbrir} className="w-full text-left cursor-pointer group">
+          <span className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-omni-ink tabular-nums group-hover:text-omni-bordo">Tela {n}</span>
+            {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
           </span>
-        )}
-      </button>
-      <Parametros tela={t} />
-      {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
+          {ev && (
+            <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5" title={ev}>
+              {ev}
+              {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
+            </span>
+          )}
+        </button>
+        <Parametros tela={t} />
+        {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
+      </div>
     </div>
   );
 };
@@ -406,7 +408,7 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
               </header>
 
               {visao === 'telas' ? (
-                <div className="flex items-start gap-3.5">
+                <div className="flex items-stretch gap-3.5">
                   {e.telas.map((t: any, i) => {
                     const n = numero(t, i);
                     const ev = eventoDa(t);
