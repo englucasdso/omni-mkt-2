@@ -151,6 +151,8 @@ export function situacao(agora = Date.now()) {
     restanteSeg,
     horarioAutomatica: HORARIO,
     cota: time.situacaoCota(COTA_DIA, agora),
+    // Propriedades do GA4 pausadas por estarem perto do fim da cota do Google (PR 68)
+    cotaGa4: gov.situacaoCotaGa4(),
   };
 }
 

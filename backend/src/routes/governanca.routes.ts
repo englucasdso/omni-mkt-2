@@ -14,6 +14,8 @@ import * as gov from '../integrations/ga4/governanca.js';
 // @ts-ignore - módulo em JavaScript
 import * as depara from '../repositories/deparaRepository.js';
 // @ts-ignore - módulo em JavaScript
+import * as googleBase from '../repositories/googleBaseRepository.js';
+// @ts-ignore - módulo em JavaScript
 import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
 // @ts-ignore - módulo em JavaScript
 import * as sinc from '../integrations/ga4/sincronizacaoGoogle.js';
@@ -43,10 +45,18 @@ router.put('/fonte', (req, res) => {
 });
 
 // Tudo o que a base tem (todas as propriedades e contêineres), só da base, para a Insights
-router.get('/base-completa', (_req, res) => responder(res, 'base completa', async () => ({
-  ...gov.baseCompleta((pid: string) => depara.listar(pid)),
-  sincronizadoEm: sinc.situacao().ultimaOk,
-})));
+// A base completa é montada uma vez e reaproveitada até a base local ou o de-para mudarem (PR 68)
+let baseGuardada: { chave: string; resposta: any } | null = null;
+router.get('/base-completa', (_req, res) => responder(res, 'base completa', async () => {
+  const pids: string[] = (googleBase.ler('ga4:propriedades')?.dados?.itens || []).map((p: any) => String(p.id));
+  const deparas = Object.fromEntries(pids.map((pid) => [pid, depara.listar(pid)]));
+  const ultimaOk = sinc.situacao().ultimaOk;
+  const chave = `${googleBase.versao()}|${ultimaOk}|${JSON.stringify(deparas)}`;
+  if (baseGuardada?.chave === chave) return baseGuardada.resposta;
+  const resposta = { ...gov.baseCompleta((pid: string) => deparas[pid] || {}), sincronizadoEm: ultimaOk };
+  baseGuardada = { chave, resposta };
+  return resposta;
+}));
 
 const opcoes = (req: Request) => ({ atualizar: req.query.atualizar === '1' && temPapel(req, 'admin') });
 

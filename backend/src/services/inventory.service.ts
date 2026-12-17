@@ -166,13 +166,26 @@ export function normalizeInventoryItem(item: any) {
   };
 }
 
+/**
+ * Inventário lido do disco uma vez e guardado em memória até o arquivo mudar (data + tamanho).
+ * Antes, cada busca e cada abertura relia e reinterpretava os ~9 MB do arquivo, travando o servidor
+ * para todo mundo por alguns décimos de segundo. Quem usa só lê (filtra, não altera os itens).
+ */
+const cacheInventario = new Map<string, { marca: string; itens: any[] }>();
+
 export function getInventoryData(workspaceId?: string) {
   const dataFile = inventoryFileFor(workspaceId);
   try {
     if (!fs.existsSync(dataFile)) return [];
+    const st = fs.statSync(dataFile);
+    const marca = `${st.mtimeMs}:${st.size}`;
+    const guardado = cacheInventario.get(dataFile);
+    if (guardado && guardado.marca === marca) return guardado.itens;
     const raw = JSON.parse(fs.readFileSync(dataFile, "utf-8"));
     if (!Array.isArray(raw)) return [];
-    return raw.map(normalizeInventoryItem).filter(Boolean);
+    const itens = raw.map(normalizeInventoryItem).filter(Boolean);
+    cacheInventario.set(dataFile, { marca, itens });
+    return itens;
   } catch (e) {
     console.error(`[inventory.service] Erro ao ler ${path.basename(dataFile)}:`, e);
     return [];

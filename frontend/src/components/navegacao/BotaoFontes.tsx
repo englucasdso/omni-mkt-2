@@ -72,6 +72,7 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
             <Linha cor="#2E7DD7" nome="Tag Manager" detalhe={google} />
           </ul>
           {sit?.pausada && <p className="mt-1 text-[12px] text-[#B45309]">{sit.pausada}</p>}
+          {(sit?.cotaGa4 || []).map((c) => <p key={c.propriedade} className="mt-1 text-[12px] text-[#B45309]">{c.motivo}</p>)}
           <div className="mt-3 flex flex-wrap gap-2">
             {onSyncConfluence && (
               <button type="button" className={classeBotao('secundario')} onClick={() => { setAberto(false); onSyncConfluence(); }}>
