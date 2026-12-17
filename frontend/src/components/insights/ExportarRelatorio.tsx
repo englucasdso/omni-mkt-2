@@ -27,8 +27,11 @@ export const ExportarRelatorio: React.FC<{
   gerarHtml: (o: OpcoesRelatorio) => string;
   gerarCsv: (produto: string) => string | null;
   nomeArquivo: (o: OpcoesRelatorio) => string;
-}> = ({ aberto, onFechar, produtos, produtoInicial = '', mes, temCtas, gerarHtml, gerarCsv, nomeArquivo }) => {
-  const [tipo, setTipo] = useState<TipoRelatorio>('gestao');
+  /** Relatório escolhido no menu Exportar (PR 72) */
+  tipoInicial?: TipoRelatorio;
+}> = ({ aberto, onFechar, produtos, produtoInicial = '', mes, temCtas, gerarHtml, gerarCsv, nomeArquivo, tipoInicial = 'gestao' }) => {
+  const [tipo, setTipo] = useState<TipoRelatorio>(tipoInicial);
+  useEffect(() => { if (aberto) setTipo(tipoInicial); }, [aberto, tipoInicial]);
   const [produto, setProduto] = useState(produtoInicial);
   const [resumo, setResumo] = useState(true);
   const [planilha, setPlanilha] = useState(true);

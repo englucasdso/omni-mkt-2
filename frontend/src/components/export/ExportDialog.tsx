@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { X, Download, Check } from 'lucide-react';
+import { classeBotao } from '../ui/Botao';
+import { X, Download, Check, Search } from 'lucide-react';
 import type { Artifact } from '../../types';
 import {
   REPORT_LEVELS,
@@ -20,6 +21,8 @@ interface ExportDialogProps {
   allItems: Artifact[];
   /** Nome da tela de origem, para o texto da opção "Resultado atual". */
   sourceLabel: string;
+  /** Formato escolhido no menu Exportar (PR 72) */
+  formatoInicial?: ReportFormat;
 }
 
 type Scope = 'atual' | 'base';
@@ -73,8 +76,9 @@ const plural = (n: number, singular: string) => {
   return `${n.toLocaleString('pt-BR')} ${n === 1 ? singular : p}`;
 };
 
-export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, currentItems, allItems, sourceLabel }) => {
-  const [config, setConfig] = useState<SavedConfig>(loadConfig);
+export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, currentItems, allItems, sourceLabel, formatoInicial }) => {
+  const [config, setConfig] = useState<SavedConfig>(() => (formatoInicial ? { ...loadConfig(), format: formatoInicial } : loadConfig()));
+  const [buscaColuna, setBuscaColuna] = useState('');
   const [scope, setScope] = useState<Scope>('atual');
 
   useEffect(() => {
@@ -139,7 +143,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, curre
       <div className="relative w-full max-w-3xl max-h-[92vh] flex flex-col bg-white dark:bg-slate-900 rounded-xl shadow-overlay border border-omni-line dark:border-slate-700">
         <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-omni-line dark:border-slate-800">
           <div>
-            <h2 id="export-title" className="text-[19px] font-heading font-bold text-omni-ink dark:text-slate-50">Extrair dados</h2>
+            <h2 id="export-title" className="text-[19px] font-heading font-bold text-omni-ink dark:text-slate-50">Exportar dados</h2>
             <p className="text-[13px] text-gray-500 mt-0.5">Escolha o nível do relatório, as colunas e o formato.</p>
           </div>
           <button onClick={onClose} className="p-1.5 rounded-md text-gray-400 hover:text-omni-ink hover:bg-omni-mist cursor-pointer" aria-label="Fechar">
@@ -204,14 +208,21 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, curre
               <h3 className="text-[13px] font-semibold text-omni-ink">
                 Colunas <span className="font-normal text-gray-500 tabular-nums">({selected.length} de {levelDef.columns.length})</span>
               </h3>
-              <div className="flex items-center gap-1 text-[12.5px]">
-                <button onClick={() => setColumns(defaultColumnIds(level))} className="px-2 py-1 rounded text-omni-bordo hover:bg-red-50 cursor-pointer">Padrão</button>
-                <button onClick={() => setColumns(levelDef.columns.map((c) => c.id))} className="px-2 py-1 rounded text-omni-bordo hover:bg-red-50 cursor-pointer">Todas</button>
-                <button onClick={() => setColumns([])} className="px-2 py-1 rounded text-gray-500 hover:bg-omni-mist cursor-pointer">Limpar</button>
+              <div className="flex items-center gap-1">
+                <button onClick={() => setColumns(defaultColumnIds(level))} className={classeBotao('discreto')}>Padrão</button>
+                <button onClick={() => setColumns(levelDef.columns.map((c) => c.id))} className={classeBotao('discreto')}>Todas</button>
+                <button onClick={() => setColumns([])} className={classeBotao('discreto')}>Limpar</button>
               </div>
             </div>
+            {levelDef.columns.length > 12 && (
+              <div className="flex items-center gap-2 h-9 px-3 mb-2 rounded-[10px] bg-[rgba(118,118,128,0.08)] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#A30B2B]/25">
+                <Search className="w-3.5 h-3.5 text-omni-muted shrink-0" aria-hidden="true" />
+                <input value={buscaColuna} onChange={(e) => setBuscaColuna(e.target.value)} placeholder={`Buscar entre as ${levelDef.columns.length} colunas`}
+                  aria-label="Buscar coluna" className="flex-1 min-w-0 bg-transparent text-[13px] outline-none placeholder:text-omni-muted" />
+              </div>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-              {levelDef.columns.map((col) => {
+              {levelDef.columns.filter((c) => !buscaColuna.trim() || c.label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().includes(buscaColuna.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase())).map((col) => {
                 const on = selected.includes(col.id);
                 return (
                   <button
@@ -266,7 +277,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, curre
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-6 py-4 border-t border-omni-line dark:border-slate-800">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-omni-mist" role="radiogroup" aria-label="Formato">
+          <div className="flex items-center gap-[3px] p-[3px] rounded-[11px] bg-[rgba(118,118,128,0.12)]" role="radiogroup" aria-label="Formato">
             {FORMATS.map((f) => (
               <button
                 key={f.id}
@@ -274,15 +285,15 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, curre
                 aria-checked={config.format === f.id}
                 title={f.hint}
                 onClick={() => update({ format: f.id })}
-                className={`h-8 px-3 rounded-md text-[12.5px] font-semibold cursor-pointer ${
-                  config.format === f.id ? 'bg-white text-omni-bordo shadow-neu-raised' : 'text-gray-600 hover:text-omni-ink'
+                className={`h-[30px] px-3.5 rounded-lg text-[12.5px] cursor-pointer ${
+                  config.format === f.id ? 'bg-white text-[#A30B2B] font-semibold shadow-[0_1px_3px_rgba(0,0,0,0.12)]' : 'text-[#3A3A3C] font-medium hover:text-omni-ink'
                 }`}
               >
                 {f.label}
               </button>
             ))}
           </div>
-          <button onClick={handleDownload} disabled={!canDownload} className="btn-primary inline-flex flex-row items-center gap-2 h-10 px-5 text-[13px] cursor-pointer">
+          <button onClick={handleDownload} disabled={!canDownload} className={classeBotao('primario')}>
             <Download className="w-4 h-4" />
             Baixar {plural(rowCount, 'linha')}
           </button>

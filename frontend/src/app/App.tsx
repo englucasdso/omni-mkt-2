@@ -19,7 +19,7 @@ import { HealthSidebarFilters } from "../components/HealthSidebarFilters";
 import { DEFAULT_HEALTH_THRESHOLDS } from "../domain/health/documentationHealth";
 import { ErrorBoundary } from "../resilience/ErrorBoundary";
 import { lazyView, preloadLazyViews } from "../utils/lazyView";
-import { ChevronsUpDown, X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion } from "lucide-react";
+import { ChevronsUpDown, X, AlertTriangle, CheckCircle2, Shield, Trash2, Plus, Loader2, Search, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ExternalLink, Download, MessageCircleQuestion, FileSpreadsheet, FileText, Braces } from "lucide-react";
 import { JourneysSidebarFilters, JourneyMapPicker } from "../components/JourneysSidebarFilters";
 import { ViewSkeleton } from "../components/Skeleton";
 import { preCarregarTelas } from "../services/preCarregar";
@@ -43,6 +43,7 @@ import { AppShell } from "../components/AppShell";
 import { PageHeader } from "../components/PageHeader";
 import { Botao, Segmento, TelaNaFrente } from "../components/ui/Botao";
 import { Congelada } from "../components/ui/Congelada";
+import { BotaoExportar, type OpcaoExportar } from "../components/ui/BotaoExportar";
 import { useProgressivo } from "../components/ui/useProgressivo";
 import { SidebarContextualArea } from "../components/SidebarContextualArea";
 import { CardFilters, EMPTY_CARD_FILTERS, countCardFilters, matchesCardFilters, buildCardFilterOptions } from "../domain/filters/cardFilters";
@@ -1320,6 +1321,16 @@ export default function App() {
   }, [inventorySelection, indexedInventory, debouncedTableFilter, inventoryFilters, inventorySort, onlyDivergent, onlyWithoutResponsible, onlyWithoutSubproduct]);
   // Tabela desenhada aos poucos: 60 linhas e mais ao rolar (PR 69)
   const tabelaAosPoucos = useProgressivo(filteredInventory.length, 60, filteredInventory);
+  // Exportar único (PR 72): o mesmo menu nos Cards e na Tabela; cada formato abre a escolha de colunas
+  const [formatoExportar, setFormatoExportar] = useState<'excel' | 'csv' | 'json' | undefined>(undefined);
+  const opcoesDeExportar = (origem: 'cards' | 'inventario'): OpcaoExportar[] => {
+    const abrir = (f: 'excel' | 'csv' | 'json') => () => { setExportSource(origem); setFormatoExportar(f); setShowExportModal(true); };
+    return [
+      { id: 'excel', rotulo: 'Planilha Excel', detalhe: 'Escolha o nível e as colunas', icone: FileSpreadsheet, acao: abrir('excel') },
+      { id: 'csv', rotulo: 'CSV', detalhe: 'Separado por vírgula, para outras ferramentas', icone: FileText, acao: abrir('csv') },
+      { id: 'json', rotulo: 'JSON', detalhe: 'Para integrações e scripts', icone: Braces, acao: abrir('json') },
+    ];
+  };
 
   const startResize = (e: React.MouseEvent, key: string) => {
     e.preventDefault();
@@ -2166,7 +2177,7 @@ export default function App() {
                 )
               }
               actions={appState === "results" && totalCardsCount > 0 ? (
-                <Botao icone={Download} onClick={() => { setExportSource('cards'); setShowExportModal(true); }}>Extrair dados</Botao>
+                <BotaoExportar opcoes={opcoesDeExportar('cards')} />
               ) : undefined}
             />
 
@@ -2314,7 +2325,7 @@ export default function App() {
                 title="Tabela"
                 caminho={["Mapas", "Tabela"]}
                 subtitle="A base completa em formato de tabela, com classificação, produto, responsável e data de atualização."
-                actions={filteredInventory.length > 0 ? <Botao icone={Download} onClick={() => { setExportSource('inventario'); setShowExportModal(true); }}>Extrair dados</Botao> : undefined}
+                actions={filteredInventory.length > 0 ? <BotaoExportar opcoes={opcoesDeExportar('inventario')} /> : undefined}
               />
 
               {inventorySelection && (
@@ -2549,6 +2560,7 @@ export default function App() {
           currentItems={exportSource === 'cards' ? filteredAndSortedCards : filteredInventory}
           allItems={fullInventory.length > 0 ? fullInventory : results}
           sourceLabel={exportSource === 'cards' ? 'Cards exibidos' : 'Inventário filtrado'}
+          formatoInicial={formatoExportar}
         />
         </Suspense>
         </ErrorBoundary>

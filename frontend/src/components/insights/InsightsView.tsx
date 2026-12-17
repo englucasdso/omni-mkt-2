@@ -1,8 +1,9 @@
 import { formatUltimaSincronizacao } from '../../utils/helpers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BotaoExportar } from '../ui/BotaoExportar';
 import { medir } from '../../services/medicao';
 import { useNavigate } from 'react-router-dom';
-import { Activity, Code, Download, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
+import { Activity, Code, Download, FileSpreadsheet, FileText, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
 import type { Artifact } from '../../types';
 import { ROUTES } from '../../app/routes';
 import { PageHeader } from '../PageHeader';
@@ -241,6 +242,7 @@ export const InsightsView: React.FC<{
 
   /* ---- exportar ---- */
   const [exportando, setExportando] = useState(false);
+  const [tipoRelatorio, setTipoRelatorio] = useState<'gestao' | 'ctas'>('gestao');
   const hoje = new Date();
   const mes = `${MESES_LONGOS[hoje.getMonth()]} de ${hoje.getFullYear()}`;
   const nomeUsuario = info?.email ? info.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '';
@@ -328,7 +330,10 @@ export const InsightsView: React.FC<{
         ) : (
           <>
             <Botao icone={LayoutGrid} onClick={() => setEditando(true)}>Personalizar</Botao>
-            <Botao tipo="primario" icone={Download} onClick={() => setExportando(true)} disabled={!mapasTodos.totalMapas}>Exportar relatório</Botao>
+            <BotaoExportar desabilitado={!mapasTodos.totalMapas} opcoes={[
+              { id: 'gestao', rotulo: 'Relatório de mensuração (PDF)', detalhe: 'Para a gestão: números, homologação e onde agir', icone: FileText, acao: () => { setTipoRelatorio('gestao'); setExportando(true); } },
+              { id: 'ctas', rotulo: 'Levantamento de CTAs (PDF ou Excel)', detalhe: 'Valores de CTA documentados nos mapas', icone: FileSpreadsheet, acao: () => { setTipoRelatorio('ctas'); setExportando(true); }, desabilitado: !temCtas },
+            ]} />
           </>
         )}
       </AcoesDoTopo>
@@ -450,7 +455,7 @@ export const InsightsView: React.FC<{
 
       <ExportarRelatorio aberto={exportando} onFechar={() => setExportando(false)} produtos={produtosLista} produtoInicial={produtoFiltro}
         mes={mes.charAt(0).toUpperCase() + mes.slice(1)} temCtas={temCtas}
-        gerarHtml={gerarHtml} gerarCsv={gerarCsv} nomeArquivo={nomeArquivo} />
+        gerarHtml={gerarHtml} gerarCsv={gerarCsv} nomeArquivo={nomeArquivo} tipoInicial={tipoRelatorio} />
     </div>
   );
 };
