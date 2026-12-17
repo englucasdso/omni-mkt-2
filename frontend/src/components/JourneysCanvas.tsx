@@ -94,8 +94,49 @@ const Parametros: React.FC<{ tela: any }> = ({ tela }) => {
   );
 };
 
+/** Formato do print: largura, altura e quanto da altura tem conteúdo (o resto é branco no fim da imagem). */
+interface Formato {
+  w: number;
+  h: number;
+  util: number;
+}
+
+/**
+ * Quanto da altura da imagem tem conteúdo. Prints do Confluence costumam ter
+ * uma faixa branca embaixo; ela é cortada para a tela não ficar com espaço vazio.
+ */
+function alturaUtil(img: HTMLImageElement): number {
+  try {
+    const W = 48;
+    const H = Math.max(8, Math.round((img.naturalHeight / img.naturalWidth) * W));
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 1;
+    ctx.drawImage(img, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    // Só corta se o fim da imagem for branco; qualquer pixel que fuja do branco é conteúdo
+    const branco = (k: number) => d[k + 3] < 10 || (d[k] > 250 && d[k + 1] > 250 && d[k + 2] > 250);
+    for (let y = H - 1; y > 0; y--) {
+      for (let x = 0; x < W; x++) {
+        if (!branco((y * W + x) * 4)) return y >= H - 2 ? 1 : Math.min(1, (y + 2) / H);
+      }
+    }
+    return 1;
+  } catch {
+    return 1; // imagem de outro endereço (Confluence): não dá para ler os pixels; mostra inteira
+  }
+}
+
 /** Print da tela: primeiro o guardado no OMNI; se falhar, o do Confluence; se falhar, o evento no lugar. */
-const Print: React.FC<{ caminho?: string; evento: string; numero: number }> = ({ caminho, evento, numero }) => {
+const Print: React.FC<{ caminho?: string; evento: string; numero: number; formato: Formato | null; onFormato: (f: Formato) => void }> = ({
+  caminho,
+  evento,
+  numero,
+  formato,
+  onFormato,
+}) => {
   const fontes = useMemo(() => [localPrintUrl(caminho), screenImageUrl(caminho)].filter(Boolean) as string[], [caminho]);
   const [i, setI] = useState(0);
   if (i >= fontes.length) {
@@ -107,15 +148,23 @@ const Print: React.FC<{ caminho?: string; evento: string; numero: number }> = ({
       </div>
     );
   }
+  // Altura da caixa = só a parte com conteúdo; tela muito comprida corta embaixo (até 420 px)
+  const proporcao = formato ? formato.w / Math.max(1, formato.h * formato.util) : undefined;
   return (
-    <img
-      src={fontes[i]}
-      alt={`Print da tela ${numero}`}
-      loading="lazy"
-      decoding="async"
-      onError={() => setI((n) => n + 1)}
-      className="block w-full h-auto max-h-[300px] object-cover object-top bg-white"
-    />
+    <div className="w-full overflow-hidden bg-white" style={{ aspectRatio: proporcao ? String(proporcao) : '9 / 16', maxHeight: 420 }}>
+      <img
+        src={fontes[i]}
+        alt={`Print da tela ${numero}`}
+        loading="lazy"
+        decoding="async"
+        onError={() => setI((n) => n + 1)}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (img.naturalWidth) onFormato({ w: img.naturalWidth, h: img.naturalHeight, util: alturaUtil(img) });
+        }}
+        className="block w-full h-auto"
+      />
+    </div>
   );
 };
 
@@ -125,6 +174,45 @@ const CodigoEscuro: React.FC<{ codigo?: string }> = ({ codigo }) =>
       {codigo}
     </pre>
   ) : null;
+
+/** Uma tela na trilha. Print de celular fica estreito; de computador, largo (mapa híbrido tem os dois). */
+const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number; showCode: boolean; onAbrir: () => void }> = ({
+  tela: t,
+  n,
+  ev,
+  extras,
+  showCode,
+  onAbrir,
+}) => {
+  const [formato, setFormato] = useState<Formato | null>(null);
+  const deitado = formato ? formato.w > formato.h * formato.util * 1.1 : false;
+  return (
+    <div className={`${deitado ? 'w-[320px]' : 'w-[184px]'} shrink-0`}>
+      <button
+        type="button"
+        onClick={onAbrir}
+        title="Abrir esta tela no detalhe do mapa"
+        className="block w-full rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
+      >
+        <Print caminho={t.image_name} evento={ev} numero={n} formato={formato} onFormato={setFormato} />
+      </button>
+      <button type="button" onClick={onAbrir} className="w-full text-left mt-2 cursor-pointer group">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-omni-ink tabular-nums group-hover:text-omni-bordo">Tela {n}</span>
+          {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
+        </span>
+        {ev && (
+          <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5" title={ev}>
+            {ev}
+            {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
+          </span>
+        )}
+      </button>
+      <Parametros tela={t} />
+      {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
+    </div>
+  );
+};
 
 interface JourneysCanvasProps {
   artifacts: Artifact[];
@@ -307,30 +395,7 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
                     const ev = eventoDa(t);
                     const extras = Math.max(0, (t.snippets || []).length - 1);
                     return (
-                      <div key={t.screen_id ?? i} className="w-[184px] shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => abrir(t)}
-                          title="Abrir esta tela no detalhe do mapa"
-                          className="block w-full min-h-[120px] max-h-[300px] rounded-xl border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
-                        >
-                          <Print key={t.image_name || n} caminho={t.image_name} evento={ev} numero={n} />
-                        </button>
-                        <button type="button" onClick={() => abrir(t)} className="w-full text-left mt-2 cursor-pointer group">
-                          <span className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-omni-ink tabular-nums group-hover:text-omni-bordo">Tela {n}</span>
-                            {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
-                          </span>
-                          {ev && (
-                            <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5" title={ev}>
-                              {ev}
-                              {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
-                            </span>
-                          )}
-                        </button>
-                        <Parametros tela={t} />
-                        {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
-                      </div>
+                      <TelaComPrint key={t.screen_id ?? i} tela={t} n={n} ev={ev} extras={extras} showCode={showCode} onAbrir={() => abrir(t)} />
                     );
                   })}
                 </div>
