@@ -202,9 +202,20 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
     const porId = new Map<string, Artifact>();
     const porPai = new Map<string, Artifact[]>();
     data.forEach((a) => porId.set(a.id, a));
+    // Pai que fecha um ciclo (a página aponta para si ou para um descendente) é ignorado
+    const fechaCiclo = (a: Artifact) => {
+      const vistos = new Set<string>([a.id]);
+      let p = a.parent_id;
+      while (p && porId.has(p)) {
+        if (vistos.has(p)) return true;
+        vistos.add(p);
+        p = porId.get(p)!.parent_id;
+      }
+      return false;
+    };
     const topo: Artifact[] = [];
     data.forEach((a) => {
-      if (a.parent_id && porId.has(a.parent_id)) {
+      if (a.parent_id && a.parent_id !== a.id && porId.has(a.parent_id) && !fechaCiclo(a)) {
         if (!porPai.has(a.parent_id)) porPai.set(a.parent_id, []);
         porPai.get(a.parent_id)!.push(a);
       } else topo.push(a);
@@ -223,7 +234,7 @@ export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
     (id: string) => {
       const l: string[] = [];
       let atual = porId.get(id);
-      while (atual?.parent_id && porId.has(atual.parent_id)) {
+      while (atual?.parent_id && porId.has(atual.parent_id) && !l.includes(atual.parent_id) && l.length < 50) {
         l.push(atual.parent_id);
         atual = porId.get(atual.parent_id);
       }
