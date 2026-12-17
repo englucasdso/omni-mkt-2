@@ -16,7 +16,7 @@ export const DESTINOS: Destino[] = [
       { id: 'results', rotulo: 'Cards', subtitulo: 'Todos os mapas sincronizados do Confluence, com status e filtros.' },
       { id: 'inventory_table', rotulo: 'Tabela', subtitulo: 'A base completa em linhas, com classificação, produto, responsável e data.' },
       { id: 'graph', rotulo: 'Árvore', subtitulo: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas de cada um.' },
-      { id: 'journeys', rotulo: 'Jornadas', subtitulo: 'A sequência de telas de um mapa, agrupada por etapa.' },
+      { id: 'journeys', rotulo: 'Jornadas', subtitulo: 'As telas de um mapa na ordem das etapas, com o print de cada uma.' },
     ],
   },
   {

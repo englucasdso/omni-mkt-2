@@ -1,22 +1,17 @@
 import { Skeleton } from './Skeleton';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, ChevronDown, Code2, Search, Check } from 'lucide-react';
+import { Code2, Search, Clock, X } from 'lucide-react';
 import { Artifact } from '../types';
 import { isMap } from '../domain/artifacts';
 import { resolveArtifactTaxonomy } from '../utils/taxonomyResolver';
+import { resolveMeasurementClass, getMeasurementLabel } from '../domain/measurement';
 import { SidebarFilterPopover } from './SidebarFilterPopover';
 import { BotaoFiltros } from './SidebarFilterPopover';
 
-const NO_SUB = 'SEM_SUBPRODUTO';
-
-// --- Escolha do mapa: Produto → Subproduto → Mapa, centralizada no topo da jornada ---
+// --- Escolha do mapa: uma busca só (nome, ID, produto ou subproduto) ---
 
 interface PickerProps {
   artifacts: Artifact[];
-  selectedProduct: string;
-  onSelectProduct: (val: string) => void;
-  selectedSubproduct: string;
-  onSelectSubproduct: (val: string) => void;
   selectedMapId: string;
   onSelectMapId: (val: string) => void;
   isLoading?: boolean;
@@ -26,223 +21,224 @@ const norm = (v: string) =>
   String(v || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
 
-interface PickOption {
-  value: string;
-  label: string;
+const CHAVE_RECENTES = 'omni:jornadas-recentes';
+
+function lerRecentes(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_RECENTES) || '[]');
+    return Array.isArray(v) ? v.map(String).slice(0, 6) : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarRecente(id: string) {
+  try {
+    const l = [id, ...lerRecentes().filter((x) => x !== id)].slice(0, 6);
+    localStorage.setItem(CHAVE_RECENTES, JSON.stringify(l));
+  } catch {
+    /* navegador sem armazenamento: só não lembra */
+  }
+}
+
+interface MapaDaBusca {
+  id: string;
+  titulo: string;
+  caminho: string;
+  telas: number;
+  classe: string;
+  tituloN: string;
+  tudoN: string;
 }
 
 /**
- * Lista de escolha da jornada. Substitui o <select> nativo: a lista abre com
- * rolagem (sem limite de itens) e, quando é longa, com busca no topo.
+ * Ordem da busca (a mesma regra da busca principal): ID exato, título exato,
+ * começo do título, a frase inteira no título, todas as palavras em qualquer campo.
  */
-const PickList: React.FC<{
-  label: string;
-  className: string;
-  value: string;
-  options: PickOption[];
-  placeholder: string;
-  disabled?: boolean;
-  onChange: (value: string) => void;
-}> = ({ label, className, value, options, placeholder, disabled, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
-  const rootRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const selected = options.find((o) => o.value === value);
-  const showSearch = options.length > 8;
-  const visible = query.trim() ? options.filter((o) => norm(o.label).includes(norm(query.trim()))) : options;
+export function pontuarMapa(m: { id: string; tituloN: string; tudoN: string }, consulta: string): number {
+  const q = norm(consulta);
+  if (!q) return 0;
+  if (m.id === consulta.trim()) return 1000;
+  if (m.tituloN === q) return 900;
+  if (m.tituloN.startsWith(q)) return 700;
+  if (m.tituloN.includes(q)) return 500;
+  const palavras = q.split(' ').filter((p) => p.length > 1);
+  if (palavras.length && palavras.every((p) => m.tudoN.includes(p))) {
+    return 300 + palavras.filter((p) => m.tituloN.includes(p)).length * 10;
+  }
+  return 0;
+}
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    if (showSearch) setTimeout(() => searchRef.current?.focus(), 0);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open, showSearch]);
-
-  const pick = (v: string) => {
-    onChange(v);
-    setOpen(false);
-    setQuery('');
-  };
-
+const Destaque: React.FC<{ texto: string; consulta: string }> = ({ texto, consulta }) => {
+  const q = norm(consulta);
+  const i = q ? norm(texto).indexOf(q) : -1;
+  // norm() pode juntar espaços; só destaca quando o tamanho bate com o texto original
+  if (i < 0 || norm(texto).length !== texto.length) return <>{texto}</>;
   return (
-    <div ref={rootRef} className={`relative flex flex-col gap-1 min-w-0 ${className}`}>
-      <span className="text-[11px] font-medium text-omni-ink-secondary">{label}</span>
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        title={selected?.label}
-        className="h-9 w-full rounded-lg border border-omni-line bg-white text-xs px-3 text-left flex items-center gap-2 focus:outline-none focus:ring-2 focus:ring-omni-rubi/20 focus:border-omni-rubi transition-all cursor-pointer shadow-neu-card disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        <span className={`flex-1 min-w-0 truncate ${selected ? 'text-omni-ink' : 'text-omni-muted'}`}>
-          {selected ? selected.label : placeholder}
-        </span>
-        <ChevronDown className="w-3.5 h-3.5 text-omni-muted shrink-0" aria-hidden="true" />
-      </button>
-
-      {open && (
-        <div className="absolute left-0 top-full mt-1 z-50 w-full min-w-[240px] rounded-xl border border-omni-line bg-white shadow-lg overflow-hidden">
-          {showSearch && (
-            <div className="relative border-b border-omni-line-subtle">
-              <Search className="w-3.5 h-3.5 text-omni-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                ref={searchRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && visible.length === 1) pick(visible[0].value);
-                }}
-                placeholder="Buscar..."
-                className="w-full h-9 pl-8 pr-3 text-xs text-omni-ink placeholder:text-omni-muted focus:outline-none"
-              />
-            </div>
-          )}
-          <ul role="listbox" className="max-h-72 overflow-y-auto custom-scrollbar py-1">
-            {visible.length === 0 ? (
-              <li className="px-3 py-2 text-xs text-omni-muted">Nada encontrado.</li>
-            ) : (
-              visible.map((o) => (
-                <li key={o.value}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={o.value === value}
-                    onClick={() => pick(o.value)}
-                    className={`w-full text-left px-3 py-2 text-xs flex items-center gap-2 cursor-pointer hover:bg-omni-mist ${
-                      o.value === value ? 'text-omni-bordo font-semibold' : 'text-omni-ink'
-                    }`}
-                  >
-                    <span className="flex-1 min-w-0">{o.label}</span>
-                    {o.value === value && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
+    <>
+      {texto.slice(0, i)}
+      <b className="text-omni-bordo font-semibold">{texto.slice(i, i + q.length)}</b>
+      {texto.slice(i + q.length)}
+    </>
   );
 };
 
-export const JourneyMapPicker: React.FC<PickerProps> = ({
-  artifacts,
-  selectedProduct,
-  onSelectProduct,
-  selectedSubproduct,
-  onSelectSubproduct,
-  selectedMapId,
-  onSelectMapId,
-  isLoading,
-}) => {
-  const mapTaxonomies = useMemo(
-    () =>
-      (artifacts || [])
-        .filter((a) => isMap(a) && Array.isArray(a.screens) && a.screens.length > 0)
-        .map((a) => ({ artifact: a, taxonomy: resolveArtifactTaxonomy(a) })),
-    [artifacts]
-  );
+export const JourneyMapPicker: React.FC<PickerProps> = ({ artifacts, selectedMapId, onSelectMapId, isLoading }) => {
+  const [consulta, setConsulta] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const [ativo, setAtivo] = useState(0);
+  const [recentes, setRecentes] = useState<string[]>(lerRecentes);
+  const caixa = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLInputElement>(null);
 
-  const subOf = (t: any) => (t.subproduto_nome === 'Sem Subproduto' ? NO_SUB : t.subproduto_nome);
-
-  const products = useMemo(() => {
-    const set = new Set<string>();
-    mapTaxonomies.forEach(({ taxonomy }) => {
-      if (taxonomy.produto_nome && taxonomy.produto_nome !== 'Sem Produto') set.add(taxonomy.produto_nome);
+  const mapas = useMemo<MapaDaBusca[]>(() => {
+    const vistos = new Set<string>();
+    const l: MapaDaBusca[] = [];
+    (artifacts || []).forEach((a) => {
+      if (!isMap(a) || !Array.isArray(a.screens) || a.screens.length === 0) return;
+      const id = String(a.id);
+      if (vistos.has(id)) return;
+      vistos.add(id);
+      const t = resolveArtifactTaxonomy(a);
+      const produto = t.produto_nome && t.produto_nome !== 'Sem Produto' ? t.produto_nome : '';
+      const sub = t.subproduto_nome && t.subproduto_nome !== 'Sem Subproduto' ? t.subproduto_nome : 'Sem subproduto';
+      const titulo = String(a.titulo || id).trim();
+      l.push({
+        id,
+        titulo,
+        caminho: produto ? `${produto} › ${sub}` : sub,
+        telas: a.screens.length,
+        classe: getMeasurementLabel(resolveMeasurementClass(a)),
+        tituloN: norm(titulo),
+        tudoN: norm(`${titulo} ${produto} ${sub} ${id}`),
+      });
     });
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [mapTaxonomies]);
+    return l;
+  }, [artifacts]);
 
-  const subproducts = useMemo(() => {
-    if (!selectedProduct) return [];
-    const set = new Set<string>();
-    mapTaxonomies.forEach(({ taxonomy }) => {
-      if (taxonomy.produto_nome === selectedProduct) set.add(subOf(taxonomy));
-    });
-    const label = (v: string) => (v === NO_SUB ? 'Sem subproduto' : v);
-    return Array.from(set).sort((a, b) => label(a).localeCompare(label(b)));
-  }, [mapTaxonomies, selectedProduct]);
+  const porId = useMemo(() => new Map(mapas.map((m) => [m.id, m])), [mapas]);
 
-  const maps = useMemo(() => {
-    if (!selectedProduct || !selectedSubproduct) return [];
-    const seen = new Set<string>();
-    const list: { id: string; name: string }[] = [];
-    mapTaxonomies.forEach(({ artifact, taxonomy }) => {
-      if (taxonomy.produto_nome !== selectedProduct || subOf(taxonomy) !== selectedSubproduct) return;
-      const id = String(artifact.id);
-      if (seen.has(id)) return;
-      seen.add(id);
-      list.push({ id, name: String(artifact.titulo || artifact.id).trim() });
-    });
-    return list.sort((a, b) => a.name.localeCompare(b.name));
-  }, [mapTaxonomies, selectedProduct, selectedSubproduct]);
+  const resultados = useMemo(() => {
+    if (!consulta.trim()) return recentes.map((id) => porId.get(id)).filter((m): m is MapaDaBusca => Boolean(m));
+    return mapas
+      .map((m) => ({ m, p: pontuarMapa(m, consulta) }))
+      .filter((r) => r.p > 0)
+      .sort((a, b) => b.p - a.p || a.m.titulo.localeCompare(b.m.titulo, 'pt-BR'))
+      .slice(0, 8)
+      .map((r) => r.m);
+  }, [consulta, mapas, porId, recentes]);
+
+  useEffect(() => setAtivo(0), [consulta]);
+
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: MouseEvent) => {
+      if (caixa.current && !caixa.current.contains(e.target as Node)) setAberto(false);
+    };
+    document.addEventListener('mousedown', fora);
+    return () => document.removeEventListener('mousedown', fora);
+  }, [aberto]);
+
+  const escolher = (id: string) => {
+    guardarRecente(id);
+    setRecentes(lerRecentes());
+    onSelectMapId(id);
+    setConsulta('');
+    setAberto(false);
+    campo.current?.blur();
+  };
 
   if (isLoading) {
-    return <div role="status" className="space-y-2"><span className="sr-only">Carregando mapas…</span><Skeleton className="h-8 w-full rounded-lg" /><Skeleton className="h-8 w-full rounded-lg" /></div>;
+    return <div role="status" className="max-w-2xl w-full mx-auto"><span className="sr-only">Carregando mapas…</span><Skeleton className="h-11 w-full rounded-xl" /></div>;
   }
-  if (mapTaxonomies.length === 0) {
+  if (mapas.length === 0) {
     return <p className="text-xs text-omni-muted text-center">Nenhum mapa com telas disponível.</p>;
   }
 
+  const listaVisivel = aberto && (consulta.trim() !== '' || resultados.length > 0);
+  const recentesSemSelecao = !selectedMapId ? recentes.map((id) => porId.get(id)).filter(Boolean) as MapaDaBusca[] : [];
+
   return (
-    <div className="w-full flex justify-center">
-      <div className="flex items-end gap-2 w-full max-w-4xl">
-        <PickList
-          label="Produto"
-          className="w-[22%]"
-          value={selectedProduct}
-          options={products.map((p) => ({ value: p, label: p }))}
-          placeholder="Selecione..."
-          onChange={(v) => {
-            onSelectProduct(v);
-            onSelectSubproduct('');
-            onSelectMapId('');
+    <div ref={caixa} className="relative w-full max-w-2xl mx-auto">
+      <div className="h-11 flex items-center gap-2.5 px-3.5 rounded-xl border border-omni-line bg-white dark:bg-slate-900 focus-within:border-omni-bordo focus-within:ring-2 focus-within:ring-omni-bordo/15">
+        <Search className="w-4 h-4 text-omni-muted shrink-0" aria-hidden="true" />
+        <input
+          ref={campo}
+          value={consulta}
+          onChange={(e) => {
+            setConsulta(e.target.value);
+            setAberto(true);
           }}
-        />
-
-        <ChevronRight className="w-4 h-4 text-omni-muted shrink-0 mb-2.5" aria-hidden="true" />
-
-        <PickList
-          label="Subproduto"
-          className="w-[26%]"
-          value={selectedSubproduct}
-          options={subproducts.map((sp) => ({ value: sp, label: sp === NO_SUB ? 'Sem subproduto' : sp }))}
-          placeholder={selectedProduct ? 'Selecione...' : 'Escolha o produto'}
-          disabled={!selectedProduct}
-          onChange={(v) => {
-            onSelectSubproduct(v);
-            onSelectMapId('');
+          onFocus={() => setAberto(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setAtivo((i) => Math.min(i + 1, resultados.length - 1));
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setAtivo((i) => Math.max(i - 1, 0));
+            } else if (e.key === 'Enter' && resultados[ativo]) {
+              escolher(resultados[ativo].id);
+            } else if (e.key === 'Escape') {
+              setAberto(false);
+            }
           }}
+          placeholder={selectedMapId ? 'Buscar outro mapa' : 'Buscar mapa por nome, ID ou produto'}
+          aria-label="Buscar mapa"
+          role="combobox"
+          aria-expanded={listaVisivel}
+          aria-controls="jornada-resultados"
+          className="flex-1 min-w-0 bg-transparent text-sm text-omni-ink placeholder:text-omni-muted outline-none"
         />
-
-        <ChevronRight className="w-4 h-4 text-omni-muted shrink-0 mb-2.5" aria-hidden="true" />
-
-        <PickList
-          label="Mapa"
-          className="flex-1"
-          value={selectedMapId}
-          options={maps.map((m) => ({ value: m.id, label: m.name }))}
-          placeholder={selectedSubproduct ? 'Selecione...' : 'Escolha o subproduto'}
-          disabled={!selectedSubproduct}
-          onChange={onSelectMapId}
-        />
+        {consulta && (
+          <button type="button" onClick={() => setConsulta('')} className="p-1 rounded hover:bg-omni-mist text-omni-muted cursor-pointer" aria-label="Limpar busca">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
+
+      {listaVisivel && (
+        <div id="jornada-resultados" role="listbox" className="absolute z-30 left-0 right-0 mt-1.5 rounded-xl border border-omni-line bg-white dark:bg-slate-900 shadow-lg overflow-hidden">
+          {!consulta.trim() && <p className="px-3.5 pt-2.5 pb-1 text-[11px] text-omni-muted">Abertos recentemente</p>}
+          {resultados.length === 0 ? (
+            <p className="px-3.5 py-4 text-xs text-omni-muted">Nenhum mapa com telas encontrado para “{consulta.trim()}”. Tente o ID ou outra palavra do nome.</p>
+          ) : (
+            resultados.map((m, i) => (
+              <button
+                key={m.id}
+                type="button"
+                role="option"
+                aria-selected={i === ativo}
+                onMouseEnter={() => setAtivo(i)}
+                onClick={() => escolher(m.id)}
+                className={`w-full text-left px-3.5 py-2.5 flex items-center gap-3 border-b border-omni-line/60 last:border-0 cursor-pointer ${i === ativo ? 'bg-red-50/60' : ''}`}
+              >
+                {!consulta.trim() && <Clock className="w-3.5 h-3.5 text-omni-muted shrink-0" aria-hidden="true" />}
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[13px] font-medium text-omni-ink truncate"><Destaque texto={m.titulo} consulta={consulta} /></span>
+                  <span className="block text-[11px] text-omni-muted truncate">{m.caminho}</span>
+                </span>
+                <span className="text-[11px] text-omni-muted whitespace-nowrap">{m.telas} {m.telas === 1 ? 'tela' : 'telas'} · {m.classe}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {recentesSemSelecao.length > 0 && !listaVisivel && (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] text-omni-muted mr-1">Abertos recentemente</span>
+          {recentesSemSelecao.map((m) => (
+            <button key={m.id} type="button" onClick={() => escolher(m.id)} className="px-3 py-1 rounded-full border border-omni-line bg-white text-xs text-omni-ink-secondary hover:border-omni-bordo/50 hover:text-omni-bordo cursor-pointer">
+              {m.titulo}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

@@ -59,6 +59,8 @@ export function criarLimitador({ agora = () => Date.now() } = {}) {
 export function limitarPedidos(limitador = criarLimitador()) {
   return (req, res, next) => {
     if (isLocalRequest(req)) return next();
+    // Prints são arquivos já prontos e baratos; uma jornada pede um por tela
+    if (/^\/prints(\/|$)/.test(req.path)) return next();
     const quem = req.omniUser || readToken(readCookie(req)) || req.ip || 'desconhecido';
     const tipo = tipoDoPedido(req.path);
     const r = limitador.tentar(quem, tipo);

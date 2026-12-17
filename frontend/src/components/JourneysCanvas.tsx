@@ -1,508 +1,448 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { useDebouncedSearch } from '../utils/contextualSearch';
-import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
-  Handle,
-  Position,
-  useNodesState,
-  useEdgesState,
-  useReactFlow,
-  ReactFlowProvider,
-  MarkerType,
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import { Artifact } from '../types';
+/**
+ * Jornada de um mapa: as telas na ordem das etapas, da esquerda para a direita.
+ * "Com telas" mostra o print de cada tela (baixado na sincronização do Confluence);
+ * "Compacto" mostra só número, status e evento, em colunas por etapa.
+ * Clicar numa tela abre aquela tela exata no detalhe do mapa.
+ */
+import React, { useMemo, useState } from 'react';
+import { Info, Route, GitBranch, ImageOff } from 'lucide-react';
+import { Artifact, ScreenItem } from '../types';
 import { StatusBadge } from './badges/StatusBadge';
 import { StatusCounts } from './badges/StatusCounts';
+import { MeasurementBadge } from './badges/MeasurementBadge';
 import { contarStatus } from '../utils/statusUtils';
 import { buildLocalJourney } from '../domain/journey/localJourney';
-import {
-  BrainCircuit,
-  Info,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
-} from 'lucide-react';
+import { resolveMeasurementClass } from '../domain/measurement';
+import { getMapStatusMetrics } from '../domain/status';
+import { localPrintUrl } from '../domain/export/mapContract';
+import { resolveArtifactTaxonomy } from '../utils/taxonomyResolver';
+import { classeBotao, Segmento } from './ui/Botao';
 
-// Pontos de ancoragem das linhas: invisíveis e sem arrastar.
-// A jornada só é exibida; não existe criar ligação manual entre as telas.
-const HIDDEN_HANDLE = '!w-px !h-px !min-w-0 !min-h-0 !bg-transparent !border-0 !opacity-0 !pointer-events-none';
+type Visao = 'telas' | 'compacto';
+const CHAVE_VISAO = 'omni:jornada-visao';
 
-// --- Medidas do layout ---------------------------------------------------------
-
-const CARD_WIDTH = 300;
-const CARD_HEIGHT = 176;
-const CARD_HEIGHT_WITH_CODE = 302;
-const STAGE_HEADER = 78; // nome da etapa + contagem por status + descrição
-const STAGE_PADDING = 20;
-
-// --- Nós ---------------------------------------------------------------------
-
-function paramChips(snippet: any): Array<{ name: string; value: string }> {
-  const params: any[] = snippet?.parameters || [];
-  return params
-    .filter((p) => p?.name && !/^event$/i.test(p.name))
-    .slice(0, 3)
-    .map((p) => ({
-      name: String(p.name),
-      value: String(p.normalized_value ?? p.value ?? '').slice(0, 28),
-    }));
-}
-
-const ScreenNode = React.memo(({ data, selected }: any) => {
-  const snippets: any[] = data.screen?.snippets || [];
-  const snippetCount = snippets.length;
-  const isException = data.stageKind === 'exception';
-
-  const [currentSnippetIdx, setCurrentSnippetIdx] = useState(() => {
-    const pref = Number(data.preferredSnippetIndex);
-    return !isNaN(pref) && pref >= 0 && pref < snippetCount ? pref : 0;
-  });
-
-  useEffect(() => {
-    const pref = Number(data.preferredSnippetIndex);
-    if (!isNaN(pref) && pref >= 0 && pref < snippetCount) setCurrentSnippetIdx(pref);
-  }, [data.preferredSnippetIndex, snippetCount]);
-
-  const snippet = snippets[currentSnippetIdx] || snippets[0] || null;
-  const eventName = snippet?.event_raw || snippet?.event_normalized || snippet?.base_key || '';
-  const chips = paramChips(snippet);
-  const rawIdx = data.screen?.screen_index ?? data.screenIndex;
-  const screenNumber = Number.isInteger(rawIdx) ? rawIdx + 1 : '?';
-
-  const stop = (e: React.MouseEvent) => e.stopPropagation();
-  const openSnippet = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    data.onOpenSnippet?.(currentSnippetIdx);
-  };
-
-  return (
-    <>
-      <Handle id="l" type="target" position={Position.Left} className={HIDDEN_HANDLE} isConnectable={false} />
-      <Handle id="t" type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div
-        className={`rounded-xl border bg-white shadow-sm transition-all cursor-pointer flex flex-col overflow-hidden ${
-          selected
-            ? 'border-omni-bordo ring-2 ring-omni-bordo/25 shadow-md'
-            : isException
-            ? 'border-red-200 hover:border-red-400'
-            : 'border-omni-line hover:border-omni-bordo/50'
-        }`}
-        style={{ width: CARD_WIDTH, height: data.showCode ? CARD_HEIGHT_WITH_CODE : CARD_HEIGHT }}
-        onClick={() => data.onOpenSnippet?.(currentSnippetIdx)}
-        title="Abrir esta tela no detalhe do mapa"
-      >
-        <div className={`h-1 ${isException ? 'bg-red-400' : 'bg-omni-bordo/70'}`} />
-        <div className="p-3 flex flex-col gap-2 flex-1 min-h-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[13px] font-semibold text-omni-ink tabular-nums">Tela {screenNumber}</span>
-            {data.screen?.status && <StatusBadge status={data.screen.status} className="!text-[10px] !px-1.5" />}
-          </div>
-
-          <div className="flex items-center justify-between gap-2 min-h-[22px]">
-            {eventName ? (
-              <span className="text-[11px] font-mono font-semibold text-omni-bordo truncate" title={eventName}>
-                {eventName}
-              </span>
-            ) : (
-              <span className="text-[11px] text-omni-muted italic">Sem snippet</span>
-            )}
-            {snippetCount > 1 && (
-              <div className="nodrag flex items-center gap-0.5 text-[10px] text-omni-muted shrink-0" onClick={stop}>
-                <button
-                  type="button"
-                  onClick={() => setCurrentSnippetIdx((p) => (p > 0 ? p - 1 : snippetCount - 1))}
-                  className="p-0.5 hover:bg-omni-mist rounded cursor-pointer"
-                  aria-label="Snippet anterior"
-                >
-                  <ChevronLeft className="w-3 h-3" />
-                </button>
-                <span className="tabular-nums">
-                  {currentSnippetIdx + 1}/{snippetCount}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentSnippetIdx((p) => (p < snippetCount - 1 ? p + 1 : 0))}
-                  className="p-0.5 hover:bg-omni-mist rounded cursor-pointer"
-                  aria-label="Próximo snippet"
-                >
-                  <ChevronRight className="w-3 h-3" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {!data.showCode && chips.length > 0 && (
-            <div className="flex flex-wrap gap-1 max-h-[44px] overflow-hidden">
-              {chips.map((c) => (
-                <span
-                  key={c.name}
-                  className="max-w-full truncate text-[10px] font-mono px-1.5 py-0.5 rounded bg-omni-mist border border-omni-line text-omni-ink-secondary"
-                  title={`${c.name}: ${c.value}`}
-                >
-                  {c.name}: {c.value || '—'}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {data.showCode && snippet?.raw_code && (
-            <div
-              className="nodrag nowheel max-h-[136px] overflow-y-auto custom-scrollbar bg-slate-950 rounded-lg p-2 text-[10px]"
-              onClick={openSnippet}
-            >
-              <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] m-0 font-mono text-emerald-300">
-                {snippet.raw_code}
-              </pre>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={openSnippet}
-            className="nodrag mt-auto self-start text-[11px] font-semibold text-omni-bordo hover:underline inline-flex items-center gap-1 cursor-pointer"
-          >
-            Abrir tela <ExternalLink className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-      <Handle id="r" type="source" position={Position.Right} className={HIDDEN_HANDLE} isConnectable={false} />
-      <Handle id="b" type="source" position={Position.Bottom} className={HIDDEN_HANDLE} isConnectable={false} />
-    </>
-  );
-});
-
-const StageNode = React.memo(({ data }: any) => {
-  const isException = data.kind === 'exception';
-  return (
-    <div
-      className={`w-full h-full rounded-2xl border ${
-        isException ? 'bg-red-50/50 border-red-200 border-dashed' : 'bg-omni-mist/60 border-omni-line'
-      }`}
-    >
-      <div className="px-4 pt-3 flex items-baseline justify-between gap-3">
-        <span className={`text-sm font-semibold ${isException ? 'text-red-800' : 'text-omni-ink'}`}>{data.name}</span>
-        <span className="text-[11px] text-omni-muted tabular-nums shrink-0">
-          {data.count} {data.count === 1 ? 'tela' : 'telas'}
-        </span>
-      </div>
-      {data.status && <StatusCounts status={data.status} className="px-4 mt-1" />}
-      {data.description && <p className="px-4 mt-0.5 text-[11px] text-omni-muted truncate">{data.description}</p>}
-    </div>
-  );
-});
-
-const nodeTypes = { screen: ScreenNode, stage: StageNode };
-
-// --- Layout ------------------------------------------------------------------
-
-interface StageInfo {
+interface Etapa {
   id: string;
-  name: string;
-  kind?: 'main' | 'exception';
-  description?: string;
-  screenIds: string[];
+  nome: string;
+  excecao: boolean;
+  telas: ScreenItem[];
 }
 
-const COLUMN_GAP = 72;
-const ROW_GAP = 28;
-const SUBCOLUMN_GAP = 40;
+const eventoDa = (s: any): string => {
+  const sn = (s?.snippets || [])[0];
+  return sn?.event_raw || sn?.event_normalized || sn?.base_key || '';
+};
+
+// Os valores que identificam a tela (os mesmos do modal do mapa), nesta ordem
+const IDENTIFICAM = ['location', 'action', 'element_name', 'flow', 'index'];
+const nomeParam = (p: any) => String(p?.name || String(p?.path || '').split('.').pop() || '').trim();
+const valorParam = (p: any) => String(p?.raw_value ?? p?.value ?? p?.normalized_value ?? '').trim().replace(/^(['"`])([\s\S]*)\1$/, '$2');
+const dinamico = (p: any) => p?.value_type === 'PLACEHOLDER' || p?.value_type === 'JAVASCRIPT_REFERENCE' || /\{\{.*\}\}/.test(valorParam(p));
+
+/** Parâmetros da tela: primeiro os que identificam, depois os demais (sem `event`). */
+function parametrosDa(s: any): { principais: [string, string][]; outros: [string, string][] } {
+  const vistos = new Map<string, string>();
+  const variaveis = new Set<string>();
+  for (const sn of s?.snippets || []) {
+    for (const p of sn?.parameters || []) {
+      const n = nomeParam(p);
+      const v = valorParam(p);
+      if (!n || /^event$/i.test(n) || !v || vistos.has(n.toLowerCase())) continue;
+      vistos.set(n.toLowerCase(), v);
+      if (dinamico(p)) variaveis.add(n.toLowerCase());
+    }
+  }
+  // Valor variável ({{...}}) não identifica a tela: fica no "+N"
+  const principais: [string, string][] = [];
+  IDENTIFICAM.forEach((k) => {
+    const v = vistos.get(k);
+    if (v && !variaveis.has(k)) principais.push([k, v]);
+  });
+  const outros = Array.from(vistos.entries()).filter(([k]) => !principais.some(([n]) => n === k));
+  return { principais, outros };
+}
 
 /**
- * Quantas telas empilhar antes de abrir outra coluna dentro da mesma etapa.
- * Etapa grande vira uma grade quase quadrada, em vez de uma fileira enorme.
+ * O que identifica a tela: em destaque o element_name (interação) ou, sem ele, o
+ * location ou o flow (visualização); embaixo, a ficha nome · valor dos outros.
+ * "+N parâmetros" abre o resto na mesma ficha.
  */
-function rowsPerColumn(count: number): number {
-  return Math.max(4, Math.ceil(Math.sqrt(count)));
-}
-
-/**
- * Quadro de etapas: cada etapa é uma coluna (na ordem da jornada) e as telas da
- * etapa ficam empilhadas de cima para baixo, na ordem do documento.
- * Telas sem etapa vão para uma coluna "Outras telas".
- */
-function layoutJourney(nodes: any[], stages: StageInfo[], cardHeight: number) {
-  const screenNodes = nodes.filter((n) => n.type === 'screen');
-  const byScreenId = new Map(screenNodes.map((n) => [String(n.data?.screenId ?? n.data?.screen?.screen_id), n]));
-  const placed = new Set<string>();
-
-  const columns: Array<{ stage: StageInfo; members: any[] }> = [];
-  stages.forEach((st) => {
-    const members = st.screenIds.map((sid) => byScreenId.get(String(sid))).filter((n): n is any => Boolean(n) && !placed.has(n.id));
-    members.forEach((n) => placed.add(n.id));
-    if (members.length) columns.push({ stage: st, members });
-  });
-  const leftovers = screenNodes.filter((n) => !placed.has(n.id));
-  if (leftovers.length) {
-    columns.push({ stage: { id: 'stage-outras', name: 'Outras telas', kind: 'main', screenIds: [] }, members: leftovers });
-  }
-  // Exceções sempre por último, para a fila principal ler da esquerda para a direita
-  columns.sort((a, b) => Number(a.stage.kind === 'exception') - Number(b.stage.kind === 'exception'));
-
-  const columnOf = new Map<string, string>();
-  const laidOut: any[] = [];
-  const frames: any[] = [];
-
-  let x = 0;
-  columns.forEach((col, ci) => {
-    const rows = rowsPerColumn(col.members.length);
-    const subColumns = Math.ceil(col.members.length / rows);
-    col.members.forEach((n, i) => {
-      const sub = Math.floor(i / rows);
-      const row = i % rows;
-      // Coluna visual = etapa + subcoluna; define se a seta desce ou vai para o lado
-      columnOf.set(n.id, `${ci}-${sub}`);
-      laidOut.push({
-        ...n,
-        position: {
-          x: x + STAGE_PADDING + sub * (CARD_WIDTH + SUBCOLUMN_GAP),
-          y: STAGE_HEADER + row * (cardHeight + ROW_GAP),
-        },
-        zIndex: 1,
-      });
-    });
-    const width = STAGE_PADDING * 2 + subColumns * CARD_WIDTH + (subColumns - 1) * SUBCOLUMN_GAP;
-    const height = STAGE_HEADER + Math.min(rows, col.members.length) * (cardHeight + ROW_GAP) - ROW_GAP + STAGE_PADDING;
-    const frameX = x;
-    x += width + COLUMN_GAP;
-    frames.push({
-      id: col.stage.id,
-      type: 'stage',
-      position: { x: frameX, y: 0 },
-      style: { width, height },
-      data: {
-        name: col.stage.name,
-        kind: col.stage.kind,
-        description: col.stage.description,
-        count: col.members.length,
-        status: contarStatus(col.members.map((m: any) => m.data?.screen?.status)),
-      },
-      draggable: false,
-      selectable: false,
-      focusable: false,
-      zIndex: 0,
-    });
-  });
-
-  return { nodes: [...frames, ...laidOut], columnOf };
-}
-
-// --- Componente --------------------------------------------------------------
-
-interface JourneysCanvasProps {
-  artifacts: Artifact[];
-  selectedMapId: string | null;
-  /** Busca e exibição do código vêm da barra de cima (mesmo padrão das outras abas) */
-  searchQuery?: string;
-  showCode?: boolean;
-  onOpenScreen: (map: Artifact, target?: { screenId?: string; snippetIndex?: number }) => void;
-}
-
-const normalizeText = (t: string) =>
-  String(t || '')
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '');
-
-const JourneysCanvasInner: React.FC<JourneysCanvasProps> = ({
-  artifacts,
-  selectedMapId,
-  onOpenScreen,
-  searchQuery = '',
-  showCode = false,
-}) => {
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const debouncedSearch = useDebouncedSearch(searchQuery, 300);
-  const { fitView, setCenter } = useReactFlow();
-
-  const selectedMap = useMemo(
-    () => artifacts.find((a: any) => String(a.id) === selectedMapId),
-    [artifacts, selectedMapId]
-  );
-
-  const screens = useMemo(() => {
-    if (!selectedMap || !Array.isArray(selectedMap.screens)) return [];
-    return [...selectedMap.screens].sort((a: any, b: any) => (a.screen_index ?? 9999) - (b.screen_index ?? 9999));
-  }, [selectedMap]);
-
-  const openTarget = useCallback(
-    (screenId?: string, snippetIndex?: number) => {
-      if (selectedMap) onOpenScreen(selectedMap, { screenId, snippetIndex: snippetIndex ?? 0 });
-    },
-    [selectedMap, onOpenScreen]
-  );
-
-  // Organização por etapas, calculada a partir do texto das telas
-  const analysis = useMemo(
-    () => (selectedMap && screens.length > 0 ? buildLocalJourney(selectedMap) : null),
-    [selectedMap, screens.length]
-  );
-
-  // Desenha a análise atual
-  useEffect(() => {
-    if (!analysis || !selectedMap) {
-      setNodes([]);
-      setEdges([]);
-      return;
-    }
-    const data = analysis;
-    const stages: StageInfo[] = Array.isArray(data.stages) ? data.stages : [];
-    const stageKindByScreen = new Map<string, string>();
-    stages.forEach((st) => st.screenIds.forEach((sid) => stageKindByScreen.set(String(sid), st.kind || 'main')));
-
-    const flowNodes = (data.nodes || []).map((n: any) => {
-      const screenObj = screens.find((s: any) => String(s.screen_id) === String(n.screenId)) || null;
-      return {
-        id: n.id,
-        type: 'screen',
-        data: {
-          ...n,
-          screen: screenObj,
-          showCode,
-          stageKind: screenObj ? stageKindByScreen.get(String(screenObj.screen_id)) : undefined,
-          onOpenSnippet: (snippetIndex: number) => screenObj && openTarget(screenObj.screen_id, snippetIndex),
-        },
-      };
-    });
-
-    const { nodes: laidOut, columnOf } = layoutJourney(flowNodes, stages, showCode ? CARD_HEIGHT_WITH_CODE : CARD_HEIGHT);
-    const nodeById = new Map(flowNodes.map((n: any) => [n.id, n]));
-
-    const flowEdges = (data.edges || [])
-      .filter((e: any) => nodeById.has(e.source) && nodeById.has(e.target))
-      .map((e: any) => {
-        const targetKind = nodeById.get(e.target)?.data?.stageKind;
-        const isException = e.variant === 'exception' || targetKind === 'exception';
-        const isAmbiguous = e.confidence === 'AMBIGUO';
-        const sameColumn = columnOf.get(e.source) === columnOf.get(e.target);
-        const color = isException ? '#dc2626' : isAmbiguous ? '#d97706' : '#7B0209';
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          sourceHandle: sameColumn ? 'b' : 'r',
-          targetHandle: sameColumn ? 't' : 'l',
-          label: e.label,
-          type: 'smoothstep',
-          labelStyle: { fill: color, fontWeight: 600, fontSize: 11 },
-          labelBgStyle: { fill: '#ffffff', fillOpacity: 0.95 },
-          labelBgPadding: [4, 2] as [number, number],
-          style: { strokeWidth: 1.75, stroke: color, strokeDasharray: isException || isAmbiguous ? '5,4' : undefined },
-          markerEnd: { type: MarkerType.ArrowClosed, color },
-          zIndex: 1,
-        };
-      });
-
-    setNodes(laidOut);
-    setEdges(flowEdges);
-    setTimeout(() => fitView({ padding: 0.08, maxZoom: 1, minZoom: 0.3, duration: 400 }), 80);
-  }, [analysis, showCode, screens, selectedMap, openTarget, setNodes, setEdges, fitView]);
-
-  // Busca: destaca e centraliza a primeira tela encontrada, sem refazer o layout
-  useEffect(() => {
-    const term = normalizeText(debouncedSearch.trim());
-    let found: any = null;
-    setNodes((nds) =>
-      nds.map((n) => {
-        if (n.type === 'stage') return n;
-        if (!term) return { ...n, selected: false };
-        const d: any = n.data;
-        const haystack = normalizeText(
-          [
-            d.summary,
-            d.condition,
-            d.screen?.instruction,
-            d.screen?.screen_name,
-            ...(d.screen?.snippets || []).flatMap((s: any) => [s.event_raw, s.event_normalized, s.raw_code]),
-          ]
-            .filter(Boolean)
-            .join(' ')
-        );
-        const isMatch = haystack.includes(term);
-        if (isMatch && !found) found = n;
-        return { ...n, selected: isMatch };
-      })
-    );
-    if (found?.position) {
-      setCenter(found.position.x + CARD_WIDTH / 2, found.position.y + CARD_HEIGHT / 2, { duration: 500, zoom: 0.95 });
-    }
-  }, [debouncedSearch, setNodes, setCenter]);
-
-  if (!selectedMapId) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center bg-omni-mist/40 p-8 text-center rounded-2xl border border-omni-line m-4">
-        <div className="w-12 h-12 rounded-2xl bg-white border border-omni-line shadow-neu-card flex items-center justify-center mb-3 text-omni-bordo">
-          <BrainCircuit className="w-6 h-6" />
-        </div>
-        <p className="text-base font-semibold text-omni-ink">Escolha um mapa para ver a jornada</p>
-        <p className="text-xs text-omni-ink-secondary mt-1 max-w-md">
-          Escolha o produto, o subproduto e o mapa logo acima. As telas aparecem agrupadas por etapa da jornada.
-        </p>
-      </div>
-    );
-  }
-
-  if (screens.length === 0) {
-    return (
-      <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
-        <p className="text-sm font-semibold text-omni-ink">Este mapa não tem telas estruturadas.</p>
-        <p className="text-xs text-omni-ink-secondary mt-1">
-          O artefato pode conter apenas documentação, sem blocos de tela e snippet.
-        </p>
-      </div>
-    );
-  }
-
-  const summary: string = analysis?.summary || '';
-  const classified = analysis?.classifiedCount ?? 0;
-  const unclassified = screens.length - classified;
-
+const Parametros: React.FC<{ tela: any }> = ({ tela }) => {
+  const [aberto, setAberto] = useState(false);
+  const { principais, outros } = useMemo(() => parametrosDa(tela), [tela]);
+  const destaque =
+    principais.find(([n]) => n === 'element_name') || principais.find(([n]) => n === 'location') || principais.find(([n]) => n === 'flow') || null;
+  const resto = principais.filter((p) => p !== destaque);
+  const ficha = aberto ? [...resto, ...outros] : resto.slice(0, 3);
+  const faltam = resto.length + outros.length - ficha.length;
+  if (!destaque && !ficha.length && !faltam) return null;
   return (
-    <div className="flex-1 flex flex-col relative overflow-hidden rounded-2xl border border-omni-line bg-white">
-      {/* Resumo da jornada */}
-      <div className="flex items-start gap-2.5 px-4 py-2.5 border-b border-omni-line bg-omni-mist/50">
-        <Info className="w-4 h-4 text-omni-muted shrink-0 mt-0.5" />
-        <p className="text-xs text-omni-ink-secondary leading-relaxed">
-          {summary}
-          {unclassified > 0 &&
-            ` ${unclassified} ${unclassified === 1 ? 'tela não tinha' : 'telas não tinham'} pista de etapa e ${unclassified === 1 ? 'ficou' : 'ficaram'} junto da tela anterior.`}{' '}
-          Etapas definidas pelo texto, evento e parâmetros de cada tela; telas de erro saem da tela anterior em vermelho.
+    <div className="mt-2">
+      {destaque && (
+        <p className="text-[12.5px] font-semibold text-omni-ink truncate" title={`${destaque[0]}: ${destaque[1]}`}>
+          {destaque[1]}
         </p>
-      </div>
-
-      <div className="flex-1 min-h-0">
-        <ReactFlow
-          nodes={nodes}
-          edges={edges}
-          nodesConnectable={false}
-          onNodesChange={onNodesChange}
-          onEdgesChange={onEdgesChange}
-          nodeTypes={nodeTypes}
-          minZoom={0.15}
-          maxZoom={1.6}
-          proOptions={{ hideAttribution: true }}
+      )}
+      {ficha.length > 0 && (
+        <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[11px]">
+          {ficha.map(([n, v]) => (
+            <React.Fragment key={n}>
+              <dt className="text-omni-muted">{n}</dt>
+              <dd className="text-omni-ink-secondary truncate" title={v}>
+                {v}
+              </dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      )}
+      {(faltam > 0 || aberto) && (
+        <button
+          type="button"
+          onClick={() => setAberto((x) => !x)}
+          className="mt-1 text-[11px] font-semibold text-omni-bordo hover:underline cursor-pointer"
+          aria-expanded={aberto}
         >
-          <Background color="#e5e7eb" gap={18} />
-          <Controls showInteractive={false} />
-          <MiniMap
-            pannable
-            zoomable
-            nodeColor={(n: any) => (n.type === 'stage' ? '#f3f4f6' : n.type === 'decision' ? '#fbbf24' : n.selected ? '#7B0209' : '#cbd5e1')}
-            maskColor="rgba(0,0,0,0.06)"
-            className="rounded-lg border border-omni-line"
-          />
-        </ReactFlow>
-      </div>
+          {aberto ? 'Mostrar menos' : `+${faltam} ${faltam === 1 ? 'parâmetro' : 'parâmetros'}`}
+        </button>
+      )}
     </div>
   );
 };
 
-export const JourneysCanvas: React.FC<JourneysCanvasProps> = (props) => (
-  <ReactFlowProvider>
-    <JourneysCanvasInner {...props} />
-  </ReactFlowProvider>
-);
+/** Formato do print: largura, altura e quanto da altura tem conteúdo (o resto é branco no fim da imagem). */
+interface Formato {
+  w: number;
+  h: number;
+  util: number;
+}
+
+/**
+ * Quanto da altura da imagem tem conteúdo. Prints do Confluence costumam ter
+ * uma faixa branca embaixo; ela é cortada para a tela não ficar com espaço vazio.
+ */
+function alturaUtil(img: HTMLImageElement): number {
+  try {
+    const W = 48;
+    const H = Math.max(8, Math.round((img.naturalHeight / img.naturalWidth) * W));
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return 1;
+    ctx.drawImage(img, 0, 0, W, H);
+    const d = ctx.getImageData(0, 0, W, H).data;
+    // Só corta se o fim da imagem for branco; qualquer pixel que fuja do branco é conteúdo
+    const branco = (k: number) => d[k + 3] < 10 || (d[k] > 250 && d[k + 1] > 250 && d[k + 2] > 250);
+    for (let y = H - 1; y > 0; y--) {
+      for (let x = 0; x < W; x++) {
+        if (!branco((y * W + x) * 4)) return y >= H - 2 ? 1 : Math.min(1, (y + 2) / H);
+      }
+    }
+    return 1;
+  } catch {
+    return 1; // imagem de outro endereço (Confluence): não dá para ler os pixels; mostra inteira
+  }
+}
+
+/** Print da tela guardado no OMNI; sem ele, o evento no lugar. */
+const Print: React.FC<{ caminho?: string; evento: string; numero: number; primeiras: boolean; formato: Formato | null; onFormato: (f: Formato) => void }> = ({
+  caminho,
+  evento,
+  numero,
+  primeiras,
+  formato,
+  onFormato,
+}) => {
+  // Só o print guardado no OMNI: buscar no Confluence passa pelo login e deixa a jornada lenta
+  const fontes = useMemo(() => [localPrintUrl(caminho)].filter(Boolean) as string[], [caminho]);
+  const [i, setI] = useState(0);
+  if (i >= fontes.length) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center bg-omni-mist/70">
+        <ImageOff className="w-4 h-4 text-omni-muted" aria-hidden="true" />
+        <span className="text-[11px] font-mono text-omni-bordo break-all line-clamp-2">{evento || 'Sem snippet'}</span>
+        <span className="text-[10px] text-omni-muted">{caminho ? 'Print ainda não baixado' : 'Tela sem print'}</span>
+      </div>
+    );
+  }
+  // Caixa de altura única (todas as telas alinham); a imagem preenche a partir do topo
+  return (
+    <img
+      src={fontes[i]}
+      alt={`Print da tela ${numero}`}
+      // As primeiras telas carregam já; as outras quando chegam perto ao rolar
+      loading={primeiras ? 'eager' : 'lazy'}
+      {...({ fetchpriority: primeiras ? 'high' : 'low' } as any)}
+      decoding="async"
+      onError={() => setI((n) => n + 1)}
+      onLoad={(e) => {
+        const img = e.currentTarget;
+        if (img.naturalWidth && !formato) onFormato({ w: img.naturalWidth, h: img.naturalHeight, util: alturaUtil(img) });
+      }}
+      className="block w-full h-full object-cover object-top bg-white"
+    />
+  );
+};
+
+const CodigoEscuro: React.FC<{ codigo?: string }> = ({ codigo }) =>
+  codigo ? (
+    <pre className="mt-2 max-h-[120px] overflow-auto custom-scrollbar bg-slate-950 rounded-lg p-2 text-[10px] leading-snug font-mono text-emerald-300 whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-left">
+      {codigo}
+    </pre>
+  ) : null;
+
+/** Uma tela na trilha. Todas com a mesma altura; celular estreito, computador largo (mapa híbrido tem os dois). */
+const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number; showCode: boolean; primeiras: boolean; onAbrir: () => void }> = ({
+  tela: t,
+  n,
+  ev,
+  extras,
+  showCode,
+  primeiras,
+  onAbrir,
+}) => {
+  const [formato, setFormato] = useState<Formato | null>(null);
+  const deitado = formato ? formato.w > formato.h * formato.util * 1.1 : false;
+  return (
+    <div className={`${deitado ? 'w-[420px]' : 'w-[184px]'} shrink-0`}>
+      <button
+        type="button"
+        onClick={onAbrir}
+        title="Abrir esta tela no detalhe do mapa"
+        className="block w-full h-[280px] rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
+      >
+        <Print caminho={t.image_name} evento={ev} numero={n} primeiras={primeiras} formato={formato} onFormato={setFormato} />
+      </button>
+      <button type="button" onClick={onAbrir} className="w-full text-left mt-2 cursor-pointer group">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-xs font-semibold text-omni-ink tabular-nums group-hover:text-omni-bordo">Tela {n}</span>
+          {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
+        </span>
+        {ev && (
+          <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5" title={ev}>
+            {ev}
+            {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
+          </span>
+        )}
+      </button>
+      <Parametros tela={t} />
+      {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
+    </div>
+  );
+};
+
+interface JourneysCanvasProps {
+  artifacts: Artifact[];
+  selectedMapId: string | null;
+  showCode?: boolean;
+  onOpenScreen: (map: Artifact, target?: { screenId?: string; snippetIndex?: number }) => void;
+  onOpenInTree?: (mapId: string) => void;
+  onOpenMap?: (map: Artifact) => void;
+}
+
+export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
+  artifacts,
+  selectedMapId,
+  onOpenScreen,
+  onOpenInTree,
+  onOpenMap,
+  showCode = false,
+}) => {
+  const [visao, setVisaoState] = useState<Visao>(() => {
+    try {
+      return localStorage.getItem(CHAVE_VISAO) === 'compacto' ? 'compacto' : 'telas';
+    } catch {
+      return 'telas';
+    }
+  });
+  const setVisao = (v: Visao) => {
+    setVisaoState(v);
+    try {
+      localStorage.setItem(CHAVE_VISAO, v);
+    } catch {
+      /* sem armazenamento: só não lembra */
+    }
+  };
+
+  const mapa = useMemo(() => artifacts.find((a) => String(a.id) === selectedMapId), [artifacts, selectedMapId]);
+
+  const telas = useMemo(() => {
+    if (!mapa || !Array.isArray(mapa.screens)) return [];
+    return [...mapa.screens].sort((a: any, b: any) => (a.screen_index ?? 9999) - (b.screen_index ?? 9999));
+  }, [mapa]);
+
+  const analise = useMemo(() => (mapa && telas.length ? buildLocalJourney(mapa) : null), [mapa, telas.length]);
+
+  // Etapas: as seções do próprio mapa (as mesmas do modal), na ordem do documento.
+  // Só quando o mapa não tem seções é que entra a classificação automática.
+  const temSecoes = useMemo(() => telas.some((t: any) => String(t.section || '').trim()), [telas]);
+
+  const etapas = useMemo<Etapa[]>(() => {
+    if (temSecoes) {
+      const l: Etapa[] = [];
+      let atual = '';
+      telas.forEach((t: any, i) => {
+        const nome = String(t.section || '').replace(/\s+/g, ' ').trim() || atual || 'Sem seção';
+        atual = nome;
+        const ult = l[l.length - 1];
+        if (ult && ult.nome === nome) ult.telas.push(t);
+        else l.push({ id: `secao-${i}`, nome, excecao: false, telas: [t] });
+      });
+      return l;
+    }
+    if (!analise) return [];
+    const porId = new Map(telas.map((t: any) => [String(t.screen_id), t]));
+    const usadas = new Set<string>();
+    const l: Etapa[] = analise.stages.map((st) => {
+      const membros = st.screenIds.map((id) => porId.get(String(id))).filter(Boolean) as ScreenItem[];
+      membros.forEach((m: any) => usadas.add(String(m.screen_id)));
+      return { id: st.id, nome: st.name, excecao: st.kind === 'exception', telas: membros };
+    });
+    const sobras = telas.filter((t: any) => !usadas.has(String(t.screen_id)));
+    if (sobras.length) l.push({ id: 'outras', nome: 'Outras telas', excecao: false, telas: sobras });
+    // Exceções por último, para a fila principal ler da esquerda para a direita
+    return l.filter((e) => e.telas.length).sort((a, b) => Number(a.excecao) - Number(b.excecao));
+  }, [analise, telas, temSecoes]);
+
+  if (!selectedMapId) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-10 text-center rounded-2xl border border-omni-line bg-omni-mist/40 min-h-[360px]">
+        <div className="w-12 h-12 rounded-2xl bg-white border border-omni-line flex items-center justify-center mb-3 text-omni-bordo">
+          <Route className="w-6 h-6" />
+        </div>
+        <p className="text-base font-semibold text-omni-ink">Busque um mapa para ver a jornada</p>
+        <p className="text-xs text-omni-ink-secondary mt-1 max-w-md">
+          Digite o nome, o ID ou o produto no campo acima. As telas aparecem na ordem das etapas, com o print de cada uma.
+        </p>
+      </div>
+    );
+  }
+
+  if (!mapa || telas.length === 0) {
+    return (
+      <div className="flex-1 flex flex-col items-center justify-center p-10 text-center rounded-2xl border border-omni-line">
+        <p className="text-sm font-semibold text-omni-ink">Este mapa não tem telas estruturadas.</p>
+        <p className="text-xs text-omni-ink-secondary mt-1">O artefato pode conter apenas documentação, sem blocos de tela e snippet.</p>
+      </div>
+    );
+  }
+
+  const m = getMapStatusMetrics(mapa);
+  const pct = m.homologationPercentage;
+  const situacao = pct === null ? '' : pct === 100 ? 'Homologado' : pct > 0 ? `Parcial · ${Math.round(pct)}%` : 'Não homologado';
+  const tax = resolveArtifactTaxonomy(mapa);
+  const caminho = [tax.produto_nome !== 'Sem Produto' ? tax.produto_nome : '', tax.subproduto_nome !== 'Sem Subproduto' ? tax.subproduto_nome : '']
+    .filter(Boolean)
+    .join(' › ');
+  const principais = etapas.filter((e) => !e.excecao).length;
+  const semEtapa = telas.length - (analise?.classifiedCount ?? 0);
+  const abrir = (t: any) => onOpenScreen(mapa, { screenId: t.screen_id, snippetIndex: 0 });
+  const numero = (t: any, i: number) => (Number.isInteger(t.screen_index) ? t.screen_index + 1 : i + 1);
+
+  return (
+    <div className="flex flex-col gap-3 min-w-0">
+      {/* Cabeçalho do mapa */}
+      <div className="rounded-2xl border border-omni-line bg-white dark:bg-slate-900 px-5 py-4 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-base font-semibold text-omni-ink leading-tight">{mapa.titulo}</h3>
+            <MeasurementBadge measurementClass={resolveMeasurementClass(mapa)} />
+            {situacao && <span className="text-[11px] text-omni-ink-secondary border border-omni-line rounded-md px-2 py-0.5">{situacao}</span>}
+          </div>
+          <p className="text-xs text-omni-muted mt-1">
+            {[caminho, `${telas.length} ${telas.length === 1 ? 'tela' : 'telas'}`, `${principais} ${principais === 1 ? 'etapa' : 'etapas'}`].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        <Segmento<Visao>
+          valor={visao}
+          onChange={setVisao}
+          rotulo="Como ver a jornada"
+          opcoes={[
+            { id: 'telas', rotulo: 'Com telas' },
+            { id: 'compacto', rotulo: 'Compacto' },
+          ]}
+        />
+        <div className="flex items-center gap-2">
+          {onOpenInTree && (
+            <button type="button" className={classeBotao('secundario')} onClick={() => onOpenInTree(String(mapa.id))}>
+              <GitBranch className="w-3.5 h-3.5" /> Ver na árvore
+            </button>
+          )}
+          {onOpenMap && (
+            <button type="button" className={classeBotao('secundario')} onClick={() => onOpenMap(mapa)}>
+              Ver mapa
+            </button>
+          )}
+        </div>
+      </div>
+
+      <p className="flex items-start gap-2 text-xs text-omni-ink-secondary px-1">
+        <Info className="w-3.5 h-3.5 text-omni-muted shrink-0 mt-0.5" />
+        <span>
+          {temSecoes ? (
+            'Etapas pelas seções do mapa, na ordem do documento.'
+          ) : (
+            <>
+              Este mapa não tem seções; as etapas foram definidas pelo texto, evento e parâmetros de cada tela.
+              {semEtapa > 0 && ` ${semEtapa} ${semEtapa === 1 ? 'tela não tinha' : 'telas não tinham'} pista de etapa e ${semEtapa === 1 ? 'ficou' : 'ficaram'} junto da anterior.`}
+            </>
+          )}
+        </span>
+      </p>
+
+      {/* Jornada */}
+      <div className="overflow-x-auto custom-scrollbar pb-4">
+        <div className="flex items-start gap-6 min-w-fit pr-2">
+          {etapas.map((e) => (
+            <section key={e.id} className={`shrink-0 ${e.excecao ? 'rounded-2xl border border-dashed border-omni-line p-3 -mt-3' : ''}`} aria-label={e.nome}>
+              <header className={`pb-1.5 mb-3 border-b-2 ${e.excecao ? 'border-omni-line' : 'border-omni-bordo'}`}>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-[13px] font-semibold text-omni-ink">{e.nome}</span>
+                  <span className="text-[11px] text-omni-muted tabular-nums">
+                    {e.telas.length} {e.telas.length === 1 ? 'tela' : 'telas'}
+                  </span>
+                </div>
+                <StatusCounts status={contarStatus(e.telas.map((t: any) => t.status))} className="mt-0.5" />
+              </header>
+
+              {visao === 'telas' ? (
+                <div className="flex items-start gap-3.5">
+                  {e.telas.map((t: any, i) => {
+                    const n = numero(t, i);
+                    const ev = eventoDa(t);
+                    const extras = Math.max(0, (t.snippets || []).length - 1);
+                    return (
+                      <TelaComPrint key={t.screen_id ?? i} tela={t} n={n} ev={ev} extras={extras} showCode={showCode} primeiras={n <= 12} onAbrir={() => abrir(t)} />
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="w-[260px] flex flex-col gap-2">
+                  {e.telas.map((t: any, i) => {
+                    const ev = eventoDa(t);
+                    return (
+                      <button
+                        key={t.screen_id ?? i}
+                        type="button"
+                        onClick={() => abrir(t)}
+                        title="Abrir esta tela no detalhe do mapa"
+                        className="w-full text-left rounded-xl border border-omni-line bg-white dark:bg-slate-900 px-3 py-2 hover:border-omni-bordo/60 cursor-pointer"
+                      >
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-omni-ink tabular-nums">Tela {numero(t, i)}</span>
+                          {t.status && <StatusBadge status={t.status} className="!text-[10px] !px-1.5" />}
+                        </span>
+                        <span className="block text-[11px] font-mono text-omni-bordo truncate mt-0.5">{ev || 'Sem snippet'}</span>
+                        {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+};

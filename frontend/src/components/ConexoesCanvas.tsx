@@ -1,628 +1,169 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ReactFlow,
-  Background,
-  Controls,
-  MiniMap,
-  Handle,
-  Position,
-  useNodesState,
-  useEdgesState,
-  useReactFlow,
-  useNodesInitialized,
-  Node,
-  Edge,
-  ReactFlowProvider
-} from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
-import dagre from 'dagre';
-import { AlertCircle } from 'lucide-react';
+/**
+ * Árvore: o Confluence como ele é, de cima para baixo.
+ * Raiz no topo; embaixo, os produtos em fileiras (quebram conforme a largura);
+ * embaixo de cada produto, os subprodutos e, embaixo deles, os mapas.
+ * Abre com tudo aberto. A busca destaca o caminho até o item e esconde o resto.
+ */
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ChevronDown, ChevronUp, FileText, Route, Search, X } from 'lucide-react';
 import { Artifact } from '../types';
 import { isMap, isDocumentation, isRoot, isCataloged } from '../domain/artifacts';
 
-// Pontos de ancoragem das linhas: invisíveis e sem arrastar.
-// O OMNI só lê a árvore; não existe criar ligação manual entre os cartões.
-const HIDDEN_HANDLE = '!w-px !h-px !min-w-0 !min-h-0 !bg-transparent !border-0 !opacity-0 !pointer-events-none';
+const norm = (t: string) =>
+  String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
-// ==========================================
-// Custom Nodes
-// ==========================================
+type Tipo = 'produto' | 'subproduto' | 'grupo' | 'mapa' | 'documento';
 
-const ExpandButton = ({ isExpanded, onClick, count }: any) => (
-  <button 
-    onClick={(e) => { e.stopPropagation(); onClick(); }}
-    className="absolute -top-3 -right-3 bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 text-gray-700 dark:text-slate-300 text-[10px] font-ui font-bold min-w-[28px] h-[28px] flex items-center justify-center rounded-lg shadow-neu-raised z-20 hover:scale-105 active:scale-95 cursor-pointer transition-transform"
-    title={isExpanded ? "Recolher" : "Expandir"}
-  >
-    {count}
-  </button>
-);
-
-const ProdutoNode = React.memo(({ data }: any) => {
-  const isSelected = data.isSelected;
-  return (
-    <>
-      <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={data.onSelect}
-        className={`p-5 flat-card rounded-2xl border w-[260px] h-[92px] relative transition-all group flex flex-col justify-center cursor-pointer ${
-          isSelected
-            ? 'bg-red-50 dark:bg-red-950/40 border-[#7B0209] shadow-lg ring-4 ring-[#7B0209]/30'
-            : 'bg-white dark:bg-slate-850 border-gray-200 dark:border-slate-800 shadow-neu-card hover:border-[#7B0209]'
-        }`}
-      >
-        {data.hasChildren && (
-          <ExpandButton isExpanded={data.isExpanded} onClick={data.onToggle} count={data.childrenCount} />
-        )}
-        <span className="text-[10px] font-ui font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Produto</span>
-        <h4 className="text-base font-heading font-bold text-gray-900 dark:text-slate-50 tracking-tight leading-tight line-clamp-2 group-hover:text-[#7B0209] transition-colors">{data.label}</h4>
-      </div>
-      <Handle type="source" position={Position.Bottom} className={HIDDEN_HANDLE} isConnectable={false} />
-    </>
-  );
-});
-
-const SubprodutoNode = React.memo(({ data }: any) => {
-  const isSelected = data.isSelected;
-  return (
-    <>
-      <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={data.onSelect}
-        className={`p-4 flat-card rounded-2xl border w-[250px] h-[86px] relative transition-all group flex flex-col justify-center cursor-pointer ${
-          isSelected
-            ? 'bg-red-50 dark:bg-red-950/40 border-[#7B0209] shadow-lg ring-4 ring-[#7B0209]/30'
-            : 'bg-gray-50/90 dark:bg-slate-800/90 border-gray-200 dark:border-slate-800 shadow-neu-card hover:border-[#E30328]'
-        }`}
-      >
-        {data.hasChildren && (
-          <ExpandButton isExpanded={data.isExpanded} onClick={data.onToggle} count={data.childrenCount} />
-        )}
-        <span className="text-[10px] font-ui font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Subproduto</span>
-        <h4 className="text-sm font-heading font-bold text-gray-800 dark:text-slate-100 tracking-tight line-clamp-2 group-hover:text-[#E30328] transition-colors">{data.label}</h4>
-      </div>
-      <Handle type="source" position={Position.Bottom} className={HIDDEN_HANDLE} isConnectable={false} />
-    </>
-  );
-});
-
-const CategoriaNode = React.memo(({ data }: any) => {
-  const isSelected = data.isSelected;
-  return (
-    <>
-      <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={data.onSelect}
-        className={`p-4 flat-card rounded-2xl border w-[240px] h-[80px] relative transition-all group flex flex-col justify-center cursor-pointer ${
-          isSelected
-            ? 'bg-red-50 dark:bg-red-950/40 border-[#7B0209] shadow-lg ring-4 ring-[#7B0209]/30'
-            : 'bg-gray-100/90 dark:bg-slate-900/90 border-gray-200 dark:border-slate-800 shadow-neu-card hover:border-gray-400'
-        }`}
-      >
-        {data.hasChildren && (
-          <ExpandButton isExpanded={data.isExpanded} onClick={data.onToggle} count={data.childrenCount} />
-        )}
-        <span className="text-[9px] font-ui font-semibold text-gray-400 dark:text-slate-500 uppercase tracking-wider block mb-1">Categoria</span>
-        <h4 className="text-xs font-heading font-bold text-gray-800 dark:text-slate-100 tracking-tight line-clamp-2 transition-colors">{data.label}</h4>
-      </div>
-      <Handle type="source" position={Position.Bottom} className={HIDDEN_HANDLE} isConnectable={false} />
-    </>
-  );
-});
-
-const MapaNode = React.memo(({ data }: any) => {
-  const isSelected = data.isSelected;
-  return (
-    <>
-      <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div 
-        role="button"
-        tabIndex={0}
-        className={`p-4 flat-card rounded-2xl border transition-all cursor-pointer w-[320px] h-[82px] flex flex-col justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#7B0209] ${
-          isSelected 
-            ? 'bg-red-50 dark:bg-red-950/40 border-[#7B0209] shadow-lg ring-4 ring-[#7B0209]/30'
-            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 shadow-sm hover:border-[#7B0209]'
-        }`}
-        onClick={data.onSelect}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            data.onSelect?.();
-          }
-        }}
-      >
-        {data.hasChildren && (
-          <ExpandButton isExpanded={data.isExpanded} onClick={data.onToggle} count={data.childrenCount} />
-        )}
-        <div className="flex items-center gap-2 mb-1">
-          <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-red-100 text-[#7B0209] dark:bg-red-900/40 dark:text-red-400">
-            Mapa
-          </span>
-          <span className="text-[10px] text-gray-400 font-mono truncate">{data.item?.id || ''}</span>
-        </div>
-        <h4 className={`text-xs font-bold leading-tight line-clamp-2 ${isSelected ? 'text-[#7B0209] dark:text-red-400' : 'text-gray-900 dark:text-slate-100'}`}>
-          {data.label}
-        </h4>
-      </div>
-      <Handle 
-        type="source" 
-        position={Position.Bottom} 
-        className={HIDDEN_HANDLE}
-        isConnectable={false}
-      />
-    </>
-  );
-});
-
-const DocumentoNode = React.memo(({ data }: any) => {
-  const isSelected = data.isSelected;
-  return (
-    <>
-      <Handle type="target" position={Position.Top} className={HIDDEN_HANDLE} isConnectable={false} />
-      <div 
-        role="button"
-        tabIndex={0}
-        className={`p-4 flat-card rounded-2xl border transition-all cursor-pointer w-[320px] h-[82px] flex flex-col justify-center ${
-          isSelected 
-            ? 'bg-red-50 dark:bg-red-950/40 border-[#7B0209] shadow-lg ring-4 ring-[#7B0209]/30'
-            : 'bg-white dark:bg-slate-800 border-gray-200 dark:border-slate-700 shadow-sm hover:border-[#7B0209]'
-        }`}
-        onClick={data.onSelect}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            data.onSelect?.();
-          }
-        }}
-      >
-        {data.hasChildren && (
-          <ExpandButton isExpanded={data.isExpanded} onClick={data.onToggle} count={data.childrenCount} />
-        )}
-        <div className="flex items-center gap-2 mb-1">
-          <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-100 text-[#64748B] dark:bg-slate-800/40 dark:text-slate-400">
-            Documento
-          </span>
-          <span className="text-[10px] text-gray-400 font-mono truncate">{data.item?.id || ''}</span>
-        </div>
-        <h4 className={`text-xs font-bold leading-tight line-clamp-2 ${isSelected ? 'text-[#7B0209] dark:text-red-400' : 'text-gray-900 dark:text-slate-100'}`}>
-          {data.label}
-        </h4>
-      </div>
-      <Handle 
-        type="source" 
-        position={Position.Bottom} 
-        className={HIDDEN_HANDLE}
-        isConnectable={false}
-      />
-    </>
-  );
-});
-
-const nodeTypes = {
-  produto: ProdutoNode,
-  subproduto: SubprodutoNode,
-  categoria: CategoriaNode,
-  mapa: MapaNode,
-  documento: DocumentoNode,
-};
-
-// ==========================================
-// Layout Engine (Dagre)
-// ==========================================
-
-const getDagreLayout = (
-  nodes: Node[],
-  edges: Edge[],
-  clickedNodeId: string | null,
-  previousNodes: Node[]
-): Node[] => {
-  const dagreGraph = new dagre.graphlib.Graph();
-  dagreGraph.setDefaultEdgeLabel(() => ({}));
-  dagreGraph.setGraph({ 
-    rankdir: 'TB', 
-    nodesep: 70, 
-    ranksep: 110, 
-    marginx: 40, 
-    marginy: 40 
-  });
-
-  dagreGraph.setNode('VIRTUAL_ROOT', { width: 1, height: 1 });
-
-  nodes.forEach((node) => {
-    let width = 240, height = 80;
-    if (node.type === 'produto') { width = 260; height = 92; }
-    else if (node.type === 'subproduto') { width = 250; height = 86; }
-    else if (node.type === 'mapa' || node.type === 'documento') { width = 320; height = 82; }
-    dagreGraph.setNode(node.id, { width, height });
-  });
-
-  edges.forEach((edge) => {
-    dagreGraph.setEdge(edge.source, edge.target);
-  });
-
-  const hasIncoming = new Set<string>();
-  edges.forEach(e => hasIncoming.add(e.target));
-
-  nodes.forEach(n => {
-    if (!hasIncoming.has(n.id)) {
-      dagreGraph.setEdge('VIRTUAL_ROOT', n.id);
-    }
-  });
-
-  dagre.layout(dagreGraph);
-
-  let dx = 0, dy = 0;
-  if (clickedNodeId) {
-    const oldNode = previousNodes.find(n => n.id === clickedNodeId);
-    const newPos = dagreGraph.node(clickedNodeId);
-    if (oldNode && newPos) {
-      dx = oldNode.position.x - (newPos.x - newPos.width / 2);
-      dy = oldNode.position.y - (newPos.y - newPos.height / 2);
-    }
-  }
-
-  return nodes.map((node) => {
-    const nodeWithPosition = dagreGraph.node(node.id);
-    const width = nodeWithPosition.width;
-    const height = nodeWithPosition.height;
-    return {
-      ...node,
-      position: {
-        x: nodeWithPosition.x - width / 2 + dx,
-        y: nodeWithPosition.y - height / 2 + dy,
-      },
-    };
-  });
-};
-
-// ==========================================
-// Inner Canvas Component
-// ==========================================
-
-interface ConexoesCanvasInnerProps {
-  onSelectItem?: (id: string) => void;
-  data: Artifact[];
-  selectedItemId?: string | null;
-  targetArtifactId?: string | null;
-  /** Muda a cada pedido de "Acessar na árvore", para recentralizar mesmo no mesmo mapa */
-  targetRequestKey?: number;
-  onClearTargetArtifactId?: () => void;
-  onOpenMap?: (map: Artifact) => void;
-  onOpenItem?: (item: Artifact) => void;
+interface ArvoreCtx {
+  filhos: (id: string) => Artifact[];
+  /** Ramos abertos. Abre só com os produtos; vindo de outra tela, abre o caminho até o item. */
+  aberto: Set<string>;
+  alternar: (id: string) => void;
+  /** Durante a busca: só o que leva a um resultado aparece */
+  visivel: ((id: string) => boolean) | null;
+  achados: Set<string>;
+  atual: string | null;
+  selecionado: string | null;
+  clicar: (item: Artifact) => void;
+  verJornada?: (item: Artifact) => void;
 }
 
-const ConexoesCanvasInner: React.FC<ConexoesCanvasInnerProps> = ({
-  data,
-  selectedItemId,
-  targetArtifactId,
-  targetRequestKey,
-  onClearTargetArtifactId,
-  onOpenMap,
-  onOpenItem,
-  onSelectItem
-}) => {
-  const reactFlowInstance = useReactFlow();
-  // Verdadeiro quando todos os nós já foram desenhados e medidos na tela
-  const nodesInitialized = useNodesInitialized();
-  // Nó que a câmera deve centralizar assim que a árvore estiver desenhada
-  const [centerRequestId, setCenterRequestId] = useState<string | null>(null);
-  const lastProcessedKeyRef = useRef<number | undefined>(undefined);
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
-  
-  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
-  const [lastClickedNode, setLastClickedNode] = useState<string | null>(null);
-  const [isFirstRender, setIsFirstRender] = useState(true);
-  const [pendingCenterNodeId, setPendingCenterNodeId] = useState<string | null>(null);
-  const [isTargetNotFound, setIsTargetNotFound] = useState(false);
-  const lastProcessedTargetIdRef = useRef<string | null>(null);
+function tipoDe(item: Artifact, nivel: number): Tipo {
+  if (isMap(item)) return 'mapa';
+  if (isDocumentation(item)) return 'documento';
+  if (nivel === 0) return 'produto';
+  if (nivel === 1) return 'subproduto';
+  return 'grupo';
+}
 
-  // 1. Compute tree relationships securely
-  const { roots, byParent, byId } = useMemo(() => {
-    const mapByParent = new Map<string, Artifact[]>();
-    const mapById = new Map<string, Artifact>();
-    const rootsSet = new Set<Artifact>();
+const ROTULO: Record<Tipo, string> = {
+  produto: 'Produto',
+  subproduto: 'Subproduto',
+  grupo: 'Grupo',
+  mapa: 'Mapa',
+  documento: 'Documento',
+};
 
-    data.forEach(a => mapById.set(a.id, a));
+const Linha = ({ h = 14 }: { h?: number }) => (
+  <span aria-hidden="true" className="block w-px bg-omni-line mx-auto" style={{ height: h }} />
+);
 
-    data.forEach(a => {
-      if (a.parent_id && mapById.has(a.parent_id)) {
-        if (!mapByParent.has(a.parent_id)) mapByParent.set(a.parent_id, []);
-        mapByParent.get(a.parent_id)!.push(a);
-      } else {
-        rootsSet.add(a);
-      }
-    });
-    
-    const sortByTitleAndId = (arr: Artifact[]) => {
-      return arr.sort((a, b) => {
-        const titleA = (a.titulo || '').toLowerCase();
-        const titleB = (b.titulo || '').toLowerCase();
-        if (titleA < titleB) return -1;
-        if (titleA > titleB) return 1;
-        return a.id.localeCompare(b.id);
-      });
-    };
-
-    mapByParent.forEach((children, key) => {
-      mapByParent.set(key, sortByTitleAndId(children));
-    });
-
-    let topLevel = sortByTitleAndId(Array.from(rootsSet));
-    
-    // Skip single abstract RAIZ node to show actual products
-    if (topLevel.length === 1 && isRoot(topLevel[0])) {
-      topLevel = mapByParent.get(topLevel[0].id) || [];
-    }
-
-    return { roots: topLevel, byParent: mapByParent, byId: mapById };
-  }, [data]);
-
-  const selectedItemIdRef = useRef(selectedItemId);
-  selectedItemIdRef.current = selectedItemId;
-
-  const onSelectItemRef = useRef(onSelectItem);
-  useEffect(() => {
-    onSelectItemRef.current = onSelectItem;
-  }, [onSelectItem]);
-
-  // Handle targetArtifactId auto-expansion and focus
-  useEffect(() => {
-    if (!targetArtifactId || data.length === 0) {
-      setIsTargetNotFound(false);
-      lastProcessedTargetIdRef.current = null;
-      return;
-    }
-
-    // Mesmo alvo e mesmo pedido: nada a fazer. Um novo pedido para o mesmo mapa recentraliza.
-    if (lastProcessedTargetIdRef.current === targetArtifactId && lastProcessedKeyRef.current === targetRequestKey) {
-      return;
-    }
-
-    const target = byId.get(targetArtifactId);
-    if (!target) {
-      setIsTargetNotFound(true);
-      return;
-    }
-
-    lastProcessedTargetIdRef.current = targetArtifactId;
-    lastProcessedKeyRef.current = targetRequestKey;
-    setIsTargetNotFound(false);
-
-    // Collect all ancestors up to the root
-    const ancestors = new Set<string>();
-    let curr = target;
-    while (curr && curr.parent_id) {
-      ancestors.add(curr.parent_id);
-      curr = byId.get(curr.parent_id) as Artifact;
-    }
-
-    setExpandedNodes(prev => {
-      const next = new Set(prev);
-      ancestors.forEach(id => next.add(id));
-      return next;
-    });
-
-    if (onSelectItemRef.current) {
-      onSelectItemRef.current(targetArtifactId);
-    }
-    setPendingCenterNodeId(targetArtifactId);
-  }, [targetArtifactId, targetRequestKey, byId, data.length]);
-
-  // 2. Action Handlers
-  const handleToggle = useCallback((nodeId: string) => {
-    setExpandedNodes(prev => {
-      const next = new Set(prev);
-      if (next.has(nodeId)) {
-        next.delete(nodeId);
-        // Recursively remove descendants from expanded set
-        const removeDescendants = (id: string) => {
-          const children = byParent.get(id) || [];
-          children.forEach(c => {
-            next.delete(c.id);
-            removeDescendants(c.id);
-          });
-        };
-        removeDescendants(nodeId);
-      } else {
-        next.add(nodeId);
-      }
-      return next;
-    });
-    setLastClickedNode(nodeId);
-  }, [byParent]);
-
-  // 3. Generate logical tree elements whenever state changes
-  const { newNodes, newEdges } = useMemo(() => {
-    const n: Node[] = [];
-    const e: Edge[] = [];
-    
-    const traverse = (item: Artifact, level: number) => {
-      const children = byParent.get(item.id) || [];
-      const hasChildren = children.length > 0;
-      const isExpanded = expandedNodes.has(item.id);
-      
-      let type = 'categoria';
-      if (level === 0) type = 'produto';
-      else if (level === 1) type = 'subproduto';
-      
-      if (isMap(item)) type = 'mapa';
-      else if (isDocumentation(item)) type = 'documento';
-
-      n.push({
-        id: item.id,
-        type,
-        position: { x: 0, y: 0 },
-        data: {
-          label: item.titulo,
-          item,
-          hasChildren,
-          childrenCount: children.length,
-          isExpanded,
-          isSelected: false, // Updated by selection effect
-          onToggle: () => handleToggle(item.id),
-          onSelect: () => {
-            if (onSelectItem) onSelectItem(item.id);
-            if (type === 'mapa' || type === 'documento' || isCataloged(item)) {
-              if (onOpenItem) {
-                onOpenItem(item);
-              } else if (onOpenMap) {
-                onOpenMap(item);
-              }
-            }
-          }
-        }
-      });
-
-      if (isExpanded && hasChildren) {
-        children.forEach(child => {
-          const childIsSelected = false;
-          e.push({
-            id: `edge-${item.id}-${child.id}`,
-            source: item.id,
-            target: child.id,
-            type: 'smoothstep',
-            animated: false,
-            style: {
-              stroke: childIsSelected ? '#EF4444' : '#cbd5e1',
-              strokeWidth: childIsSelected ? 3 : 2,
-              zIndex: childIsSelected ? 10 : 0
-            }
-          });
-          traverse(child, level + 1);
-        });
-      }
-    };
-
-    roots.forEach(r => traverse(r, 0));
-
-    return { newNodes: n, newEdges: e };
-  }, [roots, byParent, expandedNodes, handleToggle, onOpenMap, onOpenItem, onSelectItem]);
-
-  // 4. Apply Layout & Update React Flow State
-  useEffect(() => {
-    if (newNodes.length === 0) return;
-
-    const currentReactFlowNodes = reactFlowInstance.getNodes();
-    // Mantém o destaque do item selecionado quando a árvore é redesenhada
-    const selectedId = selectedItemIdRef.current;
-    const layouted = getDagreLayout(newNodes, newEdges, lastClickedNode, currentReactFlowNodes).map(n =>
-      n.id === selectedId ? { ...n, data: { ...n.data, isSelected: true } } : n
-    );
-    
-    setNodes(layouted);
-    setEdges(newEdges);
-    
-    if (pendingCenterNodeId) {
-      if (layouted.some(n => n.id === pendingCenterNodeId)) {
-        setPendingCenterNodeId(null);
-        setIsFirstRender(false);
-        // A centralização acontece no efeito abaixo, depois que a árvore estiver desenhada
-        setCenterRequestId(pendingCenterNodeId);
-      }
-    } else if (isFirstRender && (!targetArtifactId || isTargetNotFound)) {
-      // "Mostrar tudo" só quando ninguém pediu um mapa específico.
-      // Antes rodava junto com a centralização e, por terminar depois, deixava a árvore afastada.
-      setTimeout(() => {
-        reactFlowInstance.fitView({ padding: 0.3, duration: 800, minZoom: 0.1, maxZoom: 1 });
-      }, 50);
-      setIsFirstRender(false);
-    }
-  }, [newNodes, newEdges, reactFlowInstance, isFirstRender, pendingCenterNodeId, targetArtifactId, isTargetNotFound]);
-
-  // Centraliza o mapa pedido só quando os nós já estão desenhados e medidos
-  useEffect(() => {
-    if (!centerRequestId || !nodesInitialized) return;
-    const node = reactFlowInstance.getNode(centerRequestId);
-    if (!node) return;
-    const width = node.measured?.width ?? node.width ?? 320;
-    const height = node.measured?.height ?? node.height ?? 82;
-    setCenterRequestId(null);
-    reactFlowInstance.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 700 });
-  }, [centerRequestId, nodesInitialized, nodes, reactFlowInstance]);
-
-
-  // Update selection without triggering layout recalculation
-  useEffect(() => {
-    setNodes(nds => nds.map(n => ({
-      ...n,
-      data: { ...n.data, isSelected: n.id === selectedItemId }
-    })));
-    setEdges(eds => eds.map(e => {
-      const childIsSelected = selectedItemId === e.target;
-      return {
-        ...e,
-        style: {
-          ...e.style,
-          stroke: childIsSelected ? '#7B0209' : '#cbd5e1',
-          strokeWidth: childIsSelected ? 3 : 2,
-          zIndex: childIsSelected ? 10 : 0
-        }
-      };
-    }));
-  }, [selectedItemId, setNodes, setEdges]);
+const Cartao: React.FC<{ item: Artifact; nivel: number; ctx: ArvoreCtx; filhos: number }> = ({ item, nivel, ctx, filhos }) => {
+  const tipo = tipoDe(item, nivel);
+  const telas = Array.isArray(item.screens) ? item.screens.length : 0;
+  const aberto = ctx.aberto.has(item.id);
+  const achado = ctx.achados.has(item.id);
+  const atual = ctx.atual === item.id;
+  const selecionado = ctx.selecionado === item.id;
+  const abreDetalhe = tipo === 'mapa' || tipo === 'documento' || isCataloged(item);
+  const meta =
+    tipo === 'mapa'
+      ? `${ROTULO[tipo]} · ${telas} ${telas === 1 ? 'tela' : 'telas'}`
+      : filhos > 0
+      ? `${ROTULO[tipo]} · ${filhos} ${filhos === 1 ? 'item' : 'itens'}`
+      : ROTULO[tipo];
 
   return (
-    <div className="w-full h-full relative flex-1" style={{ width: '100%', height: '100%', minHeight: '600px' }}>
-      {/* Target artifact not found notification banner */}
-      {isTargetNotFound && (
-        <div className="absolute top-4 left-4 right-4 z-50 flex items-center justify-between p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/90 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 shadow-lg animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-            <span className="font-semibold">Não foi possível localizar este artefato na árvore.</span>
-          </div>
-          {onClearTargetArtifactId && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsTargetNotFound(false);
-                onClearTargetArtifactId();
-              }}
-              className="px-3 py-1 rounded-xl bg-amber-200 dark:bg-amber-800 text-amber-900 dark:text-amber-100 font-bold hover:bg-amber-300 transition-colors cursor-pointer"
-            >
-              Limpar e ver árvore
-            </button>
-          )}
-        </div>
-      )}
-
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodesConnectable={false}
-        onNodesChange={onNodesChange}
-        onEdgesChange={onEdgesChange}
-        nodeTypes={nodeTypes}
-        minZoom={0.05}
-        maxZoom={2}
-        panOnDrag={true}
-        className="bg-gray-50/30 dark:bg-[#0B0F19]/50 rounded-[40px] pointer-events-auto"
-        proOptions={{ hideAttribution: true }}
+    <div
+      data-no={item.id}
+      className={`group relative inline-flex items-stretch rounded-[12px] border bg-white dark:bg-slate-900 text-left transition-colors max-w-[240px] ${
+        atual || selecionado
+          ? 'border-omni-bordo ring-2 ring-omni-bordo/25'
+          : achado
+          ? 'border-omni-bordo/60 bg-red-50/40'
+          : tipo === 'produto'
+          ? 'border-omni-bordo/50 hover:border-omni-bordo'
+          : 'border-omni-line hover:border-omni-bordo/50'
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => (abreDetalhe ? ctx.clicar(item) : filhos > 0 && ctx.alternar(item.id))}
+        className="flex-1 min-w-0 px-3 py-1.5 cursor-pointer text-left"
+        title={abreDetalhe ? 'Abrir o detalhe' : filhos > 0 ? (aberto ? 'Recolher' : 'Abrir') : item.titulo}
       >
-        <Background gap={32} size={2} color="rgba(148, 163, 184, 0.2)" />
-        <Controls 
-           className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-xl border border-gray-100 dark:border-slate-700/50 shadow-2xl fill-gray-600 dark:fill-slate-300 rounded-2xl overflow-hidden p-1 gap-1"
-           showInteractive={false}
-        />
-        <MiniMap 
-          className="bg-white/80 dark:bg-slate-800/80 backdrop-blur border border-gray-200 dark:border-slate-700/50 shadow-lg rounded-2xl overflow-hidden"
-          nodeColor={(n) => {
-            if (n.type === 'produto') return '#7B0209';
-            if (n.type === 'subproduto') return '#E30328';
-            if (n.type === 'categoria') return '#B91C1C';
-            if (n.type === 'mapa') return '#EF4444';
-            if (n.type === 'documento') return '#64748B';
-            return '#94A3B8';
-          }}
-          maskColor="rgba(255, 255, 255, 0.6)"
-        />
-      </ReactFlow>
+        <span className="block text-[10px] text-omni-muted leading-tight">{meta}</span>
+        <span className={`block text-xs leading-snug line-clamp-2 ${tipo === 'produto' || tipo === 'subproduto' ? 'font-semibold text-omni-ink' : 'font-medium text-omni-ink'}`}>
+          {tipo === 'documento' && <FileText className="inline w-3 h-3 mr-1 -mt-0.5 text-omni-muted" aria-hidden="true" />}
+          {item.titulo || item.id}
+        </span>
+      </button>
+      {tipo === 'mapa' && telas > 0 && ctx.verJornada && (
+        <button
+          type="button"
+          onClick={() => ctx.verJornada!(item)}
+          className="px-2 border-l border-omni-line text-omni-muted hover:text-omni-bordo cursor-pointer"
+          title="Ver jornada"
+          aria-label={`Ver jornada de ${item.titulo}`}
+        >
+          <Route className="w-3.5 h-3.5" />
+        </button>
+      )}
+      {!abreDetalhe && filhos > 0 && (
+        <button
+          type="button"
+          onClick={() => ctx.alternar(item.id)}
+          className="px-1.5 border-l border-omni-line text-omni-muted hover:text-omni-bordo cursor-pointer"
+          title={aberto ? 'Recolher' : 'Abrir'}
+          aria-expanded={aberto}
+        >
+          {aberto ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+        </button>
+      )}
+    </div>
+  );
+};
+
+/** Do terceiro nível para baixo: lista vertical, recuada, para a árvore não ficar larga demais. */
+const ListaDescendentes: React.FC<{ itens: Artifact[]; nivel: number; ctx: ArvoreCtx }> = ({ itens, nivel, ctx }) => {
+  const mostrar = ctx.visivel ? itens.filter((i) => ctx.visivel!(i.id)) : itens;
+  if (!mostrar.length) return null;
+  return (
+    <ul className="flex flex-col gap-1.5 items-start">
+      {mostrar.map((i) => {
+        const filhos = ctx.filhos(i.id);
+        const aberto = ctx.aberto.has(i.id) || Boolean(ctx.visivel);
+        return (
+          <li key={i.id} className="flex flex-col items-start">
+            <Cartao item={i} nivel={nivel} ctx={ctx} filhos={filhos.length} />
+            {aberto && filhos.length > 0 && (
+              <div className="ml-3 pl-3 mt-1.5 border-l border-omni-line">
+                <ListaDescendentes itens={filhos} nivel={nivel + 1} ctx={ctx} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+};
+
+/** Um ramo: o cartão e, embaixo, os filhos lado a lado (produto) ou empilhados (subproduto). */
+const Ramo: React.FC<{ item: Artifact; nivel: number; ctx: ArvoreCtx }> = ({ item, nivel, ctx }) => {
+  const filhos = ctx.filhos(item.id);
+  const aberto = ctx.aberto.has(item.id) || Boolean(ctx.visivel);
+  const mostrar = ctx.visivel ? filhos.filter((f) => ctx.visivel!(f.id)) : filhos;
+
+  return (
+    <div className="flex flex-col items-center">
+      <Cartao item={item} nivel={nivel} ctx={ctx} filhos={filhos.length} />
+      {aberto && mostrar.length > 0 && (
+        nivel === 0 ? (
+          <>
+            <Linha />
+            <div className="flex flex-wrap justify-center items-start gap-x-3 gap-y-4 pt-3.5 border-t border-omni-line max-w-[780px]">
+              {mostrar.map((f) => (
+                <Ramo key={f.id} item={f} nivel={1} ctx={ctx} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <Linha />
+            <ListaDescendentes itens={mostrar} nivel={nivel + 1} ctx={ctx} />
+          </>
+        )
+      )}
     </div>
   );
 };
@@ -636,10 +177,287 @@ export interface ConexoesCanvasProps {
   onClearTargetArtifactId?: () => void;
   onOpenMap?: (map: Artifact) => void;
   onOpenItem?: (item: Artifact) => void;
+  onOpenJourney?: (map: Artifact) => void;
 }
 
-export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = (props) => (
-  <ReactFlowProvider>
-    <ConexoesCanvasInner {...props} />
-  </ReactFlowProvider>
-);
+export const ConexoesCanvas: React.FC<ConexoesCanvasProps> = ({
+  data,
+  selectedItemId = null,
+  targetArtifactId,
+  targetRequestKey,
+  onClearTargetArtifactId,
+  onSelectItem,
+  onOpenMap,
+  onOpenItem,
+  onOpenJourney,
+}) => {
+  const area = useRef<HTMLDivElement>(null);
+  const [aberto, setAberto] = useState<Set<string>>(() => new Set());
+  const [busca, setBusca] = useState('');
+  const termo = norm(useDeferredValue(busca));
+  const [posicao, setPosicao] = useState(0);
+  const [naoAchou, setNaoAchou] = useState(false);
+
+  // Árvore a partir do pai de cada página
+  const { raiz, produtos, porPai, porId } = useMemo(() => {
+    const porId = new Map<string, Artifact>();
+    const porPai = new Map<string, Artifact[]>();
+    data.forEach((a) => porId.set(a.id, a));
+    // Pai que fecha um ciclo (a página aponta para si ou para um descendente) é ignorado
+    const fechaCiclo = (a: Artifact) => {
+      const vistos = new Set<string>([a.id]);
+      let p = a.parent_id;
+      while (p && porId.has(p)) {
+        if (vistos.has(p)) return true;
+        vistos.add(p);
+        p = porId.get(p)!.parent_id;
+      }
+      return false;
+    };
+    const topo: Artifact[] = [];
+    data.forEach((a) => {
+      if (a.parent_id && a.parent_id !== a.id && porId.has(a.parent_id) && !fechaCiclo(a)) {
+        if (!porPai.has(a.parent_id)) porPai.set(a.parent_id, []);
+        porPai.get(a.parent_id)!.push(a);
+      } else topo.push(a);
+    });
+    const ordenar = (l: Artifact[]) =>
+      l.sort((a, b) => (a.titulo || '').localeCompare(b.titulo || '', 'pt-BR') || a.id.localeCompare(b.id));
+    porPai.forEach((l) => ordenar(l));
+    ordenar(topo);
+    const raiz = topo.length === 1 && isRoot(topo[0]) ? topo[0] : null;
+    return { raiz, produtos: raiz ? porPai.get(raiz.id) || [] : topo, porPai, porId };
+  }, [data]);
+
+  const filhos = useCallback((id: string) => porPai.get(id) || [], [porPai]);
+
+  const ancestrais = useCallback(
+    (id: string) => {
+      const l: string[] = [];
+      let atual = porId.get(id);
+      while (atual?.parent_id && porId.has(atual.parent_id) && !l.includes(atual.parent_id) && l.length < 50) {
+        l.push(atual.parent_id);
+        atual = porId.get(atual.parent_id);
+      }
+      return l;
+    },
+    [porId]
+  );
+
+  // Busca: nome ou ID; o caminho até cada resultado continua visível
+  const { achados, ordem, caminho } = useMemo(() => {
+    const achados = new Set<string>();
+    const caminho = new Set<string>();
+    const ordem: string[] = [];
+    if (termo.length < 2) return { achados, ordem, caminho };
+    const visitar = (l: Artifact[]) =>
+      l.forEach((a) => {
+        if (a.id === termo || norm(a.titulo || '').includes(termo)) {
+          achados.add(a.id);
+          ordem.push(a.id);
+          caminho.add(a.id);
+          ancestrais(a.id).forEach((x) => caminho.add(x));
+        }
+        visitar(porPai.get(a.id) || []);
+      });
+    visitar(produtos);
+    return { achados, ordem, caminho };
+  }, [termo, produtos, porPai, ancestrais]);
+
+  const buscando = termo.length >= 2;
+  const atual = buscando && ordem.length ? ordem[Math.min(posicao, ordem.length - 1)] : null;
+  useEffect(() => setPosicao(0), [termo]);
+
+  const rolarAte = useCallback((id: string) => {
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const el = area.current?.querySelector(`[data-no="${CSS.escape(id)}"]`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+      })
+    );
+  }, []);
+
+  useEffect(() => {
+    if (atual) rolarAte(atual);
+  }, [atual, rolarAte]);
+
+  // Vindo de outra tela ("Ver na árvore"): abre o caminho, destaca e rola até o item, sem abrir nada
+  const ultimoPedido = useRef<string>('');
+  useEffect(() => {
+    if (!targetArtifactId || data.length === 0) {
+      setNaoAchou(false);
+      return;
+    }
+    const chave = `${targetArtifactId}|${targetRequestKey ?? ''}`;
+    if (ultimoPedido.current === chave) return;
+    ultimoPedido.current = chave;
+    if (!porId.has(targetArtifactId)) {
+      setNaoAchou(true);
+      return;
+    }
+    setNaoAchou(false);
+    setBusca('');
+    // Abre só o caminho até o item pedido
+    setAberto(new Set(ancestrais(targetArtifactId)));
+    onSelectItem?.(targetArtifactId);
+    rolarAte(targetArtifactId);
+  }, [targetArtifactId, targetRequestKey, data.length, porId, ancestrais, onSelectItem, rolarAte]);
+
+  const alternar = useCallback((id: string) => {
+    setAberto((f) => {
+      const n = new Set(f);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }, []);
+
+  const algoAberto = aberto.size > 0;
+
+  // Arrastar com o mouse para navegar (o trackpad e a rolagem já funcionam na área)
+  const arraste = useRef<{ x: number; y: number; l: number; t: number; id: number } | null>(null);
+  const comecarArrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if ((e.target as HTMLElement).closest('button, a, input')) return;
+    const el = area.current;
+    if (!el) return;
+    arraste.current = { x: e.clientX, y: e.clientY, l: el.scrollLeft, t: el.scrollTop, id: e.pointerId };
+    el.setPointerCapture(e.pointerId);
+  };
+  const arrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    const a = arraste.current;
+    const el = area.current;
+    if (!a || !el) return;
+    el.scrollLeft = a.l - (e.clientX - a.x);
+    el.scrollTop = a.t - (e.clientY - a.y);
+  };
+  const pararArrastar = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (arraste.current) area.current?.releasePointerCapture(arraste.current.id);
+    arraste.current = null;
+    void e;
+  };
+
+  const ctx: ArvoreCtx = {
+    filhos,
+    aberto,
+    alternar,
+    visivel: buscando ? (id) => caminho.has(id) : null,
+    achados,
+    atual,
+    selecionado: selectedItemId,
+    clicar: (item) => {
+      onSelectItem?.(item.id);
+      if (onOpenItem) onOpenItem(item);
+      else onOpenMap?.(item);
+    },
+    verJornada: onOpenJourney,
+  };
+
+  const produtosVisiveis = buscando ? produtos.filter((p) => caminho.has(p.id)) : produtos;
+  const andar = (d: number) => ordem.length && setPosicao((p) => (p + d + ordem.length) % ordem.length);
+
+  return (
+    <div className="w-full flex flex-col gap-4">
+      {naoAchou && (
+        <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-amber-50 border border-amber-300 text-xs text-amber-900">
+          <span className="flex items-center gap-2 font-semibold">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            Não foi possível localizar este artefato na árvore.
+          </span>
+          {onClearTargetArtifactId && (
+            <button
+              type="button"
+              onClick={() => {
+                setNaoAchou(false);
+                onClearTargetArtifactId();
+              }}
+              className="px-3 py-1 rounded-xl bg-amber-200 font-semibold hover:bg-amber-300 cursor-pointer"
+            >
+              Limpar e ver árvore
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Busca */}
+      <div className="w-full max-w-xl mx-auto">
+        <div className="h-11 flex items-center gap-2.5 px-3.5 rounded-xl border border-omni-line bg-white dark:bg-slate-900 focus-within:border-omni-bordo focus-within:ring-2 focus-within:ring-omni-bordo/15">
+          <Search className="w-4 h-4 text-omni-muted shrink-0" aria-hidden="true" />
+          <input
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') andar(e.shiftKey ? -1 : 1);
+              if (e.key === 'Escape') setBusca('');
+            }}
+            placeholder="Buscar produto, subproduto ou mapa"
+            aria-label="Buscar na árvore"
+            className="flex-1 min-w-0 bg-transparent text-sm text-omni-ink placeholder:text-omni-muted outline-none"
+          />
+          {buscando ? (
+            <>
+              <span className="text-[11px] text-omni-muted tabular-nums whitespace-nowrap">
+                {ordem.length === 0 ? 'Nada encontrado' : `${Math.min(posicao, ordem.length - 1) + 1} de ${ordem.length}`}
+              </span>
+              {ordem.length > 1 && (
+                <>
+                  <button type="button" onClick={() => andar(-1)} className="p-1 rounded hover:bg-omni-mist text-omni-muted cursor-pointer" aria-label="Resultado anterior">
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button type="button" onClick={() => andar(1)} className="p-1 rounded hover:bg-omni-mist text-omni-muted cursor-pointer" aria-label="Próximo resultado">
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => setBusca('')} className="p-1 rounded hover:bg-omni-mist text-omni-muted cursor-pointer" aria-label="Limpar busca">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setAberto(algoAberto ? new Set() : new Set(Array.from(porPai.keys())))}
+              className="text-[11px] font-medium text-omni-ink-secondary hover:text-omni-bordo whitespace-nowrap cursor-pointer"
+            >
+              {algoAberto ? 'Recolher tudo' : 'Abrir tudo'}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Árvore */}
+      <div
+        ref={area}
+        onPointerDown={comecarArrastar}
+        onPointerMove={arrastar}
+        onPointerUp={pararArrastar}
+        onPointerCancel={pararArrastar}
+        className="w-full h-[calc(100vh-300px)] min-h-[460px] overflow-auto custom-scrollbar rounded-2xl border border-omni-line bg-omni-mist/40 cursor-grab active:cursor-grabbing select-none"
+        style={{ backgroundImage: 'radial-gradient(rgba(148,163,184,.25) 1px, transparent 1px)', backgroundSize: '22px 22px' }}
+      >
+        <div className="min-w-full w-max flex flex-col items-center p-8">
+          {raiz && (
+            <>
+              <div className="rounded-[12px] border border-omni-line bg-white dark:bg-slate-900 px-4 py-2 text-center">
+                <span className="block text-[10px] text-omni-muted">Raiz · {produtos.length} produtos</span>
+                <span className="block text-sm font-semibold text-omni-ink">{raiz.titulo}</span>
+              </div>
+              <Linha />
+            </>
+          )}
+          {produtosVisiveis.length === 0 ? (
+            <p className="text-sm text-omni-muted py-10">
+              {buscando ? 'Nenhum produto, subproduto ou mapa com esse nome.' : 'A árvore está vazia. Rode a atualização do Confluence.'}
+            </p>
+          ) : (
+            <div className={`flex flex-wrap justify-center items-start gap-x-6 gap-y-8 pt-6 max-w-[1180px] ${raiz ? 'border-t border-omni-line' : ''}`}>
+              {produtosVisiveis.map((p) => (
+                <Ramo key={p.id} item={p} nivel={0} ctx={ctx} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
