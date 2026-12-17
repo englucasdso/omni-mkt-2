@@ -21,12 +21,30 @@ const codes = new CodeStore();
 export const authRouter = Router();
 
 /** Quem está usando: diz se o login é exigido e se já entrou. */
+/**
+ * Nome para a saudação: o cadastrado em Acessos; sem cadastro, o primeiro nome do e-mail (até o ponto).
+ * Na máquina do servidor não há login, então quem usa é o e-mail de OMNI_EMAIL_LOCAL
+ * ou, sem ele, o único admin da lista de Acessos.
+ */
+const primeiroDoEmail = (email: string) => {
+  const t = email.split('@')[0].split(/[._-]/)[0];
+  return /^[a-zà-ú]{2,}$/i.test(t) ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : '';
+};
+const emailLocal = () => {
+  const env = String(process.env.OMNI_EMAIL_LOCAL || '').trim().toLowerCase();
+  if (env) return env;
+  const admins = accessRepo.list().filter((x: any) => x.papel === 'admin');
+  return admins.length === 1 ? String(admins[0].email) : '';
+};
+const nomeDe = (email: string) => (email ? (accessRepo.nomeDe(email).trim() || primeiroDoEmail(email)) : '');
+
 authRouter.get('/me', (req, res) => {
   const local = isLocalRequest(req);
   const loginObrigatorio = accessRepo.loginRequired();
   const email = readToken(readCookie(req));
   const autenticado = local || !loginObrigatorio || Boolean(email && accessRepo.isAllowed(email));
-  res.json({ autenticado, local, loginObrigatorio, email: email || null, nome: email ? accessRepo.nomeDe(email) : '', papel: autenticado ? papelDaRequisicao(req) : 'leitor', dominios: allowedDomains() });
+  const quem = email || (local ? emailLocal() : '');
+  res.json({ autenticado, local, loginObrigatorio, email: email || null, nome: nomeDe(quem), papel: autenticado ? papelDaRequisicao(req) : 'leitor', dominios: allowedDomains() });
 });
 
 /** Pede o código. */
