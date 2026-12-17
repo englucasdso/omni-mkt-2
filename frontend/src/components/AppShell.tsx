@@ -7,6 +7,7 @@ import { AppSidebar, NavItem } from './AppSidebar';
 import type { Workspace } from '../services/workspace';
 import { NavegacaoContext } from './navegacao/CabecalhoDestino';
 import { BotaoFontes } from './navegacao/BotaoFontes';
+import { BannerFino } from './ui/Avisos';
 import { ROUTES, type AppView } from '../app/routes';
 import { useAuth } from '../auth/AuthGate';
 
@@ -147,6 +148,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
 
         {/* Barra superior: busca e filtros da tela à esquerda, ações da tela à direita (cada tela declara as suas com AcoesDoTopo) */}
+        {/* O que rodou sozinho (sincronizações automáticas): faixa fina, some em 8 s — PR 75 */}
+        {currentRouteId !== 'initial' && <BannerFino />}
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 min-h-[60px] px-4 sm:px-6 lg:px-8 py-2 bg-omni-mist/85 backdrop-blur-md border-b border-omni-line transition-all">
           <div className="omni-filterbar flex-1 min-w-0">
             {hasFilters && contextualContent}

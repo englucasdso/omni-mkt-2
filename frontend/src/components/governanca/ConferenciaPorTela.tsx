@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { Aviso } from '../ui/Avisos';
 import { conferenciaCompleta } from '../../domain/governanca/conferenciaEmSegundoPlano';
 import { Check, CircleDashed, CircleHelp, FileQuestion, TriangleAlert, X } from 'lucide-react';
 import type { Artifact } from '../../types';
@@ -74,11 +75,10 @@ export const ConferenciaPorTela: React.FC<{
   if (carregando || calculando) return <div className="mt-[22px] grid grid-cols-2 lg:grid-cols-5 gap-3.5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-[108px] rounded-xl" />)}</div>;
   if (erro || !comb) {
     return (
-      <div className="mt-[22px] rounded-xl border border-[#F6DDB0] bg-[#FFFBF4] px-5 py-4 text-[13px] text-[#92400E]">
-        <b className="font-semibold">Ainda não há as combinações das telas desta propriedade.</b>{' '}
-        Elas chegam na próxima sincronização do GA4 e GTM (o botão no topo, ou a automática do fim do dia).
-        {erro && <span className="block mt-1 text-[12px] text-omni-muted">{erro}</span>}
-      </div>
+      <Aviso tipo="atencao" className="mt-[22px]" titulo="Ainda não há as combinações das telas desta propriedade.">
+        Elas chegam na próxima sincronização do GA4 e GTM: no botão Fontes, no topo, ou na automática do fim do dia.
+        {erro && <span className="block mt-1 text-[12px] opacity-80">{erro}</span>}
+      </Aviso>
     );
   }
 

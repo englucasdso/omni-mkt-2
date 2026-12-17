@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { avisar } from '../ui/Avisos';
 import { classeBotao } from '../ui/Botao';
 import { X, Download, Check, Search } from 'lucide-react';
 import type { Artifact } from '../../types';
@@ -126,6 +127,7 @@ export const ExportDialog: React.FC<ExportDialogProps> = ({ open, onClose, curre
   const handleDownload = () => {
     const out = serializeReport(level, source, selected, config.format);
     downloadFile(out.content, out.filename, out.mime);
+    avisar(`Arquivo baixado: ${out.filename}`);
     onClose();
   };
 

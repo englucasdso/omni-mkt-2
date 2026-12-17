@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Aviso, avisar } from './ui/Avisos';
 import { SeletorComBusca } from './ui/SeletorComBusca';
 import { Plus, Trash2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { PageHeader } from './PageHeader';
@@ -43,21 +44,21 @@ export const AccessControlView: React.FC = () => {
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setError(null);
-    try { await call('', { method: 'POST', body: JSON.stringify({ email, nome, papel }) }); setEmail(''); setNome(''); setPapel('leitor'); load(); }
+    try { await call('', { method: 'POST', body: JSON.stringify({ email, nome, papel }) }); avisar(`Acesso liberado para ${email}`); setEmail(''); setNome(''); setPapel('leitor'); load(); }
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   };
 
   const remove = async (addr: string) => {
     setBusy(true); setError(null);
-    try { await call(`/${encodeURIComponent(addr)}`, { method: 'DELETE' }); setConfirm(null); load(); }
+    try { await call(`/${encodeURIComponent(addr)}`, { method: 'DELETE' }); setConfirm(null); avisar(`Acesso removido de ${addr}`); load(); }
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   };
 
   const trocarPapel = async (addr: string, novo: Papel) => {
     setBusy(true); setError(null);
-    try { await call(`/${encodeURIComponent(addr)}/papel`, { method: 'PUT', body: JSON.stringify({ papel: novo }) }); load(); }
+    try { await call(`/${encodeURIComponent(addr)}/papel`, { method: 'PUT', body: JSON.stringify({ papel: novo }) }); avisar(`${addr} agora é ${PAPEIS.find((p) => p.id === novo)?.rotulo || novo}`); load(); }
     catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   };
@@ -69,21 +70,16 @@ export const AccessControlView: React.FC = () => {
     <div className="w-full max-w-[1100px] mx-auto px-4 sm:px-8 pb-16">
       <PageHeader title="Acessos" caminho={["Configurações", "Administração"]} subtitle="Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail." />
 
-      {error && <p role="alert" className="mb-4 text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-4 py-3">{error}</p>}
+      {error && <Aviso tipo="erro" titulo="Não deu certo" className="mb-4" onFechar={() => setError(null)}>{error}</Aviso>}
 
       {data && (
         <>
-          <div className={`mb-5 rounded-2xl border px-5 py-4 flex gap-3 items-start ${active ? 'bg-[#E3F3EA] border-[#BFE3CF]' : 'bg-[#FFF0D6] border-[#F5D9A6]'}`}>
-            {active ? <ShieldCheck className="w-5 h-5 text-[#14623D] shrink-0 mt-0.5" /> : <ShieldAlert className="w-5 h-5 text-[#8A4B00] shrink-0 mt-0.5" />}
-            <div className="text-sm">
-              <p className="font-semibold text-omni-ink">{active ? 'Login ativo' : 'Login desligado: qualquer pessoa da rede abre o OMNI'}</p>
-              <p className="text-omni-ink-secondary mt-0.5">
-                {active
-                  ? `Só os e-mails abaixo entram pela rede, com um código enviado no e-mail. A sessão dura ${data.sessaoHoras} horas. Esta tela só aparece para o admin; na máquina do servidor você é sempre admin.`
-                  : 'Ao liberar o primeiro e-mail, o login passa a ser exigido para quem acessa pela rede. Libere o seu primeiro.'}
-              </p>
-            </div>
-          </div>
+          <Aviso tipo={active ? 'sucesso' : 'atencao'} className="mb-5"
+            titulo={active ? 'Login ativo' : 'Login desligado: qualquer pessoa da rede abre o OMNI'}>
+            {active
+              ? `Só os e-mails abaixo entram pela rede, com um código enviado no e-mail. A sessão dura ${data.sessaoHoras} horas. Esta tela só aparece para o admin; na máquina do servidor você é sempre admin.`
+              : 'Ao liberar o primeiro e-mail, o login passa a ser exigido para quem acessa pela rede. Libere o seu primeiro.'}
+          </Aviso>
 
           <form onSubmit={add} className="bg-white border border-omni-line rounded-2xl p-4 flex flex-wrap gap-3 items-end mb-5">
             <div className="flex-[2_1_260px]">
