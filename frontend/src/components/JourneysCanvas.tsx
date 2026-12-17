@@ -109,7 +109,23 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
 
   const analise = useMemo(() => (mapa && telas.length ? buildLocalJourney(mapa) : null), [mapa, telas.length]);
 
+  // Etapas: as seções do próprio mapa (as mesmas do modal), na ordem do documento.
+  // Só quando o mapa não tem seções é que entra a classificação automática.
+  const temSecoes = useMemo(() => telas.some((t: any) => String(t.section || '').trim()), [telas]);
+
   const etapas = useMemo<Etapa[]>(() => {
+    if (temSecoes) {
+      const l: Etapa[] = [];
+      let atual = '';
+      telas.forEach((t: any, i) => {
+        const nome = String(t.section || '').replace(/\s+/g, ' ').trim() || atual || 'Sem seção';
+        atual = nome;
+        const ult = l[l.length - 1];
+        if (ult && ult.nome === nome) ult.telas.push(t);
+        else l.push({ id: `secao-${i}`, nome, excecao: false, telas: [t] });
+      });
+      return l;
+    }
     if (!analise) return [];
     const porId = new Map(telas.map((t: any) => [String(t.screen_id), t]));
     const usadas = new Set<string>();
@@ -122,7 +138,7 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
     if (sobras.length) l.push({ id: 'outras', nome: 'Outras telas', excecao: false, telas: sobras });
     // Exceções por último, para a fila principal ler da esquerda para a direita
     return l.filter((e) => e.telas.length).sort((a, b) => Number(a.excecao) - Number(b.excecao));
-  }, [analise, telas]);
+  }, [analise, telas, temSecoes]);
 
   if (!selectedMapId) {
     return (
@@ -199,8 +215,14 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
       <p className="flex items-start gap-2 text-xs text-omni-ink-secondary px-1">
         <Info className="w-3.5 h-3.5 text-omni-muted shrink-0 mt-0.5" />
         <span>
-          Etapas definidas pelo texto, evento e parâmetros de cada tela, na ordem do documento.
-          {semEtapa > 0 && ` ${semEtapa} ${semEtapa === 1 ? 'tela não tinha' : 'telas não tinham'} pista de etapa e ${semEtapa === 1 ? 'ficou' : 'ficaram'} junto da anterior.`}
+          {temSecoes ? (
+            'Etapas pelas seções do mapa, na ordem do documento.'
+          ) : (
+            <>
+              Este mapa não tem seções; as etapas foram definidas pelo texto, evento e parâmetros de cada tela.
+              {semEtapa > 0 && ` ${semEtapa} ${semEtapa === 1 ? 'tela não tinha' : 'telas não tinham'} pista de etapa e ${semEtapa === 1 ? 'ficou' : 'ficaram'} junto da anterior.`}
+            </>
+          )}
         </span>
       </p>
 
