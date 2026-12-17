@@ -65,6 +65,11 @@ function formatPtBrDate(dateVal?: string | number | Date | null): string {
   }
 }
 
+/** "CAROLINE GOMES SALES DA SILVA" → "Caroline Gomes Sales da Silva" (só quando vem tudo em maiúsculas) */
+const nomeLegivel = (n: string) => (n === n.toUpperCase()
+  ? n.toLowerCase().replace(/(^|\s)(\S)/g, (_m, esp, l) => esp + l.toUpperCase()).replace(/\b(Da|De|Do|Dos|Das|E)\b/g, (x) => x.toLowerCase())
+  : n);
+
 export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
   item,
   activeSearch,
@@ -178,9 +183,21 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
           {item.titulo || item.id}
         </h3>
 
-        <span className="text-[11px] text-omni-muted font-mono shrink-0 select-all">
-          ID: {item.id}
-        </span>
+        {/* Confluence no lugar do ID (o ID continua na busca e no detalhe do mapa) */}
+        {item.link && (
+          <a
+            href={item.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={stop}
+            onKeyDown={stop}
+            title="Abrir a página no Confluence"
+            className="shrink-0 h-7 px-3 rounded-full text-xs font-medium bg-[rgba(142,11,38,0.07)] text-[#8E0B26] hover:bg-[rgba(142,11,38,0.12)] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <span>Confluence</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        )}
       </div>
 
       {/* Linha 3: Metadados em linha única */}
@@ -208,6 +225,15 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
         )}
 
       </div>
+
+      {/* Linha 3b: telas, responsável e data, embaixo das etiquetas (opção C aprovada em 17/12, sem ícones) */}
+      <p className="text-[12.5px] text-omni-ink-secondary truncate -mt-1">
+        {[
+          isMapArtifact ? `${screensCount} ${screensCount === 1 ? 'tela' : 'telas'}` : '',
+          responsible ? nomeLegivel(responsible) : 'Sem responsável',
+          item.ultima_atualizacao ? formatPtBrDate(item.ultima_atualizacao) : '',
+        ].filter(Boolean).join(' · ')}
+      </p>
 
       {/* Linha 4 (quando aplicável): por que a pergunta trouxe este artefato */}
       {questionMatch && (questionMatch.reason || questionMatch.evidence.length > 0) && (
@@ -291,45 +317,6 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
         </div>
       )}
 
-      {/* Linha 5: Confluence à esquerda; telas, responsável e data à direita */}
-      <div className="flex items-center justify-between gap-3 pt-2 mt-0.5 border-t border-omni-line-subtle min-w-0">
-        {item.link ? (
-          <a
-            href={item.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stop}
-            onKeyDown={stop}
-            title="Abrir a página no Confluence"
-            className="shrink-0 h-7 px-3 rounded-full text-xs font-medium bg-[rgba(142,11,38,0.07)] text-[#8E0B26] hover:bg-[rgba(142,11,38,0.12)] inline-flex items-center gap-1.5 transition-colors"
-          >
-            <span>Confluence</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        ) : (
-          <span />
-        )}
-
-        <div className="flex items-center justify-end gap-x-2 min-w-0 text-xs text-omni-ink-secondary">
-          {isMapArtifact && (
-            <>
-              <span className="shrink-0">
-                {screensCount} {screensCount === 1 ? 'tela' : 'telas'}
-              </span>
-              <span className="text-omni-muted">•</span>
-            </>
-          )}
-          <span className="truncate max-w-[220px]" title={responsible || undefined}>
-            {responsible || 'Sem responsável'}
-          </span>
-          {item.ultima_atualizacao && (
-            <>
-              <span className="text-omni-muted">•</span>
-              <span className="shrink-0 text-omni-muted">{formatPtBrDate(item.ultima_atualizacao)}</span>
-            </>
-          )}
-        </div>
-      </div>
     </article>
   );
 };
