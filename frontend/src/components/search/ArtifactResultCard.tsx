@@ -144,7 +144,7 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
       {/* Linha 1: Caminho e match badge */}
       <div className="flex items-center justify-between gap-3 min-w-0">
         <span 
-          className="text-[12.5px] text-omni-muted truncate font-sans" 
+          className="flex-1 min-w-0 text-[12.5px] text-omni-muted truncate font-sans" 
           title={breadcrumb}
         >
           {breadcrumb}
@@ -175,6 +175,23 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
             {contentMatch.label || (isExactMatch ? 'Correspondência exata' : 'Correspondência')}
           </span>
         )}
+        <span className="flex items-center gap-2 shrink-0">
+        {/* Confluence na ponta direita, alinhado com o caminho (pedido do Lucas, 17/12) */}
+          {item.link && (
+            <a
+              href={item.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={stop}
+              onKeyDown={stop}
+              title="Abrir a página no Confluence"
+              className="shrink-0 h-7 px-3 rounded-full text-xs font-medium bg-[rgba(142,11,38,0.07)] text-[#8E0B26] hover:bg-[rgba(142,11,38,0.12)] inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Confluence</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          )}
+        </span>
       </div>
 
       {/* Linha 2: Título */}
@@ -183,21 +200,6 @@ export const ArtifactResultCard: React.FC<ArtifactResultCardProps> = ({
           {item.titulo || item.id}
         </h3>
 
-        {/* Confluence no lugar do ID (o ID continua na busca e no detalhe do mapa) */}
-        {item.link && (
-          <a
-            href={item.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={stop}
-            onKeyDown={stop}
-            title="Abrir a página no Confluence"
-            className="shrink-0 h-7 px-3 rounded-full text-xs font-medium bg-[rgba(142,11,38,0.07)] text-[#8E0B26] hover:bg-[rgba(142,11,38,0.12)] inline-flex items-center gap-1.5 transition-colors"
-          >
-            <span>Confluence</span>
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        )}
       </div>
 
       {/* Linha 3: Metadados em linha única */}

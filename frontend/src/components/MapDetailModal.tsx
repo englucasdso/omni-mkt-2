@@ -389,7 +389,8 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                     const aberto = paramAberto === p.nome;
                     const sit = ROTULO_SITUACAO[p.situacao];
                     const vals = [...p.valores.entries()].sort((a, b) => b[1] - a[1]);
-                    const temDetalhe = p.situacao === 'fora' || p.situacao === 'falta';
+                    // Toda linha abre (pedido do Lucas, 17/12): mostra todos os valores, escritos por inteiro, e tela a tela
+                    const temDetalhe = true;
                     return (
                       <li key={p.nome}>
                         <button type="button" disabled={!temDetalhe} onClick={() => setParamAberto(aberto ? null : p.nome)} aria-expanded={temDetalhe ? aberto : undefined}
@@ -417,6 +418,18 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                                 ))}
                               </p>
                             )}
+                            <div>
+                              <p className="text-[12px] font-semibold text-omni-ink mb-1.5">Todos os valores · {vals.length}</p>
+                              {vals.length > 0 ? (
+                                <div className="flex flex-wrap gap-1">
+                                  {vals.map(([v, n]) => (
+                                    <span key={v} className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md font-mono text-[12px] break-all ${p.issues.has(v) ? 'bg-[#FEF2F2] text-[#B91C1C]' : 'bg-white ring-1 ring-inset ring-omni-line text-omni-ink'}`}>
+                                      {v}<span className="font-sans text-[11px] text-omni-muted whitespace-nowrap">{n} {n === 1 ? 'tela' : 'telas'}</span>
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : <p className="text-[12.5px] text-omni-muted">Só valor dinâmico (placeholder ou variável), sem texto fixo.</p>}
+                            </div>
                             {p.situacao === 'falta' && (
                               <p className="text-[12.5px] text-omni-ink-secondary">
                                 Aparece em {p.telas.size} das telas que disparam o mesmo evento; falta em {p.faltam.length}.
