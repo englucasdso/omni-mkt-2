@@ -343,20 +343,20 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                               </button>
                               {aberta && (
                                 <div className="px-4 pb-4 pl-[68px] space-y-2.5 bg-[#FAFAFB]">
-                                  {valores.length > 0 && (
-                                    <div className="flex flex-wrap gap-1">
-                                      {valores.map((c) => (
-                                        <span key={c} className="inline-flex items-center h-6 px-2 rounded-md bg-[rgba(118,118,128,0.08)] text-[11.5px] font-mono text-omni-ink-secondary max-w-[260px]">
-                                          <span className="text-omni-muted">{c}:</span>&nbsp;<span className="truncate text-omni-ink">{l.valores[c]}</span>
-                                        </span>
-                                      ))}
-                                    </div>
-                                  )}
-                                  {l.s.instruction && l.s.instruction !== et.nome && <p className="text-[12.5px] text-omni-ink-secondary">{l.s.instruction}</p>}
                                   {(l.s.snippets || []).map((sn, j) => (
                                     <Codigo key={sn.snippet_id || j} sn={sn} ancora={l.chave} indice={j} destaque={destaque === `${l.chave}:${j}`} />
                                   ))}
                                   {(l.s.snippets || []).length === 0 && <p className="text-[12.5px] text-omni-muted">Esta tela não tem código de disparo.</p>}
+                                  {/* Valores que identificam a tela, depois do código (a instrução genérica do mapa saiu: repetia o código) */}
+                                  {valores.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      {valores.map((c) => (
+                                        <span key={c} className="inline-flex items-center h-6 px-2 rounded-md bg-[rgba(118,118,128,0.08)] text-[11.5px] font-mono text-omni-ink-secondary">
+                                          <span className="text-omni-muted">{c}:</span>&nbsp;<span className="text-omni-ink break-all">{l.valores[c]}</span>
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
                                 </div>
                               )}
                             </li>
