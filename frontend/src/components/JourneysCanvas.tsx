@@ -141,30 +141,27 @@ const Print: React.FC<{ caminho?: string; evento: string; numero: number; format
   const [i, setI] = useState(0);
   if (i >= fontes.length) {
     return (
-      <div className="w-full h-[160px] flex flex-col items-center justify-center gap-1.5 px-3 text-center bg-omni-mist/70">
+      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center bg-omni-mist/70">
         <ImageOff className="w-4 h-4 text-omni-muted" aria-hidden="true" />
         <span className="text-[11px] font-mono text-omni-bordo break-all line-clamp-2">{evento || 'Sem snippet'}</span>
         <span className="text-[10px] text-omni-muted">{caminho ? 'Print ainda não baixado' : 'Tela sem print'}</span>
       </div>
     );
   }
-  // Altura da caixa = só a parte com conteúdo; tela muito comprida corta embaixo (até 420 px)
-  const proporcao = formato ? formato.w / Math.max(1, formato.h * formato.util) : undefined;
+  // Caixa de altura única (todas as telas alinham); a imagem preenche a partir do topo
   return (
-    <div className="w-full overflow-hidden bg-white" style={{ aspectRatio: proporcao ? String(proporcao) : '9 / 16', maxHeight: 420 }}>
-      <img
-        src={fontes[i]}
-        alt={`Print da tela ${numero}`}
-        loading="lazy"
-        decoding="async"
-        onError={() => setI((n) => n + 1)}
-        onLoad={(e) => {
-          const img = e.currentTarget;
-          if (img.naturalWidth) onFormato({ w: img.naturalWidth, h: img.naturalHeight, util: alturaUtil(img) });
-        }}
-        className="block w-full h-auto"
-      />
-    </div>
+    <img
+      src={fontes[i]}
+      alt={`Print da tela ${numero}`}
+      loading="lazy"
+      decoding="async"
+      onError={() => setI((n) => n + 1)}
+      onLoad={(e) => {
+        const img = e.currentTarget;
+        if (img.naturalWidth && !formato) onFormato({ w: img.naturalWidth, h: img.naturalHeight, util: alturaUtil(img) });
+      }}
+      className="block w-full h-full object-cover object-top bg-white"
+    />
   );
 };
 
@@ -175,7 +172,7 @@ const CodigoEscuro: React.FC<{ codigo?: string }> = ({ codigo }) =>
     </pre>
   ) : null;
 
-/** Uma tela na trilha. Print de celular fica estreito; de computador, largo (mapa híbrido tem os dois). */
+/** Uma tela na trilha. Todas com a mesma altura; celular estreito, computador largo (mapa híbrido tem os dois). */
 const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number; showCode: boolean; onAbrir: () => void }> = ({
   tela: t,
   n,
@@ -187,12 +184,12 @@ const TelaComPrint: React.FC<{ tela: any; n: number; ev: string; extras: number;
   const [formato, setFormato] = useState<Formato | null>(null);
   const deitado = formato ? formato.w > formato.h * formato.util * 1.1 : false;
   return (
-    <div className={`${deitado ? 'w-[320px]' : 'w-[184px]'} shrink-0`}>
+    <div className={`${deitado ? 'w-[420px]' : 'w-[184px]'} shrink-0`}>
       <button
         type="button"
         onClick={onAbrir}
         title="Abrir esta tela no detalhe do mapa"
-        className="block w-full rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
+        className="block w-full h-[280px] rounded-[12px] border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
       >
         <Print caminho={t.image_name} evento={ev} numero={n} formato={formato} onFormato={setFormato} />
       </button>
