@@ -1683,7 +1683,8 @@ export default function App() {
   const switchWorkspace = (id: string) => {
     if (id === activeWorkspaceId || isSyncRunning) return;
     setActiveWorkspaceId(id);
-    window.location.assign(ROUTES.initial);
+    // Recarrega a mesma tela já com os dados do outro espaço
+    window.location.assign(window.location.pathname);
   };
 
   return (
@@ -2591,6 +2592,12 @@ export default function App() {
         initialScreenId={detailTarget?.screenId}
         initialSnippetIndex={detailTarget?.snippetIndex}
         onViewInTree={handleViewInTree}
+        onViewJourney={(art) => {
+          setDetailModalItem(null);
+          setDetailTarget(null);
+          setDetailFromHealth(false);
+          abrirJornada(art);
+        }}
         situations={detailFromHealth ? detailSituations : undefined}
         onClose={() => {
           setDetailModalItem(null);

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Database, RefreshCw } from 'lucide-react';
 import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
-import { classeBotao } from '../ui/Botao';
+import { classeBotao, Segmento } from '../ui/Botao';
+import type { Workspace } from '../../services/workspace';
 
 /**
  * Botão único "Fontes" na barra do topo (PR 65): de onde vêm os dados e de quando é cada base.
@@ -25,7 +26,16 @@ const Linha: React.FC<{ cor: string; nome: string; detalhe: string }> = ({ cor, 
   </li>
 );
 
-export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?: () => void; espaco?: string }> = ({ lastSync, onSyncConfluence, espaco }) => {
+export const BotaoFontes: React.FC<{
+  lastSync?: string | null;
+  onSyncConfluence?: () => void;
+  espaco?: string;
+  /** Espaços do Confluence (Salla, BE): a troca fica aqui, junto da sincronização */
+  espacos?: Workspace[];
+  espacoAtivo?: string;
+  onTrocarEspaco?: (id: string) => void;
+  trocaTravada?: boolean;
+}> = ({ lastSync, onSyncConfluence, espaco, espacos = [], espacoAtivo, onTrocarEspaco, trocaTravada }) => {
   const [aberto, setAberto] = useState(false);
   const [sit, setSit] = useState<SituacaoSincronizacaoGoogle | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
@@ -67,6 +77,22 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
       </button>
       {aberto && (
         <div role="dialog" aria-label="Fontes dos dados" className="absolute right-0 top-[calc(100%+8px)] z-40 w-[340px] rounded-2xl border border-omni-line bg-white p-4 shadow-[0_12px_40px_rgba(0,0,0,.12)]">
+          {espacos.length > 1 && onTrocarEspaco && espacoAtivo && (
+            <div className="mb-3">
+              <p className="text-[12px] text-omni-ink-secondary mb-1.5">Espaço do Confluence</p>
+              <Segmento<string>
+                valor={espacoAtivo}
+                rotulo="Espaço do Confluence"
+                onChange={(id) => {
+                  if (trocaTravada || id === espacoAtivo) return;
+                  setAberto(false);
+                  onTrocarEspaco(id);
+                }}
+                opcoes={espacos.map((w) => ({ id: w.id, rotulo: w.name }))}
+              />
+              {trocaTravada && <p className="mt-1 text-[11.5px] text-omni-muted">Espere a atualização terminar para trocar de espaço.</p>}
+            </div>
+          )}
           <p className="text-[13px] font-semibold text-omni-ink">De onde vêm os dados</p>
           <ul className="mt-1 divide-y divide-omni-line">
             <Linha cor="#A30B2B" nome={espaco ? `Confluence · ${espaco}` : 'Confluence'} detalhe={quando(lastSync)} />

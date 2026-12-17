@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
-  Check, ChevronDown, Copy, ExternalLink, Eye, FileText, Image as ImageIcon, MousePointerClick, Network, X,
+  Check, ChevronDown, Copy, ExternalLink, Eye, FileText, Image as ImageIcon, MousePointerClick, Network, Route, X,
 } from 'lucide-react';
 import { Artifact, ParameterItem, ScreenItem, SnippetItem } from '../types';
 import { isMap as checkIsMap, getArtifactTypeLabel } from '../domain/artifacts';
@@ -28,6 +28,8 @@ interface MapDetailModalProps {
   initialScreenId?: string;
   initialSnippetIndex?: number;
   onViewInTree?: (id: string) => void;
+  /** Abre a jornada deste mapa (tela Jornadas) */
+  onViewJourney?: (item: Artifact) => void;
   /** Situação do mapa na Saúde dos mapas (ex.: Desperdício), quando aberto por lá */
   situations?: { label: string; hex: string }[];
 }
@@ -77,7 +79,7 @@ const Codigo: React.FC<{ sn: SnippetItem; destaque?: boolean; ancora: string; in
 };
 
 export const MapDetailModal: React.FC<MapDetailModalProps> = ({
-  item, onClose, initialTab, initialScreenId, initialSnippetIndex, onViewInTree, situations,
+  item, onClose, initialTab, initialScreenId, initialSnippetIndex, onViewInTree, onViewJourney, situations,
 }) => {
   const [visao, setVisao] = useState<'telas' | 'parametros'>(initialTab === 'parametros' ? 'parametros' : 'telas');
   const [abertas, setAbertas] = useState<Record<string, boolean>>({});
@@ -248,6 +250,12 @@ export const MapDetailModal: React.FC<MapDetailModalProps> = ({
                 <button type="button" onClick={() => onViewInTree(item.id)} title="Ver na árvore" aria-label="Ver na árvore"
                   className="w-9 h-9 rounded-full flex items-center justify-center text-[#A30B2B] bg-white ring-1 ring-inset ring-[#A30B2B]/35 hover:bg-[#FFF1F3] cursor-pointer">
                   <Network className="w-4 h-4" />
+                </button>
+              )}
+              {onViewJourney && ehMapa && total > 0 && (
+                <button type="button" onClick={() => onViewJourney(item)} title="Ver jornada" aria-label="Ver jornada"
+                  className="w-9 h-9 rounded-full flex items-center justify-center text-[#A30B2B] bg-white ring-1 ring-inset ring-[#A30B2B]/35 hover:bg-[#FFF1F3] cursor-pointer">
+                  <Route className="w-4 h-4" />
                 </button>
               )}
               {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer" className={classeBotao('secundario')}><ExternalLink className="w-4 h-4" />Confluence</a>}
