@@ -101,7 +101,10 @@ export interface ResultadoDaConferencia {
   semDimensao: string[];
 }
 
-type Linha = CombinacoesGa4['linhas'][number] & { tipo: TipoDaTela; usada: boolean };
+type Linha = CombinacoesGa4['linhas'][number] & { tipo: TipoDaTela; usada: boolean; n: Record<string, string>; id: number[] };
+
+/** Máximo de combinações comparadas por tela na busca da mais parecida (as de maior volume primeiro). */
+const MAX_CANDIDATAS = 80;
 
 /**
  * Confere as telas contra as combinações (de uma ou mais propriedades).
@@ -113,17 +116,43 @@ export function conferirTelas(assinaturas: AssinaturaDaTela[], combinacoes: Comb
   const lidas = combinacoes.filter(Boolean);
   const comDimensao = new Set(lidas.flatMap((c) => c.parametros));
   const linhas: Linha[] = [];
+  // Cada valor vira um número: comparar números é bem mais rápido que comparar textos
+  const ids = new Map<string, number>();
+  const idDe = (v: string) => { let i = ids.get(v); if (i === undefined) { i = ids.size; ids.set(v, i); } return i; };
   for (const c of lidas) for (const l of c.linhas) {
     const tipo = tipoDoEvento(l.evento);
-    if (tipo) linhas.push({ ...l, tipo, usada: false });
+    if (!tipo) continue;
+    // Valores normalizados uma vez só (antes era a cada comparação: com a base inteira, travava o Painel)
+    const n: Record<string, string> = {};
+    for (const p of PARAMETROS_DA_TELA) n[p] = l.valores[p] === undefined ? '\u0000' : norm(l.valores[p]);
+    const id = PARAMETROS_DA_TELA.map((p) => idDe(n[p]));
+    linhas.push({ ...l, tipo, usada: false, n, id });
   }
+  // Maior volume primeiro: a busca da mais parecida olha as mais relevantes antes do limite
+  linhas.sort((x, y) => y.total - x.total);
   // Índices para não comparar cada tela com todas as linhas
   const porChave = new Map<string, Linha[]>();
   const indexar = (k: string, l: Linha) => { const a = porChave.get(k); if (a) a.push(l); else porChave.set(k, [l]); };
   for (const l of linhas) {
-    for (const p of ['location', 'action', 'element_name'] as const) if (l.valores[p]) indexar(`${l.tipo}|${p}|${norm(l.valores[p])}`, l);
+    for (const p of ['location', 'action', 'element_name'] as const) if (l.valores[p]) indexar(`${l.tipo}|${p}|${l.n[p]}`, l);
     indexar(`${l.tipo}|*`, l);
   }
+  // Índice exato: tipo + os valores dos parâmetros conferidos (um por conjunto de parâmetros, criado quando aparece)
+  const exatosPor = new Map<string, Map<string, Linha[]>>();
+  const exatasDe = (tipo: TipoDaTela, ps: string[], alvo: Record<string, string>) => {
+    const conj = `${tipo}|${ps.join(',')}`;
+    let m = exatosPor.get(conj);
+    if (!m) {
+      m = new Map();
+      for (const l of linhas) {
+        if (l.tipo !== tipo) continue;
+        const k = ps.map((p) => l.n[p]).join('\u0001');
+        const a = m.get(k); if (a) a.push(l); else m.set(k, [l]);
+      }
+      exatosPor.set(conj, m);
+    }
+    return m.get(ps.map((p) => alvo[p]).join('\u0001')) || [];
+  };
 
   const telas: TelaConferida[] = assinaturas.map((a) => {
     const conferiveis = (Object.keys(a.valores) as ParametroDaTela[]).filter((p) => comDimensao.has(p));
@@ -133,10 +162,14 @@ export function conferirTelas(assinaturas: AssinaturaDaTela[], combinacoes: Comb
     if (!lidas.length || conferiveis.length === 0) {
       return { ...base, situacao: 'nao_confere', parametros: (Object.keys(a.valores) as ParametroDaTela[]).map(marcarSemDim) };
     }
+    const alvo: Record<string, string> = {};
+    for (const p of conferiveis) alvo[p] = norm(a.valores[p]);
     const ancora = (['location', 'action', 'element_name'] as const).find((p) => conferiveis.includes(p));
-    const candidatas = ancora ? (porChave.get(`${a.tipo}|${ancora}|${norm(a.valores[ancora])}`) || []) : (porChave.get(`${a.tipo}|*`) || []);
-    const acertos = (l: Linha) => conferiveis.filter((p) => norm(l.valores[p]) === norm(a.valores[p])).length;
-    const exatas = candidatas.filter((l) => acertos(l) === conferiveis.length);
+    const candidatas = ancora ? (porChave.get(`${a.tipo}|${ancora}|${alvo[ancora]}`) || []) : (porChave.get(`${a.tipo}|*`) || []);
+    const pos = conferiveis.map((p) => PARAMETROS_DA_TELA.indexOf(p));
+    const esperado = conferiveis.map((p) => ids.get(alvo[p]) ?? -1);
+    const acertos = (l: Linha) => { let n = 0; const v = l.id; for (let i = 0; i < pos.length; i += 1) if (v[pos[i]] === esperado[i]) n += 1; return n; };
+    const exatas = exatasDe(a.tipo, conferiveis, alvo);
     if (exatas.length) {
       exatas.forEach((l) => { l.usada = true; });
       const fraca = conferiveis.length < 2 && semDim.length > 0;
@@ -154,11 +187,13 @@ export function conferirTelas(assinaturas: AssinaturaDaTela[], combinacoes: Comb
     // A mais parecida (pela âncora, ou por qualquer outro parâmetro de identificação)
     const outras = (['location', 'action', 'element_name'] as const)
       .filter((p) => conferiveis.includes(p) && p !== ancora)
-      .flatMap((p) => porChave.get(`${a.tipo}|${p}|${norm(a.valores[p])}`) || []);
+      .flatMap((p) => (porChave.get(`${a.tipo}|${p}|${alvo[p]}`) || []).slice(0, MAX_CANDIDATAS));
     let melhor: Linha | null = null;
     let nota = 0;
-    for (const l of [...candidatas, ...outras]) {
-      const n = acertos(l);
+    for (const l of [...candidatas.slice(0, MAX_CANDIDATAS), ...outras]) {
+      let n = 0;
+      const v = l.id;
+      for (let i = 0; i < pos.length; i += 1) if (v[pos[i]] === esperado[i]) n += 1;
       if (n > nota || (n === nota && melhor && l.total > melhor.total)) { melhor = l; nota = n; }
     }
     if (melhor && nota >= Math.max(1, Math.ceil(conferiveis.length / 2))) {
@@ -171,7 +206,7 @@ export function conferirTelas(assinaturas: AssinaturaDaTela[], combinacoes: Comb
         parametros: [
           ...conferiveis.map((p): ParametroConferido => {
             const r = melhor!.valores[p] ?? null;
-            return { parametro: p, esperado: a.valores[p]!, recebido: r, estado: norm(r) === norm(a.valores[p]) ? 'ok' : r === null ? 'nao_chegou' : 'diferente' };
+            return { parametro: p, esperado: a.valores[p]!, recebido: r, estado: norm(r) === alvo[p] ? 'ok' : r === null ? 'nao_chegou' : 'diferente' };
           }),
           ...semDim.map(marcarSemDim),
         ],
@@ -189,7 +224,7 @@ export function conferirTelas(assinaturas: AssinaturaDaTela[], combinacoes: Comb
 
   return {
     telas,
-    foraDoMapa: linhas.filter((l) => !l.usada && Object.keys(l.valores).length > 0).map(({ evento, valores, total }) => ({ evento, valores, total })).sort((a, b) => b.total - a.total),
+    foraDoMapa: linhas.filter((l) => !l.usada && Object.keys(l.valores).length > 0).map(({ evento, valores, total }) => ({ evento, valores, total })),
     temLeitura: lidas.length > 0,
     semDimensao: PARAMETROS_DA_TELA.filter((p) => !comDimensao.has(p)),
   };

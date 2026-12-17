@@ -3,7 +3,9 @@
  * segundo plano o que as telas vão pedir (a base completa do GA4/GTM para a Insights, a fonte do time, histórico da
  * Insights, documentos, trilhas e padrões). As respostas ficam guardadas nesta aba
  * (cacheLeituras), e as telas abrem direto, sem esqueleto.
- * Roda uma vez por aba. O que falhar fica para a própria tela tentar de novo.
+ * Roda uma vez por aba, uma leitura de cada vez (em fila): em paralelo, as respostas grandes
+ * chegavam juntas e disputavam o navegador e o servidor com a tela aberta.
+ * O que falhar fica para a própria tela tentar de novo.
  */
 import type { Artifact } from '../types';
 import { isMap } from '../domain/artifacts';
@@ -26,12 +28,16 @@ export const cabecalhosDosMapas = (artifacts: Artifact[]) => artifacts.filter((a
 export async function preCarregarTelas(artifacts: Artifact[]) {
   if (feito || !artifacts.length) return;
   feito = true;
-  const tarefas: Promise<unknown>[] = [fetchBaseCompleta(), fetchHistoricoInsights(), fetchDocuments(), fetchTrilhas(), fetchStandards()];
+  const fila: (() => Promise<unknown>)[] = [fetchBaseCompleta, fetchHistoricoInsights, fetchDocuments, fetchTrilhas, fetchStandards];
   const fonte = await resolverFonte(cabecalhosDosMapas(artifacts)).catch(() => null);
   if (fonte?.propriedade) {
     const id = fonte.propriedade.id;
-    tarefas.push(fetchGa4Eventos(id), fetchGa4Regras(id), fetchDepara(id), fetchGa4Dimensoes(id), fetchGa4Historico(id));
+    fila.push(() => fetchGa4Eventos(id), () => fetchGa4Regras(id), () => fetchDepara(id), () => fetchGa4Dimensoes(id), () => fetchGa4Historico(id));
   }
-  for (const c of fonte?.conteineres || []) tarefas.push(fetchGtmTags(c.contaId, c.id), fetchGtmHistorico(c.contaId, c.id));
-  await Promise.allSettled(tarefas);
+  for (const c of fonte?.conteineres || []) fila.push(() => fetchGtmTags(c.contaId, c.id), () => fetchGtmHistorico(c.contaId, c.id));
+  for (const ler of fila) {
+    await ler().catch(() => null);
+    // Respira entre uma leitura e outra: a tela aberta continua respondendo
+    await new Promise((r) => setTimeout(r, 0));
+  }
 }
