@@ -138,7 +138,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </span>
           </button>
 
-          {/* Sigla do espaço ativo (SP, BE); a troca fica no menu */}
+          {/* Sigla do espaço ativo (SP, BE); a troca fica no botão Fontes */}
           <span
             className="min-w-8 h-7 px-1.5 rounded-md bg-white text-bradesco-red text-[11px] font-heading font-bold flex items-center justify-center"
             title={activeWorkspace ? `Espaço: ${activeWorkspace.name}` : undefined}
@@ -155,7 +155,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             {hasFilters && contextualContent}
           </div>
           <div id="omni-acoes-topo" className="flex flex-wrap items-center justify-end gap-2 empty:hidden" />
-          {currentRouteId !== 'initial' && <BotaoFontes lastSync={lastSync} onSyncConfluence={onSyncClick} espaco={activeWorkspace?.name} />}
+          {currentRouteId !== 'initial' && <BotaoFontes lastSync={lastSync} onSyncConfluence={onSyncClick} espaco={activeWorkspace?.name} espacos={workspaces} espacoAtivo={activeWorkspace?.id} onTrocarEspaco={onSwitchWorkspace} trocaTravada={workspaceSwitchLocked} />}
         </header>
         {/* Filtros ativos da tela, à vista (cada etiqueta com X) — PR 71 */}
         <div id="omni-filtros-ativos" className="px-6 sm:px-10 pt-3 empty:hidden max-w-[1440px] w-full mx-auto" />
