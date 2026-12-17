@@ -33,7 +33,66 @@ const eventoDa = (s: any): string => {
   return sn?.event_raw || sn?.event_normalized || sn?.base_key || '';
 };
 
-const nomeDa = (s: any): string => String(s?.screen_name || s?.instruction || '').replace(/\s+/g, ' ').trim();
+// Os valores que identificam a tela (os mesmos do modal do mapa), nesta ordem
+const IDENTIFICAM = ['location', 'action', 'element_name', 'flow', 'index'];
+const nomeParam = (p: any) => String(p?.name || String(p?.path || '').split('.').pop() || '').trim();
+const valorParam = (p: any) => String(p?.raw_value ?? p?.value ?? p?.normalized_value ?? '').trim().replace(/^(['"`])([\s\S]*)\1$/, '$2');
+const dinamico = (p: any) => p?.value_type === 'PLACEHOLDER' || p?.value_type === 'JAVASCRIPT_REFERENCE' || /\{\{.*\}\}/.test(valorParam(p));
+
+/** Parâmetros da tela: primeiro os que identificam, depois os demais (sem `event`). */
+function parametrosDa(s: any): { principais: [string, string][]; outros: [string, string][] } {
+  const vistos = new Map<string, string>();
+  const variaveis = new Set<string>();
+  for (const sn of s?.snippets || []) {
+    for (const p of sn?.parameters || []) {
+      const n = nomeParam(p);
+      const v = valorParam(p);
+      if (!n || /^event$/i.test(n) || !v || vistos.has(n.toLowerCase())) continue;
+      vistos.set(n.toLowerCase(), v);
+      if (dinamico(p)) variaveis.add(n.toLowerCase());
+    }
+  }
+  // Valor variável ({{...}}) não identifica a tela: fica no "+N"
+  const principais: [string, string][] = [];
+  IDENTIFICAM.forEach((k) => {
+    const v = vistos.get(k);
+    if (v && !variaveis.has(k)) principais.push([k, v]);
+  });
+  const outros = Array.from(vistos.entries()).filter(([k]) => !principais.some(([n]) => n === k));
+  return { principais, outros };
+}
+
+/** Etiquetas com os valores que identificam a tela; "+N" mostra o resto. */
+const Parametros: React.FC<{ tela: any }> = ({ tela }) => {
+  const [aberto, setAberto] = useState(false);
+  const { principais, outros } = useMemo(() => parametrosDa(tela), [tela]);
+  const lista = aberto ? [...principais, ...outros] : principais.length ? principais.slice(0, 3) : outros.slice(0, 3);
+  const resto = principais.length + outros.length - lista.length;
+  if (!lista.length) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {lista.map(([n, v]) => (
+        <span
+          key={n}
+          title={`${n}: ${v}`}
+          className="max-w-full truncate text-[10px] font-mono px-1.5 py-0.5 rounded bg-omni-mist border border-omni-line text-omni-ink-secondary"
+        >
+          {n}: {v}
+        </span>
+      ))}
+      {(resto > 0 || aberto) && (
+        <button
+          type="button"
+          onClick={() => setAberto((a) => !a)}
+          className="text-[10px] font-semibold px-1.5 py-0.5 rounded text-omni-bordo hover:bg-red-50 cursor-pointer"
+          aria-expanded={aberto}
+        >
+          {aberto ? 'menos' : `+${resto}`}
+        </button>
+      )}
+    </div>
+  );
+};
 
 /** Print da tela: primeiro o guardado no OMNI; se falhar, o do Confluence; se falhar, o evento no lugar. */
 const Print: React.FC<{ caminho?: string; evento: string; numero: number }> = ({ caminho, evento, numero }) => {
@@ -41,7 +100,7 @@ const Print: React.FC<{ caminho?: string; evento: string; numero: number }> = ({
   const [i, setI] = useState(0);
   if (i >= fontes.length) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-3 text-center bg-omni-mist/70">
+      <div className="w-full h-[160px] flex flex-col items-center justify-center gap-1.5 px-3 text-center bg-omni-mist/70">
         <ImageOff className="w-4 h-4 text-omni-muted" aria-hidden="true" />
         <span className="text-[11px] font-mono text-omni-bordo break-all line-clamp-2">{evento || 'Sem snippet'}</span>
         <span className="text-[10px] text-omni-muted">{caminho ? 'Print ainda não baixado' : 'Tela sem print'}</span>
@@ -55,7 +114,7 @@ const Print: React.FC<{ caminho?: string; evento: string; numero: number }> = ({
       loading="lazy"
       decoding="async"
       onError={() => setI((n) => n + 1)}
-      className="w-full h-full object-contain object-top bg-white"
+      className="block w-full h-auto max-h-[300px] object-cover object-top bg-white"
     />
   );
 };
@@ -253,7 +312,7 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
                           type="button"
                           onClick={() => abrir(t)}
                           title="Abrir esta tela no detalhe do mapa"
-                          className="block w-full h-[300px] rounded-xl border border-omni-line overflow-hidden hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
+                          className="block w-full min-h-[120px] max-h-[300px] rounded-xl border border-omni-line overflow-hidden bg-white hover:border-omni-bordo/60 hover:ring-2 hover:ring-omni-bordo/15 transition-shadow cursor-pointer"
                         >
                           <Print key={t.image_name || n} caminho={t.image_name} evento={ev} numero={n} />
                         </button>
@@ -268,8 +327,8 @@ export const JourneysCanvas: React.FC<JourneysCanvasProps> = ({
                               {extras > 0 && <span className="text-omni-muted font-ui"> +{extras}</span>}
                             </span>
                           )}
-                          {nomeDa(t) && <span className="block text-[11px] text-omni-muted line-clamp-2 mt-0.5">{nomeDa(t)}</span>}
                         </button>
+                        <Parametros tela={t} />
                         {showCode && <CodigoEscuro codigo={(t.snippets || [])[0]?.raw_code} />}
                       </div>
                     );
