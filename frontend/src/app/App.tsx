@@ -42,6 +42,8 @@ import { ContextualEmptyState } from "../components/ContextualEmptyState";
 import { AppShell } from "../components/AppShell";
 import { PageHeader } from "../components/PageHeader";
 import { Botao, Segmento, TelaNaFrente } from "../components/ui/Botao";
+import { Congelada } from "../components/ui/Congelada";
+import { useProgressivo } from "../components/ui/useProgressivo";
 import { SidebarContextualArea } from "../components/SidebarContextualArea";
 import { CardFilters, EMPTY_CARD_FILTERS, countCardFilters, matchesCardFilters, buildCardFilterOptions } from "../domain/filters/cardFilters";
 import { SearchCenter } from "../components/search/SearchCenter";
@@ -1316,6 +1318,8 @@ export default function App() {
 
     return list.map(({ artifact }) => artifact);
   }, [inventorySelection, indexedInventory, debouncedTableFilter, inventoryFilters, inventorySort, onlyDivergent, onlyWithoutResponsible, onlyWithoutSubproduct]);
+  // Tabela desenhada aos poucos: 60 linhas e mais ao rolar (PR 69)
+  const tabelaAosPoucos = useProgressivo(filteredInventory.length, 60, filteredInventory);
 
   const startResize = (e: React.MouseEvent, key: string) => {
     e.preventDefault();
@@ -1983,7 +1987,7 @@ export default function App() {
             </ErrorBoundary>
           )}
           {esqueleto("saude") && <ViewSkeleton kind="saude" />}
-          {montada("saude") && (<TelaNaFrente.Provider value={appState === "saude"}><div style={{ display: appState === "saude" ? "contents" : "none" }}>
+          {montada("saude") && (<TelaNaFrente.Provider value={appState === "saude"}><Congelada ativa={appState === "saude"}><div style={{ display: appState === "saude" ? "contents" : "none" }}>
             <ErrorBoundary area="a Saúde dos mapas" resetKey={appState}>
               <DocumentationHealthView
                 artifacts={fullInventory.length > 0 ? fullInventory : results}
@@ -1999,12 +2003,12 @@ export default function App() {
                 onDrillDown={handleInsightDrillDown}
               />
             </ErrorBoundary>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
           )}
 
           {/* Insights: visão de gestão */}
           {esqueleto("insights") && <ViewSkeleton kind="insights" />}
-          {montada("insights") && (<TelaNaFrente.Provider value={appState === "insights"}><div style={{ display: appState === "insights" ? "contents" : "none" }}>
+          {montada("insights") && (<TelaNaFrente.Provider value={appState === "insights"}><Congelada ativa={appState === "insights"}><div style={{ display: appState === "insights" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -2022,12 +2026,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
           )}
 
           {/* Análise por Produto */}
           {esqueleto("produtos_analise") && <ViewSkeleton kind="produto" />}
-          {montada("produtos_analise") && (<TelaNaFrente.Provider value={appState === "produtos_analise"}><div style={{ display: appState === "produtos_analise" ? "contents" : "none" }}>
+          {montada("produtos_analise") && (<TelaNaFrente.Provider value={appState === "produtos_analise"}><Congelada ativa={appState === "produtos_analise"}><div style={{ display: appState === "produtos_analise" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -2048,12 +2052,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
           )}
 
           {/* Análise por Parâmetro */}
           {esqueleto("parametros_analise") && <ViewSkeleton kind="parametro" />}
-          {montada("parametros_analise") && (<TelaNaFrente.Provider value={appState === "parametros_analise"}><div style={{ display: appState === "parametros_analise" ? "contents" : "none" }}>
+          {montada("parametros_analise") && (<TelaNaFrente.Provider value={appState === "parametros_analise"}><Congelada ativa={appState === "parametros_analise"}><div style={{ display: appState === "parametros_analise" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1, y: 0 }}
@@ -2068,12 +2072,12 @@ export default function App() {
               />
               </ErrorBoundary>
             </motion.section>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
           )}
 
           {/* Graph Visualization Section */}
             {esqueleto("graph") && <ViewSkeleton kind="conexoes" />}
-          {montada("graph") && (<TelaNaFrente.Provider value={appState === "graph"}><div style={{ display: appState === "graph" ? "contents" : "none" }}>
+          {montada("graph") && (<TelaNaFrente.Provider value={appState === "graph"}><Congelada ativa={appState === "graph"}><div style={{ display: appState === "graph" ? "contents" : "none" }}>
               <motion.section 
                 initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
                 animate={{ opacity: 1 }}
@@ -2095,7 +2099,7 @@ export default function App() {
                 />
                 </ErrorBoundary>
               </motion.section>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
             )}
 
           {/* Journeys Visualization Section */}
@@ -2298,7 +2302,7 @@ export default function App() {
           {/* Inventory Table View (Functional Explorer Interface) */}
           <ErrorBoundary area="o Inventário" resetKey={appState}>
           {esqueleto("inventory_table") && <ViewSkeleton kind="inventario" />}
-          {montada("inventory_table") && (<TelaNaFrente.Provider value={appState === "inventory_table"}><div style={{ display: appState === "inventory_table" ? "contents" : "none" }}>
+          {montada("inventory_table") && (<TelaNaFrente.Provider value={appState === "inventory_table"}><Congelada ativa={appState === "inventory_table"}><div style={{ display: appState === "inventory_table" ? "contents" : "none" }}>
             <motion.section 
               initial={false} /* sem deslizar: o esqueleto já ocupou o mesmo lugar */
               animate={{ opacity: 1 }}
@@ -2428,7 +2432,7 @@ export default function App() {
                               </td>
                             </tr>
                           ) : (
-                            filteredInventory.map((item) => {
+                            filteredInventory.slice(0, tabelaAosPoucos.limite).map((item) => {
                               const isMapItem = isMap(item);
                               const artifactLabel = getArtifactTypeLabel(item.artifact_type);
 
@@ -2511,6 +2515,11 @@ export default function App() {
                               );
                             })
                           )}
+                          {tabelaAosPoucos.resta > 0 && (
+                            <tr ref={tabelaAosPoucos.sentinela as React.RefObject<HTMLTableRowElement>} aria-hidden="true">
+                              <td colSpan={7} className="py-4 text-center text-xs text-omni-muted">Carregando mais {Math.min(60, tabelaAosPoucos.resta)} de {tabelaAosPoucos.resta} linhas…</td>
+                            </tr>
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -2520,7 +2529,7 @@ export default function App() {
                 </>
               )}
             </motion.section>
-</div></TelaNaFrente.Provider>
+</div></Congelada></TelaNaFrente.Provider>
           )}
           </ErrorBoundary>
         </section>

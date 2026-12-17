@@ -1,5 +1,6 @@
 import { formatUltimaSincronizacao } from '../../utils/helpers';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { medir } from '../../services/medicao';
 import { useNavigate } from 'react-router-dom';
 import { Activity, Code, Download, GripVertical, Layers, LayoutGrid, Plus, Smartphone, Tag, X } from 'lucide-react';
 import type { Artifact } from '../../types';
@@ -118,9 +119,11 @@ export const InsightsView: React.FC<{
       subprodutos: new Set(mapasDoRecorte.map((a) => `${a.produto}|${a.subproduto || ''}`).filter((k) => !k.endsWith('|'))).size,
     };
   }, [doFiltro]);
-  const mapas = useMemo(() => calcularPainelMapas(doFiltro, gov.cobertos), [doFiltro, gov.cobertos]);
+  const mapas = useMemo(() => medir('Painel: números dos mapas', () => calcularPainelMapas(doFiltro, gov.cobertos)), [doFiltro, gov.cobertos]);
   const mapasTodos = useMemo(() => (filtrado ? calcularPainelMapas(artifacts, gov.cobertos) : mapas), [filtrado, artifacts, gov.cobertos, mapas]);
-  const ctas = useMemo(() => levantamentoDeCtas(doFiltro), [doFiltro]);
+  const ctas = useMemo(() => medir('Painel: levantamento de CTAs', () => levantamentoDeCtas(doFiltro)), [doFiltro]);
+  // Antes era recalculado a cada desenho da tela, com a base inteira (PR 69)
+  const temCtas = useMemo(() => (!filtrado ? Boolean(ctas) : Boolean(levantamentoDeCtas(artifacts))), [artifacts, filtrado, ctas]);
 
   // Histórico: lido ao abrir; a foto de hoje é gravada uma vez, sem filtros e depois de ler o Google
   const [historico, setHistorico] = useState<FotoInsights[]>([]);
@@ -247,7 +250,8 @@ export const InsightsView: React.FC<{
     gov.gtm.estado === 'pronto' ? `Tag Manager (${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')})` : '',
     docs?.total ? 'Documentos' : '',
   ].filter(Boolean).join(' · ');
-  const produtosLista = useMemo(() => calcularPainelMapas(artifacts).produtos.map((p) => p.nome), [artifacts]);
+  // Os nomes dos produtos saem da mesma conta do Painel (antes era refeita só para isso)
+  const produtosLista = useMemo(() => mapasTodos.produtos.map((p) => p.nome), [mapasTodos]);
 
   const gerarHtml = useCallback((o: OpcoesRelatorio) => {
     const base = o.produto ? artifacts.filter((a) => a.artifact_type !== 'RAIZ' && a.produto === o.produto) : artifacts.filter((a) => a.artifact_type !== 'RAIZ');
@@ -445,7 +449,7 @@ export const InsightsView: React.FC<{
       )}
 
       <ExportarRelatorio aberto={exportando} onFechar={() => setExportando(false)} produtos={produtosLista} produtoInicial={produtoFiltro}
-        mes={mes.charAt(0).toUpperCase() + mes.slice(1)} temCtas={Boolean(levantamentoDeCtas(artifacts))}
+        mes={mes.charAt(0).toUpperCase() + mes.slice(1)} temCtas={temCtas}
         gerarHtml={gerarHtml} gerarCsv={gerarCsv} nomeArquivo={nomeArquivo} />
     </div>
   );

@@ -47,12 +47,16 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const auth = useAuth();
   const local = Boolean(auth.info?.local);
+  // A função de navegar muda a cada desenho do App: guardada numa referência, o contexto só
+  // muda quando muda a tela (assim as telas escondidas não se redesenham à toa, PR 69)
+  const navegarRef = React.useRef(onNavigate);
+  navegarRef.current = onNavigate;
   const navegacao = React.useMemo(() => ({
     view: currentRouteId,
-    irPara: (v: AppView) => onNavigate({ id: v, label: '', path: ROUTES[v], icon: Menu }),
+    irPara: (v: AppView) => navegarRef.current({ id: v, label: '', path: ROUTES[v], icon: Menu }),
     admin: (auth.info?.papel || (local ? 'admin' : 'leitor')) === 'admin',
     local,
-  }), [currentRouteId, onNavigate, auth.info, local]);
+  }), [currentRouteId, auth.info, local]);
 
   // Rotas que exibem a barra de filtros
   const filterEligibleRoutes = ['results', 'inventory_table', 'produtos_analise', 'parametros_analise', 'insights', 'journeys', 'saude', 'guia', 'conversoes', 'tags', 'dimensoes', 'recebidos', 'historico'];
