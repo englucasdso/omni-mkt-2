@@ -25,7 +25,7 @@ const Linha: React.FC<{ cor: string; nome: string; detalhe: string }> = ({ cor, 
   </li>
 );
 
-export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?: () => void }> = ({ lastSync, onSyncConfluence }) => {
+export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?: () => void; espaco?: string }> = ({ lastSync, onSyncConfluence, espaco }) => {
   const [aberto, setAberto] = useState(false);
   const [sit, setSit] = useState<SituacaoSincronizacaoGoogle | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
@@ -56,6 +56,8 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
     } catch (e) { setAviso(e instanceof Error ? e.message : 'Não foi possível sincronizar agora.'); }
   };
 
+  const cota = sit?.cota;
+  const semCota = Boolean(cota && cota.restam <= 0);
   const google = sit?.rodando ? 'sincronizando…' : sit?.pausada ? 'pausada' : quando(sit?.ultimaOk);
 
   return (
@@ -67,7 +69,7 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
         <div role="dialog" aria-label="Fontes dos dados" className="absolute right-0 top-[calc(100%+8px)] z-40 w-[340px] rounded-2xl border border-omni-line bg-white p-4 shadow-[0_12px_40px_rgba(0,0,0,.12)]">
           <p className="text-[13px] font-semibold text-omni-ink">De onde vêm os dados</p>
           <ul className="mt-1 divide-y divide-omni-line">
-            <Linha cor="#A30B2B" nome="Confluence" detalhe={quando(lastSync)} />
+            <Linha cor="#A30B2B" nome={espaco ? `Confluence · ${espaco}` : 'Confluence'} detalhe={quando(lastSync)} />
             <Linha cor="#E8710A" nome="GA4" detalhe={google} />
             <Linha cor="#2E7DD7" nome="Tag Manager" detalhe={google} />
           </ul>
@@ -79,11 +81,25 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
                 <RefreshCw className="w-4 h-4" aria-hidden="true" />Sincronizar Confluence
               </button>
             )}
-            <button type="button" className={classeBotao('secundario')} onClick={sincronizar} disabled={Boolean(sit?.rodando)}>
+            <button type="button" className={classeBotao('secundario')} onClick={sincronizar} disabled={Boolean(sit?.rodando) || semCota}
+              title={semCota ? 'As sincronizações manuais de hoje já foram usadas. A automática roda no fim do dia.' : undefined}>
               <RefreshCw className={`w-4 h-4 ${sit?.rodando ? 'animate-spin' : ''}`} aria-hidden="true" />
               {sit?.rodando ? `Sincronizando GA4 e GTM${sit.total ? ` · ${sit.feitos} de ${sit.total}` : '…'}` : 'Sincronizar GA4 e GTM'}
+              {!sit?.rodando && cota && (
+                <span className={`ml-0.5 min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold tabular-nums flex items-center justify-center ${semCota ? 'bg-[rgba(118,118,128,0.15)] text-omni-muted' : 'bg-[#A30B2B] text-white'}`}>
+                  {cota.restam}
+                </span>
+              )}
             </button>
           </div>
+          {cota && (
+            <p className="mt-2 text-[12px] text-omni-ink-secondary">
+              {semCota
+                ? 'As sincronizações manuais do GA4 e GTM de hoje já foram usadas. A automática roda no fim do dia.'
+                : `Restam ${cota.restam} de ${cota.limite} sincronizações manuais do GA4 e GTM hoje (para o time todo).`}
+              {cota.usos.length > 0 && <span className="block text-omni-muted">Usadas hoje por: {cota.usos.map((u) => u.quem.split('@')[0]).join(', ')}</span>}
+            </p>
+          )}
           {aviso && <p className="mt-2 text-[12px] text-[#B45309]">{aviso}</p>}
           <p className="mt-3 text-[11.5px] text-omni-muted">A propriedade GA4 e o contêiner de cada tela continuam no seletor “Fonte” da própria tela.</p>
         </div>
