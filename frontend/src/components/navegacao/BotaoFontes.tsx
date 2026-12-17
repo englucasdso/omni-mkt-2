@@ -78,7 +78,7 @@ export const BotaoFontes: React.FC<{ lastSync?: string | null; onSyncConfluence?
           <div className="mt-3 flex flex-wrap gap-2">
             {onSyncConfluence && (
               <button type="button" className={classeBotao('secundario')} onClick={() => { setAberto(false); onSyncConfluence(); }}>
-                <RefreshCw className="w-4 h-4" aria-hidden="true" />Sincronizar Confluence{espaco ? ` · ${espaco}` : ''}
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />Sincronizar Confluence
               </button>
             )}
             <button type="button" className={classeBotao('secundario')} onClick={sincronizar} disabled={Boolean(sit?.rodando) || semCota}
