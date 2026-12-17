@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CabecalhoDestino, useNoDestino } from './navegacao/CabecalhoDestino';
-import { HelpCircle, X } from 'lucide-react';
+import { Archive, CheckCircle2, HelpCircle, PauseCircle, Wrench, X } from 'lucide-react';
 import { Artifact } from '../types';
 import {
   analyzeDocumentationHealth,
@@ -30,6 +30,18 @@ const pct = (part: number, total: number) => (total > 0 ? Math.round((part / tot
 const NEUTRAL_BAR = '#64748b';
 
 /** Cor de cada situação: desperdício e correção usam as cores dos status de origem */
+/**
+ * Situações da Saúde com ícone e cor neutra (PR 73): as cores dos status das telas (amarelo, vermelho, verde)
+ * ficam só para os status, para ninguém confundir "Desperdício" com "Novo" ou "Correção esquecida" com "Correção".
+ */
+const KIND_ICONE: Record<HealthKind | 'EM_DIA', React.ComponentType<{ className?: string }>> = {
+  EM_DIA: CheckCircle2, DESPERDICIO: Archive, CORRECAO_ESQUECIDA: Wrench, PARADO: PauseCircle,
+};
+const SITUACAO_NEUTRA = '#6B7280';
+const IconeSituacao: React.FC<{ kind: HealthKind | 'EM_DIA'; className?: string }> = ({ kind, className = 'w-4 h-4' }) => {
+  const I = KIND_ICONE[kind];
+  return <I className={`${className} shrink-0 text-omni-ink-secondary`} />;
+};
 const KIND_HEX: Record<HealthKind, string> = {
   DESPERDICIO: STATUS_CONFIGS.NOVO.hex,
   CORRECAO_ESQUECIDA: STATUS_CONFIGS['CORREÇÃO'].hex,
@@ -146,7 +158,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
             </p>
             <ul className="space-y-1.5">
               <li className="flex gap-2">
-                <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: KIND_HEX.DESPERDICIO }} aria-hidden="true" />
+                <IconeSituacao kind="DESPERDICIO" className="mt-0.5 w-4 h-4" />
                 <span>
                   <strong className="text-omni-ink">Desperdício:</strong> nenhuma tela validada, as pendentes só em Novo, e sem atualização há mais de{' '}
                   {wasteDays >= 365 ? `${wasteDays / 365 === 1 ? '1 ano' : `${wasteDays / 365} anos`}` : `${wasteDays} dias`}. O mapa foi
@@ -154,14 +166,14 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
                 </span>
               </li>
               <li className="flex gap-2">
-                <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: KIND_HEX.CORRECAO_ESQUECIDA }} aria-hidden="true" />
+                <IconeSituacao kind="CORRECAO_ESQUECIDA" className="mt-0.5 w-4 h-4" />
                 <span>
                   <strong className="text-omni-ink">Correção esquecida:</strong> tem telas em Correção e está sem atualização há mais de{' '}
                   {staleDays} dias. Um problema foi apontado e ninguém voltou para resolver.
                 </span>
               </li>
               <li className="flex gap-2">
-                <span className="mt-1.5 w-2 h-2 rounded-full shrink-0" style={{ background: KIND_HEX.PARADO }} aria-hidden="true" />
+                <IconeSituacao kind="PARADO" className="mt-0.5 w-4 h-4" />
                 <span>
                   <strong className="text-omni-ink">Parado:</strong> tem telas em Novo e está sem atualização há mais de {staleDays} dias,
                   mas não chegou a desperdício: ou a homologação começou e ficou pela metade, ou o mapa ainda não passou do limite de
@@ -187,14 +199,9 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
               <span className="text-[13px] text-omni-ink-secondary">{fmt(emDia)} de {fmt(report.evaluated)} mapas com telas</span>
             </p>
           </div>
-          <p className="text-[12.5px] text-omni-muted max-w-[420px] text-right">
+          <p className="text-[12.5px] text-omni-muted max-w-[420px] sm:text-right">
             Em dia: atualizado nos últimos {staleDays} dias ou com todas as telas validadas. Clique numa situação para ver os mapas.
           </p>
-        </div>
-        <div className="mt-4 flex h-3 rounded-full overflow-hidden gap-[2px] bg-[rgba(118,118,128,0.12)]" aria-hidden="true">
-          {partes.filter((p) => p.n > 0).map((p) => (
-            <span key={p.id} style={{ width: `${(p.n / Math.max(1, report.evaluated)) * 100}%`, background: p.cor }} />
-          ))}
         </div>
         <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-2">
           {partes.map((p) => {
@@ -205,7 +212,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
                 aria-pressed={ativa}
                 className={`text-left rounded-xl px-3.5 py-3 transition-colors ${ativa ? 'bg-[#FFF1F3] ring-1 ring-inset ring-[#A30B2B]/40' : 'bg-[rgba(118,118,128,0.06)] hover:bg-[rgba(118,118,128,0.12)]'} ${p.id === 'EM_DIA' || p.n === 0 ? 'cursor-default hover:bg-[rgba(118,118,128,0.06)]' : 'cursor-pointer'}`}>
                 <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-omni-ink">
-                  <span className="w-2 h-2 rounded-full" style={{ background: p.cor }} aria-hidden="true" />{p.titulo}
+                  <IconeSituacao kind={p.id as HealthKind | 'EM_DIA'} />{p.titulo}
                 </span>
                 <span className="mt-1 block text-[22px] font-bold text-omni-ink tabular-nums leading-tight">{fmt(p.n)}</span>
                 <span className="block text-[11.5px] text-omni-muted leading-snug">{p.detalhe}</span>
@@ -261,11 +268,11 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
                 <tbody>
                   {list.map((it) => (
                     <tr key={it.id}
-                      onClick={() => onOpenMap(it.artifact, undefined, [{ label: HEALTH_KIND_LABEL[it.kind], hex: KIND_HEX[it.kind] }])}
+                      onClick={() => onOpenMap(it.artifact, undefined, [{ label: HEALTH_KIND_LABEL[it.kind], hex: SITUACAO_NEUTRA }])}
                       className="border-b border-omni-line-subtle hover:bg-[#FAFAFB] cursor-pointer group">
                       <td className="py-2.5 px-2 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 font-semibold text-omni-ink-secondary">
-                          <span className="w-2 h-2 rounded-full" style={{ background: KIND_HEX[it.kind] }} aria-hidden="true" />
+                          <IconeSituacao kind={it.kind} className="w-3.5 h-3.5" />
                           {HEALTH_KIND_LABEL[it.kind]}
                         </span>
                       </td>
