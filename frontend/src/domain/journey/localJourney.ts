@@ -90,23 +90,48 @@ function screenText(screen: any): { primary: string; secondary: string } {
   return { primary, secondary: normalize(secondaryParts.join(' ')) };
 }
 
-/** Classifica a tela; null quando não há sinal suficiente. */
+/**
+ * Verbos que dizem QUANDO o evento dispara ("Ao selecionar o botão…", "ao clicar…"),
+ * e não em que etapa a tela está. Saem antes de classificar; senão quase toda tela
+ * cairia em "Simulação e escolha" por causa do "selecionar".
+ */
+const GATILHO = /\b(ao|apos|quando|para|ou|e)?\s*(o usuario\s+|cliente\s+)?(selecion\w*|clic\w*|toc\w*|escolh\w*|pression\w*|acion\w*|visualiz\w*|exib\w*|carreg\w*|acess\w*|abrir|abre|botao|link|card)\b/g;
+
+const tirarGatilhos = (t: string) => t.replace(GATILHO, ' ');
+
+/** Quantos sinais diferentes da etapa aparecem no texto. */
+function sinais(stage: JourneyStageDef, text: string): number {
+  const re = new RegExp(stage.patterns.source, 'g');
+  return new Set(text.match(re) || []).size;
+}
+
+/**
+ * Classifica a tela; null quando não há sinal suficiente.
+ * Vence a etapa com mais sinais (o nome e a instrução da tela valem o dobro do código);
+ * empate fica com a etapa que aparece primeiro na jornada.
+ */
 export function classifyScreenStage(screen: any): string | null {
-  const { primary, secondary } = screenText(screen);
+  const { primary: bruto, secondary } = screenText(screen);
+  const primary = tirarGatilhos(bruto);
   // Erro tem prioridade: uma tela de "erro na simulação" é erro, não simulação
   const exception = JOURNEY_STAGES.find((s) => s.key === EXCEPTION_KEY)!;
   if (exception.patterns.test(primary)) return EXCEPTION_KEY;
 
-  for (const stage of JOURNEY_STAGES) {
-    if (stage.key === EXCEPTION_KEY) continue;
-    if (stage.patterns.test(primary)) return stage.key;
+  const etapas = JOURNEY_STAGES.filter((s) => s.key !== EXCEPTION_KEY);
+  const temNoTexto = etapas.some((s) => sinais(s, primary) > 0);
+  // Sem pista no nome/instrução, o código decide; erro no código também tem prioridade
+  if (!temNoTexto && exception.patterns.test(secondary)) return EXCEPTION_KEY;
+
+  let melhor: string | null = null;
+  let pontos = 0;
+  for (const stage of etapas) {
+    const p = sinais(stage, primary) * 2 + sinais(stage, secondary);
+    if (p > pontos) {
+      pontos = p;
+      melhor = stage.key;
+    }
   }
-  if (exception.patterns.test(secondary)) return EXCEPTION_KEY;
-  for (const stage of JOURNEY_STAGES) {
-    if (stage.key === EXCEPTION_KEY) continue;
-    if (stage.patterns.test(secondary)) return stage.key;
-  }
-  return null;
+  return melhor;
 }
 
 function sortScreens(screens: any[]): any[] {
