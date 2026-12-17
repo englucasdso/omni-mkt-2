@@ -1738,6 +1738,7 @@ export default function App() {
         ) : (
         <SidebarContextualArea
           currentRouteId={appState}
+          contagemResultados={appState === "results" ? totalCardsCount : appState === "inventory_table" ? filteredInventory.length : undefined}
           cardSearch={cardSearch}
           onCardSearchChange={(val) => {
             setCardSearch(val);

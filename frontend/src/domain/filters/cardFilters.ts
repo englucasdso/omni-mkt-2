@@ -125,8 +125,8 @@ export function buildCardFilterOptions(items: Artifact[]): CardFilterOptions {
     }
   }
 
-  // Nomes sem contagem no final (padrão do app); as contagens seguem servindo para mostrar só o que existe
-  const withCount = (label: string, _n = 0) => label;
+  // Contagem no fim do nome: o painel de Filtros mostra o número alinhado à direita (PR 71)
+  const withCount = (label: string, n = 0) => `${label} (${n})`;
   const sorted = (m: Map<string, number>) => Array.from(m.keys()).sort((x, y) => x.localeCompare(y, 'pt-BR'));
 
   return {

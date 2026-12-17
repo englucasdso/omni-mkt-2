@@ -5,6 +5,7 @@ import { Artifact } from '../types';
 import { isMap } from '../domain/artifacts';
 import { resolveArtifactTaxonomy } from '../utils/taxonomyResolver';
 import { SidebarFilterPopover } from './SidebarFilterPopover';
+import { BotaoFiltros } from './SidebarFilterPopover';
 
 const NO_SUB = 'SEM_SUBPRODUTO';
 
@@ -259,20 +260,7 @@ export const JourneysSidebarFilters: React.FC<FiltersProps> = ({ showCode, onSho
 
   return (
     <div className="flex items-center gap-2 min-w-0" id="sidebar-contextual-journeys">
-      <button
-        ref={filterButtonRef}
-        type="button"
-        onClick={() => setIsPopoverOpen(!isPopoverOpen)}
-        aria-expanded={isPopoverOpen}
-        className={`h-8 shrink-0 flex items-center gap-1.5 px-3 rounded-lg text-xs font-medium transition-all border cursor-pointer ${
-          isPopoverOpen || showCode
-            ? 'bg-red-50 text-omni-bordo border-omni-bordo/30 font-semibold'
-            : 'bg-white border-omni-line text-omni-ink-secondary hover:text-omni-ink hover:border-gray-300 shadow-neu-card'
-        }`}
-      >
-        <span>Filtros</span>
-        {showCode && <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-omni-bordo text-white">1</span>}
-      </button>
+      <BotaoFiltros ref={filterButtonRef} aberto={isPopoverOpen} contagem={(showCode) ? 1 : 0} onClick={() => setIsPopoverOpen(!isPopoverOpen)} />
 
       <SidebarFilterPopover
         isOpen={isPopoverOpen}
