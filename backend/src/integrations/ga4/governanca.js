@@ -11,6 +11,44 @@
  */
 import { googleApi } from './ga4Client.js';
 import * as base from '../../repositories/googleBaseRepository.js';
+/**
+ * Cota do GA4 por propriedade (PR 68). O Google conta "tokens" por hora e por dia em cada
+ * propriedade; ao passar, recusa tudo até a cota voltar. Cada relatório pede a cota junto
+ * (returnPropertyQuota) e, se sobrar menos de 10%, o OMNI para de pedir àquela propriedade
+ * até a hora seguinte ou o dia seguinte, com uma frase clara, em vez de estourar.
+ */
+const cotaPausada = new Map();
+const PERTO_DO_FIM = 0.1;
+export function situacaoCotaGa4() {
+  const agora = Date.now();
+  return [...cotaPausada.entries()].filter(([, v]) => v.ate > agora).map(([propriedade, v]) => ({ propriedade, ...v }));
+}
+function exigirCota(pid, agora = Date.now()) {
+  const p = cotaPausada.get(pid);
+  if (p && p.ate > agora) {
+    throw Object.assign(new Error(p.motivo), { etapa: 'cota', status: 503 });
+  }
+}
+export function conferirCota(pid, cota, agora = new Date()) {
+  if (!cota) return;
+  const perto = (q) => q && typeof q.remaining === 'number' && typeof q.consumed === 'number'
+    && q.remaining < PERTO_DO_FIM * (q.remaining + q.consumed);
+  if (perto(cota.tokensPerDay)) {
+    // A cota diária do GA4 volta à meia-noite do horário do Pacífico (~05h em Brasília); próximo dia + margem
+    const ate = new Date(agora); ate.setUTCHours(8, 5, 0, 0); if (ate <= agora) ate.setUTCDate(ate.getUTCDate() + 1);
+    cotaPausada.set(pid, { ate: ate.getTime(), motivo: `A cota diária do GA4 da propriedade ${pid} está no fim (restam ${cota.tokensPerDay.remaining}). O OMNI volta a ler essa propriedade amanhã, por volta das 05h.` });
+  } else if (perto(cota.tokensPerHour)) {
+    const ate = new Date(agora); ate.setUTCMinutes(60, 30, 0);
+    cotaPausada.set(pid, { ate: ate.getTime(), motivo: `A cota por hora do GA4 da propriedade ${pid} está no fim. O OMNI volta a ler essa propriedade às ${ate.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}.` });
+  }
+}
+async function relatorioGa4(pid, body) {
+  exigirCota(pid);
+  const r = await googleApi(`${DATA}/properties/${pid}:runReport`, { method: 'POST', body: { ...body, returnPropertyQuota: true } });
+  conferirCota(pid, r?.propertyQuota);
+  return r;
+}
+
 const base_ler = (chave) => { try { return base.ler(chave); } catch { return null; } };
 
 const ADMIN = 'https://analyticsadmin.googleapis.com/v1beta';
@@ -103,14 +141,11 @@ export function eventosGa4(propriedade, { atualizar = false } = {}) {
   return guardado(`ga4:eventos:${pid}`, atualizar, async () => {
     const [chave, relatorio] = await Promise.all([
       googleApi(`${ADMIN}/properties/${pid}/keyEvents?pageSize=200`),
-      googleApi(`${DATA}/properties/${pid}:runReport`, {
-        method: 'POST',
-        body: {
-          dateRanges: [{ startDate: `${DIAS}daysAgo`, endDate: 'yesterday' }],
-          dimensions: [{ name: 'eventName' }, { name: 'date' }],
-          metrics: [{ name: 'eventCount' }],
-          limit: 100000,
-        },
+      relatorioGa4(pid, {
+        dateRanges: [{ startDate: `${DIAS}daysAgo`, endDate: 'yesterday' }],
+        dimensions: [{ name: 'eventName' }, { name: 'date' }],
+        metrics: [{ name: 'eventCount' }],
+        limit: 100000,
       }),
     ]);
 
@@ -261,15 +296,12 @@ export function combinacoesGa4(propriedade, { atualizar = false } = {}) {
     const porParametro = dimensoesDaTela(dims.dimensoes || []);
     const parametros = Object.keys(porParametro);
     // Um parâmetro sem dimensão faria o GA4 recusar o pedido inteiro: só os que existem
-    const relatorio = await googleApi(`${DATA}/properties/${pid}:runReport`, {
-      method: 'POST',
-      body: {
-        dateRanges: [{ startDate: `${DIAS}daysAgo`, endDate: 'yesterday' }],
-        dimensions: [{ name: 'eventName' }, ...parametros.map((p) => ({ name: `customEvent:${porParametro[p]}` }))],
-        metrics: [{ name: 'eventCount' }],
-        dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { matchType: 'FULL_REGEXP', value: REGEX_EVENTO_DA_TELA, caseSensitive: false } } },
-        limit: 100000,
-      },
+    const relatorio = await relatorioGa4(pid, {
+      dateRanges: [{ startDate: `${DIAS}daysAgo`, endDate: 'yesterday' }],
+      dimensions: [{ name: 'eventName' }, ...parametros.map((p) => ({ name: `customEvent:${porParametro[p]}` }))],
+      metrics: [{ name: 'eventCount' }],
+      dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { matchType: 'FULL_REGEXP', value: REGEX_EVENTO_DA_TELA, caseSensitive: false } } },
+      limit: 100000,
     });
     return { propriedade: pid, dias: DIAS, parametros, semDimensao: PARAMETROS_DA_TELA.filter((p) => !porParametro[p]), linhas: montarCombinacoes(relatorio, parametros) };
   });

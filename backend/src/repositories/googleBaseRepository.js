@@ -19,9 +19,20 @@ export function arquivoDaChave(chave) {
   return `${legivel || 'chave'}-${hash}.json`;
 }
 
+/**
+ * Leituras guardadas em memória até o arquivo mudar (PR 68): a base completa lê dezenas de
+ * arquivos a cada abertura do Painel; agora só relê o que foi regravado.
+ * `versao()` muda a cada gravação, para quem monta respostas a partir da base saber quando refazer.
+ */
+const memoria = new Map();
+let contador = 0;
+export const versao = () => contador;
+
 function gravarJson(arquivo, valor) {
+  contador += 1;
   fs.mkdirSync(DIR(), { recursive: true });
   const destino = path.join(DIR(), arquivo);
+  memoria.delete(destino);
   const tmp = `${destino}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(valor), 'utf8');
   fs.renameSync(tmp, destino);
@@ -30,8 +41,15 @@ function gravarJson(arquivo, valor) {
 /** Leitura guardada de uma chave: { chave, em (ms), dados } ou null. */
 export function ler(chave) {
   try {
-    const r = JSON.parse(fs.readFileSync(path.join(DIR(), arquivoDaChave(chave)), 'utf8'));
-    return r && r.chave === chave && typeof r.em === 'number' ? r : null;
+    const arquivo = path.join(DIR(), arquivoDaChave(chave));
+    const st = fs.statSync(arquivo);
+    const marca = `${st.mtimeMs}:${st.size}`;
+    const m = memoria.get(arquivo);
+    if (m && m.marca === marca) return m.valor;
+    const r = JSON.parse(fs.readFileSync(arquivo, 'utf8'));
+    const valor = r && r.chave === chave && typeof r.em === 'number' ? r : null;
+    memoria.set(arquivo, { marca, valor });
+    return valor;
   } catch {
     return null;
   }

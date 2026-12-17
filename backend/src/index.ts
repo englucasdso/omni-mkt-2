@@ -26,6 +26,10 @@ import { iniciarAgendamento as agendarConfluence } from "./services/confluenceAu
 import { authRouter, accessRouter, accessRepo } from "./routes/auth.routes";
 // @ts-ignore - middleware em JavaScript
 import { requireLogin } from "./auth/authMiddleware.js";
+// @ts-ignore - middleware em JavaScript
+import { respostaRapida } from "./middleware/respostaRapida.js";
+// @ts-ignore - middleware em JavaScript
+import { limitarPedidos } from "./middleware/limites.js";
 
 async function startServer() {
   const app = express();
@@ -39,8 +43,12 @@ async function startServer() {
   // Tudo que começar com "/api" será repassado para as lógicas de busca 
   // definidas dentro do arquivo searchRoutes.ts
   // Login: com e-mails na lista de acessos, a API pede o código (exceto na máquina do servidor)
+  // Respostas da API compactadas, com ETag (304 quando nada mudou) e reaproveitadas (PR 68)
+  app.use("/api", respostaRapida());
   app.use("/api/auth", authRouter);
   app.use("/api", requireLogin(accessRepo));
+  // Limite de pedidos por pessoa, depois do login (para saber quem é)
+  app.use("/api", limitarPedidos());
   app.use("/api/acessos", accessRouter);
 
   app.use("/api", searchRoutes);

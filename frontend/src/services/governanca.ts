@@ -125,6 +125,8 @@ export interface SituacaoSincronizacaoGoogle {
   partes: { ga4: { feitos: number; total: number }; gtm: { feitos: number; total: number } };
   horarioAutomatica: string;
   cota: { limite: number; usados: number; restam: number; usos: { quem: string; em: string }[] };
+  /** Propriedades do GA4 pausadas perto do fim da cota do Google */
+  cotaGa4?: { propriedade: string; ate: number; motivo: string }[];
 }
 export const fetchSincronizacaoGoogle = () => get<SituacaoSincronizacaoGoogle>('/sincronizacao');
 /** Pede uma leitura completa. Recusa (sem lançar) quando já tem uma rodando, a cota do dia acabou ou o Google não está pronto. */

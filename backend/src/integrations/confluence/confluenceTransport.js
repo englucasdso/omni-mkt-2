@@ -1,3 +1,27 @@
+/**
+ * Ritmo do Confluence (PR 68): um intervalo mínimo entre o começo de um pedido e o do próximo,
+ * somando todos os leitores em paralelo. Antes, só se esperava depois de levar um 429.
+ * Ao levar um 429, o intervalo dobra (até 2 s) e volta aos poucos ao normal quando tudo dá certo.
+ * Ajuste: OMNI_CONFLUENCE_INTERVALO_MS (padrão 120 ms, ~8 pedidos por segundo no máximo).
+ */
+const BASE_MS = () => {
+  const n = Number(process.env.OMNI_CONFLUENCE_INTERVALO_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 120;
+};
+export const ritmoConfluence = {
+  intervalo: null,
+  proxima: 0,
+  async vez(agora = () => Date.now(), dormir = (ms) => new Promise((r) => setTimeout(r, ms))) {
+    if (this.intervalo === null) this.intervalo = BASE_MS();
+    const t = agora();
+    const minha = Math.max(t, this.proxima);
+    this.proxima = minha + this.intervalo;
+    if (minha > t) await dormir(minha - t);
+  },
+  desacelerar() { this.intervalo = Math.min(2000, Math.max((this.intervalo ?? BASE_MS()) * 2, 300)); },
+  acelerar() { const b = BASE_MS(); if ((this.intervalo ?? b) > b) this.intervalo = Math.max(b, Math.round(this.intervalo * 0.95)); },
+};
+
 export class ConfluenceTransport {
   constructor(page) {
     if (!page) {
@@ -30,6 +54,10 @@ export class ConfluenceTransport {
     }
 
     this.metrics.totalRequests++;
+    await ritmoConfluence.vez();
+    if (this.isCancelled) {
+      throw new Error('Operação cancelada pelo usuário.');
+    }
 
     const responseInfo = await this.page.evaluate(async ({ endpoint }) => {
       const base = window.location.protocol + '//' + window.location.host;
@@ -143,12 +171,13 @@ export class ConfluenceTransport {
     // 429: aplicar espera controlada com limite de tentativas
     if (responseInfo.status === 429) {
       this.metrics.total429s++;
+      ritmoConfluence.desacelerar();
       if (retries > 0 && !this.isCancelled) {
         let waitTime = backoff;
         if (responseInfo.retryAfter && !isNaN(responseInfo.retryAfter)) {
           waitTime = responseInfo.retryAfter * 1000;
         }
-        waitTime = Math.min(waitTime, 30000);
+        waitTime = Math.min(waitTime, 120000);
         console.log(`[BrowserTransport] HTTP 429 no navegador para ${endpoint}. Aguardando ${waitTime}ms... (${retries} tentativas restantes)`);
         await new Promise(r => setTimeout(r, waitTime));
         return this.fetchApi(endpoint, retries - 1, backoff * 2);
@@ -180,6 +209,7 @@ export class ConfluenceTransport {
       throw new Error(`[BrowserTransport] HTTP ${responseInfo.status} ao acessar ${endpoint}`);
     }
 
+    ritmoConfluence.acelerar();
     return responseInfo.data;
   }
 }

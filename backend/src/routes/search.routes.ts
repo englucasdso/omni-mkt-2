@@ -52,16 +52,19 @@ router.post("/cancel-inventory", exigirPapel('admin'), async (req, res) => {
  * ROTA: GET /api/inventario
  * Traz todos os artefatos disponíveis. Indicadores são calculados no frontend (domain/).
  */
+const respostasInventario = new Map<string, any>();
 router.get("/inventario", (req, res) => {
   const ws = workspaceFrom(req.query.workspace, res);
   if (!ws) return;
   try {
     const inventory = getInventoryData(ws.id);
-    res.json({
-      total: inventory.length,
-      resultados: inventory,
-      workspace: publicWorkspace(ws)
-    });
+    // Mesmo inventário = mesma resposta (objeto reaproveitado): o servidor não refaz o texto nem a compressão
+    let resposta = respostasInventario.get(ws.id);
+    if (!resposta || resposta.resultados !== inventory) {
+      resposta = { total: inventory.length, resultados: inventory, workspace: publicWorkspace(ws) };
+      respostasInventario.set(ws.id, resposta);
+    }
+    res.json(resposta);
   } catch (error) {
     res.status(500).json({ error: "Erro ao carregar inventário" });
   }
@@ -112,6 +115,9 @@ router.post("/update-inventory", exigirPapel('admin'), async (req, res) => {
     return res.status(400).json({ error: "Informe o espaço a sincronizar." });
   }
 
+  if (getSyncStatus()?.isCollecting) {
+    return res.status(409).json({ error: "Já tem uma sincronização do Confluence em andamento. Acompanhe o progresso e tente de novo quando terminar.", status: getSyncStatus() });
+  }
   try {
     const isFull = mode === "full" || forceRefresh === true;
     const data = await runCollection(ws.rootId, maxRows || null, {
