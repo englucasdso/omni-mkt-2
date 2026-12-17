@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SeletorComBusca } from './ui/SeletorComBusca';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -334,15 +335,15 @@ const DocDrawer: React.FC<{
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div><label className={labelCls} htmlFor="doc-tipo">Tipo</label>
-              <select id="doc-tipo" className={inputCls} value={f.tipo} onChange={set('tipo')} disabled={ro}>{opcoes.tipos.map((o) => <option key={o}>{o}</option>)}</select></div>
+              <SeletorComBusca rotulo="Tipo" className="w-full" ativo={false} valor={f.tipo} onChange={(v) => setF({ ...f, tipo: v })} desabilitado={ro} opcoes={opcoes.tipos.map((o) => ({ valor: o, rotulo: o }))} /></div>
             <div><label className={labelCls} htmlFor="doc-area">Área</label>
-              <select id="doc-area" className={inputCls} value={f.area} onChange={set('area')} disabled={ro}>{opcoes.areas.map((o) => <option key={o}>{o}</option>)}</select></div>
+              <SeletorComBusca rotulo="Área" className="w-full" ativo={false} valor={f.area} onChange={(v) => setF({ ...f, area: v })} desabilitado={ro} opcoes={opcoes.areas.map((o) => ({ valor: o, rotulo: o }))} /></div>
             <div><label className={labelCls} htmlFor="doc-dono">Dono</label>
               <input id="doc-dono" className={inputCls} value={f.dono} onChange={set('dono')} placeholder="Sem dono" maxLength={80} disabled={ro} /></div>
             <div><label className={labelCls} htmlFor="doc-ciclo">Ciclo de revisão (dias)</label>
               <input id="doc-ciclo" type="number" min={7} max={730} className={inputCls} value={f.ciclo_dias} onChange={set('ciclo_dias')} disabled={ro} /></div>
             <div><label className={labelCls} htmlFor="doc-prio">Prioridade</label>
-              <select id="doc-prio" className={inputCls} value={f.prioridade} onChange={set('prioridade')} disabled={ro}>{opcoes.prioridades.map((o) => <option key={o}>{o}</option>)}</select></div>
+              <SeletorComBusca rotulo="Prioridade" className="w-full" ativo={false} valor={f.prioridade} onChange={(v) => setF({ ...f, prioridade: v })} desabilitado={ro} opcoes={opcoes.prioridades.map((o) => ({ valor: o, rotulo: o }))} /></div>
             <div />
             <div><label className={labelCls} htmlFor="doc-trilha">Trilha</label>
               <input id="doc-trilha" list="doc-trilhas" className={inputCls} value={f.trilha} onChange={set('trilha')} placeholder={`${autoTrilha} (automática)`} maxLength={60} disabled={ro} />

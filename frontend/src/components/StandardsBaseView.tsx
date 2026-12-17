@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SeletorComBusca } from './ui/SeletorComBusca';
 import { Search, Info } from 'lucide-react';
 import { Artifact } from '../types';
 import { StandardDoc } from '../domain/padroes/types';
@@ -107,19 +108,8 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
             right={
               <div className="flex items-center gap-2">
                 {docs.length > 1 && (
-                  <select
-                    value={docFilter}
-                    onChange={(e) => setDocFilter(e.target.value)}
-                    className="h-8 max-w-[220px] rounded-lg border border-omni-line bg-white text-xs px-2.5 text-omni-ink truncate"
-                    aria-label="Documento"
-                  >
-                    <option value="">Todos os documentos</option>
-                    {docs.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {shortDocTitle(d.title)}
-                      </option>
-                    ))}
-                  </select>
+                  <SeletorComBusca rotulo="Documento" className="max-w-[220px]" valor={docFilter} onChange={setDocFilter}
+                    opcoes={[{ valor: '', rotulo: 'Todos os documentos' }, ...docs.map((d) => ({ valor: String(d.id), rotulo: shortDocTitle(d.title) }))]} />
                 )}
                 <div className="relative w-[240px]">
                   <Search className="w-3.5 h-3.5 text-omni-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />

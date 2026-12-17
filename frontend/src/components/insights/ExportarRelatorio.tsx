@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { SeletorComBusca } from '../ui/SeletorComBusca';
 import { Download, Loader2, X } from 'lucide-react';
 import { Botao } from '../ui/Botao';
 import { baixarArquivo, baixarRelatorioPdf } from '../../services/insights';
@@ -105,13 +106,11 @@ export const ExportarRelatorio: React.FC<{
               <span className="block text-[12px] font-semibold text-omni-ink mb-1.5">Período</span>
               <span className={`${caixa} flex items-center bg-[#F7F8FA] text-omni-ink-secondary`}>{mes} · números de hoje</span>
             </label>
-            <label className="block">
+            <div className="block">
               <span className="block text-[12px] font-semibold text-omni-ink mb-1.5">Produtos</span>
-              <select value={produto} onChange={(e) => setProduto(e.target.value)} className={`${caixa} cursor-pointer`}>
-                <option value="">Todos</option>
-                {produtos.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
+              <SeletorComBusca rotulo="Produtos" className="w-full !h-10" ativo={false} valor={produto} onChange={setProduto}
+                opcoes={[{ valor: '', rotulo: 'Todos' }, ...produtos.map((p) => ({ valor: p, rotulo: p }))]} />
+            </div>
           </div>
 
           <div className="mt-4 space-y-2">
