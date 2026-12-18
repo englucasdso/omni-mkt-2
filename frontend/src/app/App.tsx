@@ -2087,7 +2087,7 @@ export default function App() {
               <ErrorBoundary area="a análise por parâmetro">
               <ParameterAnalysisView 
                 artifacts={results}
-                onOpenMap={(art) => setDetailModalItem(art)}
+                onOpenMap={abrirMapaNaTela}
                 searchTerm={paramSearch}
                 onSearchChange={setParamSearch}
               />

@@ -26,15 +26,25 @@ export interface OcorrenciaValor {
   /** "mapaId:indiceDaTela" */
   tela: string;
   telaIndice: number;
+  /** Seção (etapa) do mapa em que a tela aparece, quando o mapa tem */
+  secao?: string;
   produto: string;
   sub: string;
   /** Evento que vai junto no mesmo disparo */
   junto: string;
 }
 
+/** Uma tela onde o valor aparece, para abrir o mapa direto nela. */
+export interface TelaDoValor {
+  indice: number;
+  secao?: string;
+}
+
 export interface LinhaValor {
   valor: string;
   mapas: Artifact[];
+  /** Telas de cada mapa onde o valor aparece, na ordem do mapa (chave: id do mapa) */
+  telasPorMapa: Map<string, TelaDoValor[]>;
   telas: number;
   eventoJunto: string;
   situacao: SituacaoValor;
@@ -64,7 +74,7 @@ export function ocorrenciasDaChave(mapas: Artifact[], chave: string): Ocorrencia
       if ((p.path || p.name) !== chave) continue;
       const v = String(p.normalized_value ?? p.raw_value ?? '').trim();
       if (!v) continue;
-      out.push({ valor: v, tipo: p.value_type, mapa: m, tela: `${m.id}:${t.screen_index}`, telaIndice: t.screen_index, produto: m.produto || SEM_PRODUTO, sub: m.subproduto || SEM_SUBPRODUTO, junto });
+      out.push({ valor: v, tipo: p.value_type, mapa: m, tela: `${m.id}:${t.screen_index}`, telaIndice: t.screen_index, secao: t.section || undefined, produto: m.produto || SEM_PRODUTO, sub: m.subproduto || SEM_SUBPRODUTO, junto });
     }
   }
   return out;
@@ -84,10 +94,15 @@ export function situacaoDoValor(valor: string, tipo: string, parecidos: Map<stri
 
 /** Agrupa as ocorrências por valor, do que aparece em mais mapas para o que aparece em menos. */
 export function linhasPorValor(lista: OcorrenciaValor[], parecidos: Map<string, ValueIssue>): LinhaValor[] {
-  const por = new Map<string, { mapas: Map<string, Artifact>; telas: Set<string>; juntos: Map<string, number>; tipo: string }>();
+  const por = new Map<string, { mapas: Map<string, Artifact>; telas: Set<string>; telasPorMapa: Map<string, TelaDoValor[]>; juntos: Map<string, number>; tipo: string }>();
   for (const o of lista) {
-    const e = por.get(o.valor) || { mapas: new Map(), telas: new Set(), juntos: new Map(), tipo: o.tipo };
+    const e = por.get(o.valor) || { mapas: new Map(), telas: new Set(), telasPorMapa: new Map(), juntos: new Map(), tipo: o.tipo };
     e.mapas.set(o.mapa.id, o.mapa);
+    if (!e.telas.has(o.tela)) {
+      const doMapa = e.telasPorMapa.get(o.mapa.id) || [];
+      doMapa.push({ indice: o.telaIndice, secao: o.secao });
+      e.telasPorMapa.set(o.mapa.id, doMapa);
+    }
     e.telas.add(o.tela);
     if (o.junto) e.juntos.set(o.junto, (e.juntos.get(o.junto) || 0) + 1);
     por.set(o.valor, e);
@@ -96,6 +111,7 @@ export function linhasPorValor(lista: OcorrenciaValor[], parecidos: Map<string, 
     const sit = situacaoDoValor(valor, e.tipo, parecidos);
     return {
       valor, mapas: [...e.mapas.values()], telas: e.telas.size,
+      telasPorMapa: new Map([...e.telasPorMapa.entries()].map(([id, ts]) => [id, ts.sort((a, b) => a.indice - b.indice)])),
       eventoJunto: [...e.juntos.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || '',
       situacao: sit.s, parecidoCom: sit.com,
     };

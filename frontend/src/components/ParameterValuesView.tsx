@@ -21,10 +21,13 @@ const SITUACOES: Record<Situacao, { rotulo: string; classe: string }> = {
   dinamico: { rotulo: 'Dinâmico', classe: 'bg-[#F1F3F6] text-[#4A505C]' },
 };
 const fmt = (n: number) => n.toLocaleString('pt-BR');
+/** Telas mostradas por mapa na linha aberta; o resto abre o mapa na próxima delas */
+const MAX_TELAS = 5;
 
 export const ParameterValuesView: React.FC<{
   artifacts: Artifact[];
-  onOpenMap: (map: Artifact) => void;
+  /** Abre o mapa; com o índice da tela, já aberto e destacado nela */
+  onOpenMap: (map: Artifact, telaIndice?: number) => void;
   searchTerm?: string;
 }> = ({ artifacts, onOpenMap, searchTerm = '' }) => {
   const mapas = useMemo(() => artifacts.filter((a) => isMap(a)), [artifacts]);
@@ -174,15 +177,32 @@ export const ParameterValuesView: React.FC<{
                     {exp && (
                       <tr className="border-b border-[#F1F3F6] bg-[#FBFBFC]">
                         <td colSpan={5} className="px-4 pb-3.5 pt-1">
-                          <p className="text-[11.5px] text-omni-muted mb-2">{fmt(l.mapas.length)} {l.mapas.length === 1 ? 'mapa usa' : 'mapas usam'} este valor</p>
-                          <div className="flex flex-wrap gap-1.5">
-                            {l.mapas.slice(0, 30).map((m) => (
-                              <button key={m.id} type="button" onClick={(e) => { e.stopPropagation(); onOpenMap(m); }}
-                                className="text-xs px-2.5 py-1 rounded-full border border-omni-line bg-white text-omni-ink hover:border-omni-rubi/50 hover:text-omni-bordo cursor-pointer max-w-[320px] truncate">
-                                {m.titulo}
-                              </button>
-                            ))}
-                            {l.mapas.length > 30 && <span className="text-xs text-omni-muted self-center">e mais {fmt(l.mapas.length - 30)}</span>}
+                          <p className="text-[11.5px] text-omni-muted mb-2.5">{fmt(l.mapas.length)} {l.mapas.length === 1 ? 'mapa usa' : 'mapas usam'} este valor em {fmt(l.telas)} {l.telas === 1 ? 'tela' : 'telas'}. Clique na tela para abrir o mapa nela.</p>
+                          <div className="flex flex-col gap-3">
+                            {l.mapas.slice(0, 30).map((m) => {
+                              const telas = l.telasPorMapa.get(m.id) || [];
+                              const resto = telas.length - MAX_TELAS;
+                              return (
+                                <div key={m.id} className="min-w-0">
+                                  <p className="text-[12.5px] font-semibold text-omni-ink truncate mb-1.5" title={m.titulo}>{m.titulo}</p>
+                                  <div className="flex flex-wrap gap-1.5">
+                                    {telas.slice(0, MAX_TELAS).map((t) => (
+                                      <button key={t.indice} type="button" onClick={(e) => { e.stopPropagation(); onOpenMap(m, t.indice); }}
+                                        className="text-xs px-2.5 py-1 rounded-md border border-omni-line bg-white text-omni-ink hover:border-omni-rubi/50 hover:text-omni-bordo cursor-pointer max-w-[280px] truncate">
+                                        Tela {t.indice + 1}{t.secao ? <span className="text-omni-muted"> · {t.secao}</span> : null}
+                                      </button>
+                                    ))}
+                                    {resto > 0 && (
+                                      <button type="button" onClick={(e) => { e.stopPropagation(); onOpenMap(m, telas[MAX_TELAS].indice); }}
+                                        className="text-xs px-2 py-1 text-omni-bordo hover:underline cursor-pointer">
+                                        e mais {fmt(resto)}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                            {l.mapas.length > 30 && <span className="text-xs text-omni-muted">e mais {fmt(l.mapas.length - 30)} mapas</span>}
                           </div>
                         </td>
                       </tr>
