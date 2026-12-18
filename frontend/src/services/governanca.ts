@@ -124,6 +124,8 @@ export interface SituacaoSincronizacaoGoogle {
   restanteSeg: number | null;
   partes: { ga4: { feitos: number; total: number }; gtm: { feitos: number; total: number } };
   horarioAutomatica: string;
+  /** Horários da leitura automática (PR 79: a cada 2 horas, das 8h às 16h) */
+  horariosAutomaticos?: string[];
   cota: { limite: number; usados: number; restam: number; usos: { quem: string; em: string }[] };
   /** Propriedades do GA4 pausadas perto do fim da cota do Google */
   cotaGa4?: { propriedade: string; ate: number; motivo: string }[];

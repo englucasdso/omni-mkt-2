@@ -1,16 +1,17 @@
 /**
  * Atualização automática do Confluence (enquanto não há a API oficial): leitura completa
- * todo dia às 07:00 e às 16:00 de Brasília (OMNI_CONFLUENCE_HORARIOS), sem ninguém clicar.
+ * nos dias úteis às 07:00 e às 16:00 de Brasília (OMNI_CONFLUENCE_HORARIOS), sem ninguém clicar.
  * OMNI_CONFLUENCE_AUTOMATICA=0 desliga; OMNI_CONFLUENCE_ESPACOS escolhe os espaços (padrão: o primeiro).
  *
  * Roda sempre em segundo plano: se a sessão do Confluence tiver vencido, não abre a janela
- * de login (não tem ninguém olhando); registra o aviso e o inventário anterior fica intacto.
+ * de login (não tem ninguém olhando); registra o pedido de login para o admin (PR 79: ele entra pelo OMNI,
+ * de qualquer computador) e o inventário anterior fica intacto. Assim que ele entra, a rodada perdida roda.
  * Se já houver uma atualização rodando, pula o horário. O resultado fica em
  * backend/data/confluence-automatica.json e aparece para todos.
  */
 import fs from 'fs';
 import path from 'path';
-import { runCollection } from '../integrations/confluenceClient.js';
+import { runCollection, getSyncStatus } from '../integrations/confluenceClient.js';
 import { WORKSPACES } from '../config/workspaces.js';
 import { agendarDiario, lerHorarios } from './agendaDiaria.js';
 
@@ -72,8 +73,15 @@ export async function rodar(horario = 'agora', coletar = runCollection) {
   return r;
 }
 
+/** Logo depois do admin entrar pelo OMNI: roda a atualização que ficou para trás (se nada estiver rodando). */
+export function rodarSeAtrasada() {
+  if (getSyncStatus()?.isCollecting) return null;
+  console.log('[Confluence automático] Login feito pelo OMNI: rodando a atualização que ficou para trás.');
+  return rodar('depois do login').catch((e) => console.warn(`[Confluence automático] ${e?.message || e}`));
+}
+
 export function iniciarAgendamento() {
   if (agendas.length || process.env.OMNI_CONFLUENCE_AUTOMATICA === '0') return;
-  agendas = HORARIOS.map((h) => agendarDiario('Confluence', h, () => rodar(h)));
-  console.log(`[Confluence automático] Atualização completa todo dia às ${HORARIOS.join(' e ')} (${espacosAutomaticos().map((w) => w.name).join(', ')}).`);
+  agendas = HORARIOS.map((h) => agendarDiario('Confluence', h, () => rodar(h), { soDiasUteis: true }));
+  console.log(`[Confluence automático] Atualização completa nos dias úteis às ${HORARIOS.join(' e ')} (${espacosAutomaticos().map((w) => w.name).join(', ')}).`);
 }

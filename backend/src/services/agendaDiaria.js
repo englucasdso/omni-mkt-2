@@ -19,13 +19,17 @@ export function lerHorario(hhmm) {
   return h < 24 && min < 60 ? { h, m: min } : null;
 }
 
-/** Próximo instante (ms) em que o relógio de Brasília marca hh:mm, depois de agora. */
-export function proximaVez(hhmm, agora = Date.now()) {
+/** Sábado ou domingo no relógio de Brasília. */
+export const fimDeSemana = (ms) => [0, 6].includes(new Date(ms + OFFSET_MS).getUTCDay());
+
+/** Próximo instante (ms) em que o relógio de Brasília marca hh:mm, depois de agora (só dias úteis, se pedir). */
+export function proximaVez(hhmm, agora = Date.now(), soDiasUteis = false) {
   const hr = lerHorario(hhmm);
   if (!hr) throw new Error(`Horário inválido: ${hhmm}`);
   const local = new Date(agora + OFFSET_MS);
   let alvo = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), hr.h, hr.m) - OFFSET_MS;
   if (alvo <= agora) alvo += 24 * 60 * 60_000;
+  while (soDiasUteis && fimDeSemana(alvo)) alvo += 24 * 60 * 60_000;
   return alvo;
 }
 
@@ -39,13 +43,13 @@ export function lerHorarios(texto, padrao) {
 export const horaDeBrasilia = (ms) => new Date(ms + OFFSET_MS).toISOString().slice(11, 16);
 
 /**
- * Roda fn todo dia no horário (Brasília). Devolve { proxima() } com o próximo instante.
- * O relógio não segura o processo aberto (unref).
+ * Roda fn todo dia no horário (Brasília); com soDiasUteis, pula sábado e domingo.
+ * Devolve { proxima() } com o próximo instante. O relógio não segura o processo aberto (unref).
  */
-export function agendarDiario(rotulo, hhmm, fn) {
-  let proxima = proximaVez(hhmm);
+export function agendarDiario(rotulo, hhmm, fn, { soDiasUteis = false } = {}) {
+  let proxima = proximaVez(hhmm, Date.now(), soDiasUteis);
   const armar = () => {
-    proxima = proximaVez(hhmm);
+    proxima = proximaVez(hhmm, Date.now(), soDiasUteis);
     const t = setTimeout(async () => {
       try { await fn(hhmm); } catch (e) { console.error(`[Agenda] ${rotulo} às ${hhmm} falhou: ${e?.message || e}`); }
       armar();
