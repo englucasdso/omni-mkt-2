@@ -123,10 +123,14 @@ router.post("/update-inventory", exigirPapel('admin'), async (req, res) => {
     const data = await runCollection(ws.rootId, maxRows || null, {
       mode: isFull ? "full" : (mode || "incremental"),
       forceRefresh: Boolean(isFull),
-      workspace: ws
+      workspace: ws,
+      // PR 79: pedido de outro computador não abre o Chrome na VDI (ninguém está lá);
+      // se o Confluence pedir login, vira o aviso para o admin entrar pelo OMNI
+      semJanela: !isLocalRequest(req)
     });
     res.json({ success: true, count: data.length, status: getSyncStatus() });
   } catch (error: any) {
+    if (error?.code === 'SESSAO_VENCIDA') return res.status(409).json({ error: error.message, code: 'CONFLUENCE_PEDE_LOGIN', status: getSyncStatus() });
     res.status(500).json({ error: error.message, status: getSyncStatus() });
   }
 });

@@ -9,11 +9,11 @@
  * No fim fica tudo indexado na base local, e as telas só consultam a base.
  *
  * Quando roda:
- * - automática, uma vez por dia (OMNI_GOOGLE_HORARIO, padrão 16:30 de Brasília). Não gasta cota.
- *   Se faltar a senha do proxy (nunca é gravada; some quando o servidor reinicia), não roda,
- *   avisa no topo das telas e roda assim que alguém informar a senha;
- * - manual, pelo botão: qualquer pessoa do time, até OMNI_GOOGLE_COTA_DIA vezes por dia
- *   (padrão 2) somando todos os e-mails. Só gasta a cota se terminar sem parar no meio.
+ * - automática, nos dias úteis a cada 2 horas (OMNI_GOOGLE_HORARIOS, padrão 08:00, 10:00, 12:00,
+ *   14:00 e 16:00 de Brasília; PR 79). Se faltar a senha do proxy (nunca é gravada; some quando o
+ *   servidor reinicia), não roda, avisa o admin no topo e roda assim que ele informar a senha;
+ * - manual, pelo botão: só o admin (PR 79), sem cota. A cota do time (OMNI_GOOGLE_COTA_DIA)
+ *   continua valendo para quem chamar sem ser admin, mas a tela não oferece mais o botão.
  * Uma por vez. Se parar no meio (proxy, login), cada leitura que não foi refeita fica como estava.
  */
 import * as base from '../../repositories/googleBaseRepository.js';
@@ -21,9 +21,10 @@ import * as historicoGa4 from '../../repositories/historicoGa4Repository.js';
 import * as time from '../../repositories/googleTimeRepository.js';
 import * as gov from './governanca.js';
 import { status as statusGoogle, quandoAguardarLimite } from './ga4Client.js';
-import { agendarDiario, lerHorario } from '../../services/agendaDiaria.js';
+import { agendarDiario, lerHorarios } from '../../services/agendaDiaria.js';
 
-const HORARIO = lerHorario(process.env.OMNI_GOOGLE_HORARIO) ? process.env.OMNI_GOOGLE_HORARIO.trim() : '16:30';
+const HORARIOS = lerHorarios(process.env.OMNI_GOOGLE_HORARIOS || process.env.OMNI_GOOGLE_HORARIO, ['08:00', '10:00', '12:00', '14:00', '16:00']);
+const HORARIO = HORARIOS[0];
 const COTA_DIA = Math.max(0, Number.parseInt(process.env.OMNI_GOOGLE_COTA_DIA ?? '2', 10) || 0);
 const PARALELO = Math.min(5, Math.max(1, Number(process.env.OMNI_GOOGLE_PARALELO) || 3));
 const PAUSA_MS = Math.max(0, Number(process.env.OMNI_GOOGLE_PAUSA_MS ?? 300));
@@ -127,7 +128,7 @@ export function entidadeDaChave(chave) {
 export function motivoParaNaoRodar(st = statusGoogle()) {
   if (!st.clienteEncontrado) return 'A credencial do Google não está configurada neste servidor.';
   if (!st.conectado) return 'O Google não está conectado. Conecte em Configurações › Integrações.';
-  if (st.proxyPedeCredencial) return 'Falta o usuário e a senha do proxy desde que o OMNI abriu. Informe em Configurações › Integrações.';
+  if (st.proxyPedeCredencial) return 'Falta o usuário e a senha do proxy desde que o OMNI abriu. O admin informa pelo aviso no topo do OMNI.';
   return null;
 }
 
@@ -150,6 +151,8 @@ export function situacao(agora = Date.now()) {
     percentual: estado.total ? Math.min(100, Math.round((estado.feitos / estado.total) * 100)) : 0,
     restanteSeg,
     horarioAutomatica: HORARIO,
+    horariosAutomaticos: HORARIOS,
+    proxima: proximaAutomatica(),
     cota: time.situacaoCota(COTA_DIA, agora),
     // Propriedades do GA4 pausadas por estarem perto do fim da cota do Google (PR 68)
     cotaGa4: gov.situacaoCotaGa4(),
@@ -172,10 +175,10 @@ const bloqueia = (e) => ['proxy', 'login', 'token', 'credencial'].includes(e?.et
 export function sincronizar(origem = 'manual', opcoes = {}) {
   const ler = opcoes.ler || atualizarChave;
   if (estado.rodando) return { iniciada: false, codigo: 'andamento', motivo: 'Já tem uma sincronização do GA4 e do Tag Manager em andamento.' };
-  if (origem === 'manual') {
+  if (origem === 'manual' && !opcoes.semCota) {
     const cota = time.situacaoCota(COTA_DIA);
     if (cota.restam <= 0) {
-      return { iniciada: false, codigo: 'cota', motivo: `O time já usou as ${cota.limite} sincronizações de hoje. Libera de novo à meia-noite; a automática das ${HORARIO} continua.` };
+      return { iniciada: false, codigo: 'cota', motivo: `O time já usou as ${cota.limite} sincronizações de hoje. Libera de novo à meia-noite; as automáticas continuam.` };
     }
   }
   const motivo = motivoParaNaoRodar(opcoes.status || statusGoogle());
@@ -253,7 +256,7 @@ export function sincronizar(origem = 'manual', opcoes = {}) {
     if (!bloqueio) {
       estado.ultimaOk = estado.fim;
       estado.avisoAutomatica = null;
-      if (origem === 'manual') time.registrarUso(estado.quem);
+      if (origem === 'manual' && !opcoes.semCota) time.registrarUso(estado.quem);
     }
     estado.rodando = false;
     estado.fase = bloqueio ? 'Parou' : 'Concluída';
@@ -271,7 +274,7 @@ export function sincronizar(origem = 'manual', opcoes = {}) {
 export function rodarAutomatica(opcoes = {}) {
   const r = sincronizar('automatica', opcoes);
   if (!r.iniciada && r.codigo === 'google') {
-    estado.avisoAutomatica = `A sincronização automática das ${HORARIO} não rodou: ${r.motivo}`;
+    estado.avisoAutomatica = `A sincronização automática não rodou: ${r.motivo}`;
     salvarEstado();
     console.log(`[GA4/GTM] ${estado.avisoAutomatica}`);
   }
@@ -287,13 +290,16 @@ export function sincronizarSeAtrasada() {
   return estado.avisoAutomatica || !estado.ultimaOk ? sincronizar('automatica') : null;
 }
 
-let agenda = null;
-/** Agenda a rodada automática diária. OMNI_GOOGLE_SINCRONIZAR=0 desliga. */
+let agendas = [];
+function proximaAutomatica() {
+  const ps = agendas.map((a) => a.proxima()).sort((a, b) => a - b);
+  return ps.length ? new Date(ps[0]).toISOString() : null;
+}
+/** Agenda as rodadas automáticas dos dias úteis. OMNI_GOOGLE_SINCRONIZAR=0 desliga. */
 export function iniciarAgendamento() {
-  if (agenda || process.env.OMNI_GOOGLE_SINCRONIZAR === '0') return;
-  agenda = agendarDiario('GA4/GTM', HORARIO, () => { rodarAutomatica(); });
-  estado.proxima = new Date(agenda.proxima()).toISOString();
-  console.log(`[GA4/GTM] Sincronização automática todo dia às ${HORARIO}; manual: ${COTA_DIA} por dia para o time.`);
+  if (agendas.length || process.env.OMNI_GOOGLE_SINCRONIZAR === '0') return;
+  agendas = HORARIOS.map((h) => agendarDiario('GA4/GTM', h, () => { rodarAutomatica(); }, { soDiasUteis: true }));
+  console.log(`[GA4/GTM] Sincronização automática nos dias úteis às ${HORARIOS.join(', ')}; manual só pelo admin.`);
 }
 
 /** Só para os testes: volta ao estado inicial. */

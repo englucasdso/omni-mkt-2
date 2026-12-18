@@ -1,6 +1,8 @@
 import { chromium } from 'playwright';
 import path from 'path';
 
+import { confluencePediuLogin, confluenceOk } from '../../services/credenciaisPendentes.js';
+
 const MANUAL_AUTH_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutos para conclusão de SSO/MFA
 const AUTH_POLL_INTERVAL_MS = 1500;
 const INITIAL_GOTO_TIMEOUT_MS = 45000;
@@ -521,6 +523,7 @@ export class ConfluenceSession {
     // 4. Se a sessão estiver válida, manter contexto headless e continuar coleta normalmente
     if (initialValidation.authenticated) {
       console.log('[ConfluenceSession] Sessão válida. Executando em segundo plano.');
+      confluenceOk();
       this.notifyStatus('discovering_tree', 2, 'Mapeando árvore do Confluence...');
       this.page = headlessPage;
       return headlessPage;
@@ -530,7 +533,9 @@ export class ConfluenceSession {
     // sem tocar no inventário; o próximo "Atualizar" manual abre o login normalmente.
     if (semJanela) {
       await this.closeContextOnly();
-      const erro = new Error('Sessão do Confluence vencida. Clique em Atualizar para entrar de novo.');
+      // PR 79: fica pendente para o admin entrar pelo OMNI (faixa no topo), sem abrir a VDI
+      confluencePediuLogin();
+      const erro = new Error('O Confluence pediu login. Entre pelo aviso no topo do OMNI (administrador).');
       erro.code = 'SESSAO_VENCIDA';
       throw erro;
     }
@@ -582,6 +587,7 @@ export class ConfluenceSession {
       );
     }
 
+    confluenceOk();
     this.notifyStatus('discovering_tree', 2, 'Mapeando árvore do Confluence...');
     this.page = resumedHeadlessPage;
     return resumedHeadlessPage;
