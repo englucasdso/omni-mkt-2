@@ -18,7 +18,7 @@ import { Segmento } from './ui/Botao';
 
 interface ParameterAnalysisViewProps {
   artifacts: Artifact[];
-  onOpenMap: (map: Artifact) => void;
+  onOpenMap: (map: Artifact, telaIndice?: number) => void;
   searchTerm?: string;
   onSearchChange?: (val: string) => void;
 }
