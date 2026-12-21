@@ -14,6 +14,8 @@ export const STATUS_RELATORIO: OfficialStatus[] = ['VALIDADO', 'CORREÇÃO', 'NO
 
 export interface GrupoRelatorio {
   nome: string;
+  /** Subprodutos do produto (quando o relatório agrupa por produto) */
+  subgrupos?: GrupoRelatorio[];
   mapas: number;
   telas: number;
   status: Record<OfficialStatus, number>;
@@ -62,6 +64,8 @@ export function totaisDoRelatorio(mapas: Artifact[], por: 'produto' | 'subprodut
   const grupos = new Map<string, GrupoRelatorio>();
   const subs = new Set<string>();
   const chave = por === 'produto' ? nomeProduto : nomeSub;
+  // Por produto, cada produto guarda também os seus subprodutos (o relatório mostra os dois níveis)
+  const subsDe = new Map<string, Map<string, GrupoRelatorio>>();
   for (const art of lista) {
     const k = chave(art);
     const g = grupos.get(k) || vazio(k);
@@ -69,12 +73,25 @@ export function totaisDoRelatorio(mapas: Artifact[], por: 'produto' | 'subprodut
     somar(total, art);
     grupos.set(k, g);
     subs.add(`${nomeProduto(art)}/${nomeSub(art)}`);
+    if (por === 'produto') {
+      const m = subsDe.get(k) || new Map<string, GrupoRelatorio>();
+      const sg = m.get(nomeSub(art)) || vazio(nomeSub(art));
+      somar(sg, art);
+      m.set(nomeSub(art), sg);
+      subsDe.set(k, m);
+    }
   }
   for (const o of ctas) {
     total.ctas += 1;
     const k = por === 'produto' ? (o.produto || 'Sem produto') : (o.sub || 'Sem subproduto');
     const g = grupos.get(k);
     if (g) g.ctas += 1;
+    const sg = por === 'produto' ? subsDe.get(k)?.get(o.sub || 'Sem subproduto') : undefined;
+    if (sg) sg.ctas += 1;
+  }
+  for (const [k, m] of subsDe) {
+    const g = grupos.get(k);
+    if (g) g.subgrupos = [...m.values()].sort((a, b) => b.mapas - a.mapas);
   }
   return { ...total, grupos: [...grupos.values()].sort((a, b) => b.mapas - a.mapas), subprodutos: subs.size };
 }
@@ -90,13 +107,31 @@ export function mediaDiaria(serie: number[]): number {
   return ult.length ? Math.round(ult.reduce((a, b) => a + b, 0) / ult.length) : 0;
 }
 
+/**
+ * Eventos que o GA4 já traz prontos (coletados sozinhos ou recomendados pelo Google, como
+ * view_promotion, purchase, view_item). O relatório mostra só os eventos personalizados do banco.
+ */
+const EVENTOS_DO_GA4 = new Set([
+  'page_view', 'session_start', 'first_visit', 'first_open', 'user_engagement', 'scroll', 'click', 'screen_view',
+  'view_search_results', 'file_download', 'form_start', 'form_submit', 'video_start', 'video_progress', 'video_complete',
+  'app_remove', 'os_update', 'app_update', 'app_clear_data', 'app_exception', 'error', 'notification_receive',
+  'notification_open', 'notification_dismiss', 'notification_foreground', 'in_app_purchase', 'app_store_subscription_convert',
+  'add_payment_info', 'add_shipping_info', 'add_to_cart', 'add_to_wishlist', 'begin_checkout', 'purchase', 'refund',
+  'remove_from_cart', 'select_item', 'select_promotion', 'view_cart', 'view_item', 'view_item_list', 'view_promotion',
+  'generate_lead', 'qualify_lead', 'disqualify_lead', 'working_lead', 'close_convert_lead', 'close_unconvert_lead',
+  'login', 'sign_up', 'search', 'share', 'select_content', 'tutorial_begin', 'tutorial_complete', 'join_group',
+  'earn_virtual_currency', 'spend_virtual_currency', 'level_start', 'level_end', 'level_up', 'post_score', 'unlock_achievement',
+  'ad_impression', 'ad_click', 'ad_exposure', 'ad_query', 'ad_reward', 'dynamic_link_first_open', 'dynamic_link_app_open',
+]);
+export const ehEventoDoGa4 = (nome: string) => EVENTOS_DO_GA4.has(String(nome || '').trim().toLowerCase());
+
 /** Páginas do relatório; a principal sempre vai */
 export type PaginaRelatorio = 'principal' | 'conversoes' | 'ctas' | 'ga4' | 'agir' | 'calor';
 export const PAGINAS_RELATORIO: { id: PaginaRelatorio; titulo: string; texto: string; soVarios?: boolean }[] = [
   { id: 'principal', titulo: 'Principal', texto: 'Resumo, números da base e a tabela por produto (ou subproduto)' },
+  { id: 'calor', titulo: 'Mapa de calor', texto: 'Destaques e os status de cada produto lado a lado', soVarios: true },
   { id: 'conversoes', titulo: 'Conversões', texto: 'Key events do GA4, média por dia e o que caiu' },
   { id: 'ctas', titulo: 'CTAs', texto: 'Por produto, os mais usados e os escritos de jeitos diferentes' },
   { id: 'ga4', titulo: 'GA4 e Tag Manager', texto: 'O que o mapa promete × o que chega, eventos e tags sem mapa' },
   { id: 'agir', titulo: 'Onde agir e saúde', texto: 'Ações, fila de revisão e quem precisa agir' },
-  { id: 'calor', titulo: 'Mapa de calor', texto: 'Destaques e os status de cada produto lado a lado', soVarios: true },
 ];

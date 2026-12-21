@@ -38,7 +38,8 @@ export interface DadosRelatorioCompleto {
   conversoes: ConversaoRelatorio[];
   ctas: LevantamentoCtas | null;
   porTela: { telasNoAr: number; telas: number } | null;
-  foraDoMapa: { nome: string; total: number; propriedade: string }[];
+  /** Eventos personalizados chegando sem mapa, com a média por dia (últimos 7 dias) */
+  foraDoMapa: { nome: string; mediaDia: number; propriedade: string }[];
   acoes: AcaoRelatorio[];
   saude: {
     avaliados: number; emDia: number; desperdicio: number; correcaoEsquecida: number; parados: number;
@@ -54,7 +55,7 @@ const CSS = `
 .nums6{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:12px}.nums6 div{background:#F7F8FA;border-radius:9px;padding:8px 10px}.nums6 p{font-size:9px;color:#6B7280}.nums6 b{font-size:17px;display:block;margin:1px 0}.nums6 span{font-size:8.5px;color:#8A919E;line-height:1.25;display:block}
 .nums4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:6px}.nums4 div{background:#F7F8FA;border-radius:9px;padding:8px 11px}.nums4 p{font-size:9.5px;color:#6B7280}.nums4 b{font-size:18px;display:block}.nums4 span{font-size:8.5px;color:#8A919E}
 .ruim{background:#FEF2F2!important}.ruim b{color:#B91C1C}.azul{background:#EEF4FE!important}.azul b{color:${GTM}}
-.tp td{padding:5px 6px;vertical-align:middle}.tp td.r b{display:block;font-size:11px}.tp td.r em{font-style:normal;font-size:8.5px;color:#8A919E}
+.tp td{padding:5px 6px;vertical-align:middle}.tp tr.sub td{padding:3px 6px;background:#FAFBFC}.tp tr.sub td.r b{font-size:10px;font-weight:600}.ind{padding-left:12px;font-size:10px;color:#4B5260;display:block;position:relative}.ind:before{content:'';position:absolute;left:3px;top:6px;width:5px;height:1px;background:#C4CAD3}.tp td.r b{display:block;font-size:11px}.tp td.r em{font-style:normal;font-size:8.5px;color:#8A919E}
 .sb{display:block;font-style:normal;font-size:8.5px;color:#8A919E;margin-top:2px}.dup{white-space:nowrap}
 .bar{display:inline-block;width:54px;height:6px;border-radius:3px;background:#EEF0F3;vertical-align:middle;overflow:hidden}.bar i{display:block;height:100%;border-radius:3px}
 .pc{font-size:10px;font-weight:700;margin-left:6px;vertical-align:middle}
@@ -64,7 +65,7 @@ const CSS = `
 .agir{display:flex;flex-direction:column;gap:5px}.agir>div{display:flex;align-items:center;gap:10px;border:1px solid #EEF0F3;border-radius:8px;padding:7px 10px}.agir>div>b{font-size:16px;min-width:54px;color:#CC092F}.agir p{font-size:11px;font-weight:600}.agir span{font-size:9.5px;color:#6B7280}.agir em{margin-left:auto;font-style:normal;font-size:9px;background:#F1F3F6;border-radius:999px;padding:2px 8px;color:#4B5260}
 .pn{font-size:11px;font-weight:700;margin:12px 0 5px}.pn span{font-weight:400;color:#8A919E;font-size:9.5px;margin-left:6px}
 .alt{color:#B91C1C;font-weight:600;font-size:9.5px}.alt2{color:#B45309;font-size:9.5px}.ok{color:#15803D;font-size:9.5px}
-.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}.cc{border:1px solid #E6E9EE;border-radius:9px;padding:8px 10px}.cc.cal{border-color:#FECACA;background:#FFFBFB}.cc p.mono{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cg{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:7px}.cvs .pn{margin-top:10px}.cc{border:1px solid #E6E9EE;border-radius:9px;padding:8px 10px}.cc.cal{border-color:#FECACA;background:#FFFBFB}.cc p.mono{font-size:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ccm{display:flex;justify-content:space-between;align-items:center;margin:4px 0}.ccm b{font-size:16px;display:block}.ccm span{font-size:8.5px;color:#8A919E}.ccf{display:flex;justify-content:space-between;font-size:9px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.two table{font-size:9.5px}
 .hb div{display:grid;grid-template-columns:110px 1fr 30px;align-items:center;gap:6px;font-size:10px;padding:2.5px 0}.hb span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb i{height:9px;background:#F1F3F6;border-radius:4px;display:block}.hb em{display:block;height:100%;background:#E8667C;border-radius:4px}.hb b{text-align:right}
@@ -97,7 +98,7 @@ function linhaTendencia(serie: number[], cor: string, w = 96, h = 26): string {
 
 /* ---------------- páginas ---------------- */
 
-function paginaPrincipal(d: DadosRelatorioCompleto): string {
+function paginaPrincipal(d: DadosRelatorioCompleto): string[] {
   const t = d.totais, b = d.banco, um = Boolean(d.produto);
   const doBanco = (n: number, de: number) => (um ? `${parte(n, de)}% do banco` : '');
   const nums = [
@@ -116,33 +117,58 @@ function paginaPrincipal(d: DadosRelatorioCompleto): string {
     { t: 'Eventos documentados', v: um ? null : d.eventosDocumentados, d: um ? 'por propriedade, no relatório do banco' : d.propriedades ? `em ${plural(d.propriedades, 'propriedade', 'propriedades')} GA4` : 'sem leitura do GA4' },
   ];
   const k4 = `<div class="k4">${ind.map((k) => `<div class="k">${anel(k.v)}<div><p>${k.t}</p><b>${k.v === null ? '—' : `${k.v}%`}</b><span class="neu">${esc(k.d)}</span></div></div>`).join('')}</div>`;
-  const linhas = t.grupos.map((g) => `<tr><td><b>${esc(g.nome)}</b></td>
+  const linha = (g: GrupoRelatorio, sub: boolean) => `<tr class="${sub ? 'sub' : 'prod'}"><td>${sub ? `<span class="ind">${esc(g.nome)}</span>` : `<b>${esc(g.nome)}</b>`}</td>
 <td class="r"><b>${fmt(g.mapas)}</b><em>${parte(g.mapas, t.mapas)}%</em></td>
 <td class="r"><b>${fmt(g.eventos)}</b><em>${parte(g.eventos, t.eventos)}%</em></td>
 <td class="r"><b>${fmt(g.ctas)}</b><em>${parte(g.ctas, t.ctas)}%</em></td>
 <td><div class="dup">${barra(homologacaoDe(g))}</div><em class="sb">${fmt(g.status.VALIDADO)} de ${fmt(g.telas)} telas</em></td>
 <td><div class="dup">${barra(ga4De(g), '#1A1D24')}</div><em class="sb">${fmt(g.mapasGa4)} de ${fmt(g.mapasClassificados)} mapas</em></td>
-<td class="stc">${statusComNumeros(valores(g))}</td></tr>`).join('');
+<td class="stc">${statusComNumeros(valores(g))}</td></tr>`;
+  // Produto e, logo abaixo, os seus subprodutos (todos ou alguns produtos); um produto só já vem por subproduto
+  const linhas: string[] = [];
+  for (const g of t.grupos) {
+    linhas.push(linha(g, false));
+    if (!um && g.subgrupos && !(g.subgrupos.length === 1 && g.subgrupos[0].mapas === g.mapas && /^Sem subproduto$/.test(g.subgrupos[0].nome))) {
+      for (const sg of g.subgrupos) linhas.push(linha(sg, true));
+    }
+  }
   const quem = um ? 'subproduto' : 'produto';
-  return `${cabecalho(d.cab)}${d.resumo ? `<p class="resumo">${negrito(d.resumo)}</p>` : ''}
+  const cabTabela = `<table class="tp"><thead><tr><th>${um ? 'Subproduto' : 'Produto e subproduto'}</th><th class="r">Mapas</th><th class="r">Eventos</th><th class="r">CTAs</th><th>Homologação</th><th>Em GA4</th><th>Status das telas</th></tr></thead><tbody>`;
+  const topo = `${cabecalho(d.cab)}${d.resumo ? `<p class="resumo">${negrito(d.resumo)}</p>` : ''}
 <div class="nums6">${nums.map(([a, v, s]) => `<div><p>${a}</p><b>${v}</b><span>${esc(s)}</span></div>`).join('')}</div>${k4}
-<h2>Por ${quem} <span class="h2n">número e % do total ${um ? 'do produto' : 'do recorte'}</span></h2>
-<table class="tp"><thead><tr><th>${um ? 'Subproduto' : 'Produto'}</th><th class="r">Mapas</th><th class="r">Eventos</th><th class="r">CTAs</th><th>Homologação</th><th>Em GA4</th><th>Status das telas</th></tr></thead><tbody>${linhas}</tbody></table>${legendaStatus()}`;
+<h2>Por ${quem} <span class="h2n">número e % do total ${um ? 'do produto' : 'do recorte'}${um ? '' : ' · subprodutos logo abaixo de cada produto'}</span></h2>`;
+  const partes = fatiar(linhas, 16, 24);
+  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Por ${quem} <span class="h2n">continuação</span></h2>`}${cabTabela}${p.join('')}</tbody></table>${i === partes.length - 1 ? legendaStatus() : ''}`);
 }
 
-function paginaConversoes(d: DadosRelatorioCompleto): string {
+/** Divide uma lista em páginas: a primeira cabe menos (tem o topo), as outras cabem mais */
+function fatiar<T>(itens: T[], primeira: number, demais: number): T[][] {
+  if (itens.length <= primeira) return [itens];
+  const out = [itens.slice(0, primeira)];
+  for (let i = primeira; i < itens.length; i += demais) out.push(itens.slice(i, i + demais));
+  return out;
+}
+
+function paginaConversoes(d: DadosRelatorioCompleto): string[] {
   const c = d.conversoes;
-  if (!c.length) return `${cabecalho(d.cab)}<h2>Conversões</h2><p class="nota">Nenhuma conversão (key event) do GA4 ${d.produto ? 'ligada aos mapas deste produto' : 'na base'}. Sincronize o GA4 e o GTM em Fontes.</p>`;
+  if (!c.length) return [`${cabecalho(d.cab)}<h2>Conversões</h2><p class="nota">Nenhuma conversão personalizada (key event) do GA4 ${d.produto ? 'ligada aos mapas deste produto' : 'na base'}. Sincronize o GA4 e o GTM em Fontes.</p>`];
   const caidas = c.filter((x) => x.alerta).length, sem = c.filter((x) => !x.documentada).length;
   const props = [...new Set(c.map((x) => x.propriedade))];
-  const cards = props.map((p) => {
-    const lista = c.filter((x) => x.propriedade === p).sort((a, b) => Number(Boolean(b.alerta)) - Number(Boolean(a.alerta)) || mediaDiaria(b.serie) - mediaDiaria(a.serie));
-    return `<p class="pn">${esc(p)} <span>${plural(lista.length, 'conversão', 'conversões')}</span></p><div class="cg">${lista.map((x) => `<div class="cc${x.alerta ? ' cal' : ''}"><p class="mono">★ ${esc(x.nome)}</p>
+  const card = (x: ConversaoRelatorio) => `<div class="cc${x.alerta ? ' cal' : ''}"><p class="mono">★ ${esc(x.nome)}</p>
 <div class="ccm"><div><b>${fmt(mediaDiaria(x.serie))}</b><span>por dia</span></div>${linhaTendencia(x.serie, x.alerta ? '#B91C1C' : '#1A1D24')}</div>
-<div class="ccf">${variacaoTxt(x.variacao)}<span>${x.alerta ? `<span class="alt">${esc(x.alerta)}</span>` : x.documentada ? 'Documentada' : '<span class="alt2">Sem mapa</span>'}</span></div></div>`).join('')}</div>`;
-  }).join('');
-  return `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">key events (★) do GA4 · média por dia nos últimos 7 dias, comparada com os 7 anteriores</span></h2>
-<div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>em ${plural(props.length, 'propriedade', 'propriedades')}</span></div><div class="${caidas ? 'ruim' : ''}"><p>Caíram ou pararam</p><b>${fmt(caidas)}</b><span>caíram pela metade ou zeraram</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>disparam sem documentação</span></div><div><p>Documentadas</p><b>${fmt(c.length - sem)} de ${fmt(c.length)}</b><span>com mapa no Confluence</span></div></div>${cards}`;
+<div class="ccf">${variacaoTxt(x.variacao)}<span>${x.alerta ? `<span class="alt">${esc(x.alerta)}</span>` : x.documentada ? 'Documentada' : '<span class="alt2">Sem mapa</span>'}</span></div></div>`;
+  // Blocos de até 3 cards (uma linha) com o nome da propriedade antes da primeira linha dela
+  const blocos: string[] = [];
+  for (const p of props) {
+    const lista = c.filter((x) => x.propriedade === p).sort((a, b) => Number(Boolean(b.alerta)) - Number(Boolean(a.alerta)) || mediaDiaria(b.serie) - mediaDiaria(a.serie));
+    for (let i = 0; i < lista.length; i += 3) {
+      blocos.push(`${i === 0 ? `<p class="pn">${esc(p)} <span>${plural(lista.length, 'conversão', 'conversões')}</span></p>` : ''}<div class="cg">${lista.slice(i, i + 3).map(card).join('')}</div>`);
+    }
+  }
+  const topo = `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">key events (★) personalizados do GA4 · média por dia nos últimos 7 dias, comparada com os 7 anteriores</span></h2>
+<div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>em ${plural(props.length, 'propriedade', 'propriedades')}</span></div><div class="${caidas ? 'ruim' : ''}"><p>Caíram ou pararam</p><b>${fmt(caidas)}</b><span>caíram pela metade ou zeraram</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>disparam sem documentação</span></div><div><p>Documentadas</p><b>${fmt(c.length - sem)} de ${fmt(c.length)}</b><span>com mapa no Confluence</span></div></div>`;
+  const partes = fatiar(blocos, 8, 11);
+  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">continuação</span></h2>`}<div class="cvs">${p.join('')}</div>`);
 }
 
 function paginaCtas(d: DadosRelatorioCompleto): string {
@@ -180,9 +206,9 @@ function paginaGa4(d: DadosRelatorioCompleto): string {
   const fora = d.foraDoMapa.slice(0, 8);
   const tags = d.tags;
   return `${cabecalho(d.cab)}<h2>GA4: o que o mapa promete × o que chega <span class="h2n">telas dos mapas conferidas nas propriedades GA4</span></h2>${topo}
-<div class="two"><div><h2>Eventos chegando sem mapa <span class="h2n">${fmt(d.foraDoMapa.length)} no total</span></h2>${fora.length ? `<table><thead><tr><th>Evento</th><th class="r">Disparos</th><th>Propriedade</th></tr></thead><tbody>${fora.map((e) => `<tr><td class="mono">${esc(e.nome)}</td><td class="r">${fmt(e.total)}</td><td>${esc(e.propriedade)}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'Eventos sem mapa não têm produto: veja no relatório do banco.' : 'Nenhum evento chegando sem mapa.'}</p>`}</div>
+<div class="two"><div><h2>Eventos personalizados sem mapa <span class="h2n">${fmt(d.foraDoMapa.length)} no total · média por dia</span></h2>${fora.length ? `<table><thead><tr><th>Evento personalizado</th><th class="r">Média/dia</th><th>Propriedade</th></tr></thead><tbody>${fora.map((e) => `<tr><td class="mono">${esc(e.nome)}</td><td class="r">${fmt(e.mediaDia)}</td><td>${esc(e.propriedade)}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'Eventos sem mapa não têm produto: veja no relatório do banco.' : 'Nenhum evento chegando sem mapa.'}</p>`}</div>
 <div><h2>Tag Manager ${tags ? `<span class="h2n">${plural(tags.custom, 'tag Custom Event', 'tags Custom Event')} em ${plural(tags.conteineres, 'contêiner', 'contêineres')}</span>` : ''}</h2>${tags ? `<div class="mini3"><div><b style="color:${GTM}">${tags.documentadas === null ? '—' : `${tags.documentadas}%`}</b><p>documentadas</p></div><div class="azul"><b>${fmt(tags.semMapa.length)}</b><p>sem mapa</p></div><div><b>${fmt(tags.pausadas)}</b><p>pausadas</p></div></div>
-<table><thead><tr><th>Tag</th><th>Contêiner</th><th>Situação</th></tr></thead><tbody>${tags.semMapa.slice(0, 7).map((t) => `<tr><td class="mono">${esc(t.nome)}</td><td>${esc(t.conteiner)}</td><td style="color:${GTM};font-size:9.5px">${t.pausada ? 'pausada' : 'sem mapa'}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'As tags ficam no relatório do banco: o Tag Manager não separa por produto.' : 'Sem leitura do Tag Manager.'}</p>`}</div></div>`;
+<table><thead><tr><th>Tag</th><th>Contêiner</th><th>Situação</th></tr></thead><tbody>${tags.semMapa.slice(0, 7).map((t) => `<tr><td class="mono" style="white-space:normal">${esc(t.nome)}</td><td>${esc(t.conteiner)}</td><td style="color:${GTM};font-size:9.5px">${t.pausada ? 'pausada' : 'sem mapa'}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'As tags ficam no relatório do banco: o Tag Manager não separa por produto.' : 'Sem leitura do Tag Manager.'}</p>`}</div></div>`;
 }
 
 function paginaAgir(d: DadosRelatorioCompleto): string {
@@ -217,15 +243,16 @@ function paginaCalor(d: DadosRelatorioCompleto): string {
 
 export function relatorioCompleto(d: DadosRelatorioCompleto): string {
   const um = Boolean(d.produto);
-  const ordem: PaginaRelatorio[] = ['principal', 'conversoes', 'ctas', 'ga4', 'agir', 'calor'];
-  const folhas = ordem.filter((p) => p === 'principal' || d.paginas.includes(p)).filter((p) => !(um && p === 'calor')).map((p) => {
+  // Ordem aprovada (21/12): principal, mapa de calor, conversões, CTAs, GA4 e GTM, onde agir
+  const ordem: PaginaRelatorio[] = ['principal', 'calor', 'conversoes', 'ctas', 'ga4', 'agir'];
+  const folhas = ordem.filter((p) => p === 'principal' || d.paginas.includes(p)).filter((p) => !(um && p === 'calor')).flatMap((p) => {
     switch (p) {
       case 'principal': return paginaPrincipal(d);
+      case 'calor': return [paginaCalor(d)];
       case 'conversoes': return paginaConversoes(d);
-      case 'ctas': return paginaCtas(d);
-      case 'ga4': return paginaGa4(d);
-      case 'agir': return paginaAgir(d);
-      default: return paginaCalor(d);
+      case 'ctas': return [paginaCtas(d)];
+      case 'ga4': return [paginaGa4(d)];
+      default: return [paginaAgir(d)];
     }
   });
   return documento(folhas, d.cab, CSS);

@@ -26,7 +26,7 @@ import {
 import { ExportarRelatorio, type OpcoesRelatorio } from './ExportarRelatorio';
 import { csvCtas, relatorioCtas } from './relatorio';
 import { relatorioCompleto, type ConversaoRelatorio, type MapaAtencao } from './relatorioCompleto';
-import { totaisDoRelatorio } from '../../domain/insights/relatorio';
+import { ehEventoDoGa4, mediaDiaria, totaisDoRelatorio } from '../../domain/insights/relatorio';
 import { analyzeDocumentationHealth, DEFAULT_HEALTH_THRESHOLDS, HEALTH_KIND_LABEL } from '../../domain/health/documentationHealth';
 import { normalizarStatus } from '../../utils/statusUtils';
 
@@ -279,11 +279,13 @@ export const InsightsView: React.FC<{
     const banco = o.produtos.length ? totaisDoRelatorio(todos, 'produto', ctasBanco?.ocorrencias || []) : totais;
     const ids = new Set(base.map((a) => String(a.id)));
     const doRecorte = (mapas: { mapa: Artifact }[]) => !o.produtos.length || mapas.some((x) => ids.has(String(x.mapa.id)));
-    const conversoes: ConversaoRelatorio[] = gov.conversoes.filter((c) => doRecorte(c.mapas)).map((c) => ({
+    // Só eventos personalizados do banco: os que o GA4 traz prontos (session_start, purchase, view_item…) ficam fora
+    const personalizado = (c: { nome: string; padrao: boolean }) => !c.padrao && !ehEventoDoGa4(c.nome);
+    const conversoes: ConversaoRelatorio[] = gov.conversoes.filter((c) => personalizado(c) && doRecorte(c.mapas)).map((c) => ({
       nome: c.nome, propriedade: c.propriedadeNome, serie: c.serie, variacao: c.variacao, documentada: c.mapas.length > 0,
       alerta: c.situacao.aba === 'queda' ? c.situacao.texto : null,
     }));
-    const quedaRecorte = gov.quedas.find((c) => doRecorte(c.mapas));
+    const quedaRecorte = gov.quedas.find((c) => personalizado(c) && doRecorte(c.mapas));
     const texto = o.resumo ? montarResumo({
       mapas: m, variacaoHomologacao: o.produtos.length ? null : v.homologacao, variacaoMigracao: o.produtos.length ? null : v.migracao, produto: um || undefined,
       conversaoEmQueda: quedaRecorte ? { nome: quedaRecorte.nome, texto: quedaRecorte.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(quedaRecorte.variacao || 0)}% na última semana` } : null,
@@ -305,6 +307,18 @@ export const InsightsView: React.FC<{
       const legado = ['GA3', 'HIBRIDO'].includes(resolveMeasurementClass(a));
       return { titulo: a.titulo, status: st, responsavel: String(a.responsavel || '').replace(/^[-—–\s]+$/, '').trim() || 'Sem responsável', alerta: alertaDe.get(String(a.id)) || (legado ? 'Ainda em UA (GA3)' : null) };
     }).filter((x) => x.status['CORREÇÃO'] || x.alerta).sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO']) : [];
+    // Banco: as mesmas ações do Painel, mas contando só eventos personalizados (média por dia, nunca soma)
+    const acoesBanco = () => acoes.flatMap((a) => {
+      if (a.chave === 'queda') {
+        const q = gov.quedas.filter(personalizado);
+        return q.length ? [{ valor: q.length, texto: q.length === 1 ? 'conversão caiu ou parou' : 'conversões caíram ou pararam', detalhe: `${q[0].nome}: ${q[0].situacao.texto.toLowerCase()}`, fonte: a.fonte }] : [];
+      }
+      if (a.chave === 'eventos') {
+        const f = gov.foraDoMapa.filter(personalizado).map((e) => ({ nome: e.nome, media: mediaDiaria(e.serie) })).sort((x, y) => y.media - x.media);
+        return f.length ? [{ valor: f.length, texto: f.length === 1 ? 'evento personalizado chegando sem mapa' : 'eventos personalizados chegando sem mapa', detalhe: `o maior: ${f[0].nome} (${fmt(f[0].media)} por dia)`, fonte: a.fonte }] : [];
+      }
+      return [{ valor: a.valor, texto: a.texto, detalhe: a.detalhe, fonte: a.fonte }];
+    });
     // Com produtos escolhidos, as ações saem dos mapas do recorte (GA4 e GTM não se separam por produto)
     const acoesRecorte = () => {
       const out: { valor: number; texto: string; detalhe: string; fonte: string }[] = [];
@@ -333,8 +347,9 @@ export const InsightsView: React.FC<{
       conversoes,
       ctas,
       porTela: o.produtos.length ? null : gov.porTela,
-      foraDoMapa: o.produtos.length ? [] : gov.foraDoMapa.map((e) => ({ nome: e.nome, total: e.total, propriedade: e.propriedadeNome })),
-      acoes: o.produtos.length ? acoesRecorte() : acoes.map((a) => ({ valor: a.valor, texto: a.texto, detalhe: a.detalhe, fonte: a.fonte })),
+      foraDoMapa: o.produtos.length ? [] : gov.foraDoMapa.filter(personalizado)
+        .map((e) => ({ nome: e.nome, mediaDia: mediaDiaria(e.serie), propriedade: e.propriedadeNome })).sort((a, b) => b.mediaDia - a.mediaDia),
+      acoes: o.produtos.length ? acoesRecorte() : acoesBanco(),
       saude: {
         avaliados: saude.evaluated, emDia: Math.max(0, saude.evaluated - saude.items.length),
         desperdicio: saude.wasteScreens, correcaoEsquecida: saude.byKind.CORRECAO_ESQUECIDA.ids.length, parados: saude.byKind.PARADO.screens,
