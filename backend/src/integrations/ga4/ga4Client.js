@@ -54,6 +54,12 @@ export function setProxy({ url, user, pass }) {
   } catch { /* sem permissão de escrita: segue só em memória */ }
 }
 
+/** Só usuário e senha do proxy, mantendo o endereço (PR 79: informados pelo admin de qualquer computador). Ficam só em memória. */
+export function setCredencialProxy(user, pass) {
+  proxy.user = String(user || '');
+  proxy.pass = String(pass || '');
+}
+
 /** Endereço do proxy para mostrar na tela, sem usuário e senha */
 export function proxyInfo() {
   if (!proxy.url) return { url: '', autenticado: false };

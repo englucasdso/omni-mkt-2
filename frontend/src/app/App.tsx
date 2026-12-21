@@ -1012,6 +1012,8 @@ export default function App() {
       stopSyncPolling();
       
       if (!res.ok) {
+        // PR 79: o Confluence pediu login; a faixa do topo abre a janela para entrar daqui mesmo
+        if (data.code === 'CONFLUENCE_PEDE_LOGIN') window.dispatchEvent(new Event('omni:pedidos-de-acesso'));
         throw new Error(data.error || `O servidor respondeu com erro ${res.status} na sincronização.`);
       }
 

@@ -24,11 +24,11 @@ import * as time from '../repositories/googleTimeRepository.js';
 
 const router = Router();
 
-// Sincronização do GA4 e do Tag Manager com a base local: todos veem a situação e qualquer
-// pessoa do time pode disparar, dentro da cota do dia (somando todos os e-mails)
+// Sincronização do GA4 e do Tag Manager com a base local: todos veem a situação; só o admin
+// dispara na mão (PR 79), sem cota. As automáticas rodam a cada 2 horas nos dias úteis.
 router.get('/sincronizacao', (_req, res) => res.json(sinc.situacao()));
-router.post('/sincronizar', (req, res) => {
-  const r = sinc.sincronizar('manual', { quem: emailDaRequisicao(req) || 'máquina do servidor' });
+router.post('/sincronizar', exigirPapel('admin'), (req, res) => {
+  const r = sinc.sincronizar('manual', { quem: emailDaRequisicao(req) || 'máquina do servidor', semCota: true });
   const status = r.iniciada ? 202 : r.codigo === 'cota' ? 429 : 409;
   res.status(status).json({ iniciada: r.iniciada, motivo: r.motivo, codigo: r.codigo, situacao: sinc.situacao() });
 });
