@@ -24,7 +24,11 @@ import {
   BlocoPlacar, BlocoResumo, BlocoStatus, type Acao, type Indicador, type ResumoDocs,
 } from './blocos';
 import { ExportarRelatorio, type OpcoesRelatorio } from './ExportarRelatorio';
-import { csvCtas, relatorioCtas, relatorioResumoGestao } from './relatorio';
+import { csvCtas, relatorioCtas } from './relatorio';
+import { relatorioCompleto, type ConversaoRelatorio, type MapaAtencao } from './relatorioCompleto';
+import { totaisDoRelatorio } from '../../domain/insights/relatorio';
+import { analyzeDocumentationHealth, DEFAULT_HEALTH_THRESHOLDS, HEALTH_KIND_LABEL } from '../../domain/health/documentationHealth';
+import { normalizarStatus } from '../../utils/statusUtils';
 
 export type DrillTarget = 'cards' | 'inventario';
 
@@ -256,39 +260,98 @@ export const InsightsView: React.FC<{
   const produtosLista = useMemo(() => mapasTodos.produtos.map((p) => p.nome), [mapasTodos]);
 
   const gerarHtml = useCallback((o: OpcoesRelatorio) => {
-    const base = o.produto ? artifacts.filter((a) => a.artifact_type !== 'RAIZ' && a.produto === o.produto) : artifacts.filter((a) => a.artifact_type !== 'RAIZ');
+    const todos = artifacts.filter((a) => a.artifact_type !== 'RAIZ');
+    const escolhidos = new Set(o.produtos);
+    const base = o.produtos.length ? todos.filter((a) => escolhidos.has(String(a.produto || '').trim())) : todos;
+    const um = o.produtos.length === 1 ? o.produtos[0] : '';
+    const recorte = o.produtos.length === 0 ? '' : um || `${o.produtos.length} produtos`;
     const cab = { geradoEm: new Date(), geradoPor: nomeUsuario, fontes: fontesTexto };
     if (o.tipo === 'ctas') {
       const l = levantamentoDeCtas(base);
       if (!l) return '<!doctype html><p>Nenhum CTA nos mapas.</p>';
-      return relatorioCtas({ ...cab, titulo: 'Levantamento de CTAs', subtitulo: `Valores de ${l.chave} documentados nos mapas${o.produto ? ` · ${o.produto}` : ''} · ${mes}` }, l, o.resumo);
+      return relatorioCtas({ ...cab, titulo: 'Levantamento de CTAs', subtitulo: `Valores de ${l.chave} documentados nos mapas${recorte ? ` · ${recorte}` : ''} · ${mes}` }, l, o.resumo);
     }
+    // PR 80: relatório em páginas; um produto = visão do produto (por subproduto, comparada com o banco)
     const m = calcularPainelMapas(base, gov.cobertos);
-    const vh = o.produto ? null : variacao30Dias(historico, m.homologacao, (f) => f.homologacao);
-    const vm = o.produto ? null : variacao30Dias(historico, m.migracaoGa4, (f) => f.migracaoGa4);
-    const texto = o.resumo ? montarResumo({ mapas: m, variacaoHomologacao: vh, variacaoMigracao: vm, produto: o.produto || undefined, conversaoEmQueda: o.produto || !queda ? null : { nome: queda.nome, texto: queda.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(queda.variacao || 0)}% na última semana` }, tagsSemMapa: o.produto ? null : gov.tagsSemMapa.length }) : null;
-    return relatorioResumoGestao({
-      cab: { ...cab, titulo: 'Relatório de mensuração', subtitulo: `Resumo de gestão${o.produto ? ` · ${o.produto}` : ''} · ${mes}` },
+    const ctas = levantamentoDeCtas(base);
+    const ctasBanco = o.produtos.length ? levantamentoDeCtas(todos) : ctas;
+    const totais = totaisDoRelatorio(base, um ? 'subproduto' : 'produto', ctas?.ocorrencias || []);
+    const banco = o.produtos.length ? totaisDoRelatorio(todos, 'produto', ctasBanco?.ocorrencias || []) : totais;
+    const ids = new Set(base.map((a) => String(a.id)));
+    const doRecorte = (mapas: { mapa: Artifact }[]) => !o.produtos.length || mapas.some((x) => ids.has(String(x.mapa.id)));
+    const conversoes: ConversaoRelatorio[] = gov.conversoes.filter((c) => doRecorte(c.mapas)).map((c) => ({
+      nome: c.nome, propriedade: c.propriedadeNome, serie: c.serie, variacao: c.variacao, documentada: c.mapas.length > 0,
+      alerta: c.situacao.aba === 'queda' ? c.situacao.texto : null,
+    }));
+    const quedaRecorte = gov.quedas.find((c) => doRecorte(c.mapas));
+    const texto = o.resumo ? montarResumo({
+      mapas: m, variacaoHomologacao: o.produtos.length ? null : v.homologacao, variacaoMigracao: o.produtos.length ? null : v.migracao, produto: um || undefined,
+      conversaoEmQueda: quedaRecorte ? { nome: quedaRecorte.nome, texto: quedaRecorte.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(quedaRecorte.variacao || 0)}% na última semana` } : null,
+      tagsSemMapa: o.produtos.length ? null : gov.tagsSemMapa.length,
+    }) : null;
+    // Saúde: a mesma análise da tela Saúde dos mapas, no recorte
+    const saude = analyzeDocumentationHealth(base, DEFAULT_HEALTH_THRESHOLDS);
+    const quem = new Map<string, { nome: string; mapas: number; correcaoEsquecida: number }>();
+    for (const i of saude.items) {
+      const k = i.responsavel || 'Sem responsável';
+      const q = quem.get(k) || { nome: k, mapas: 0, correcaoEsquecida: 0 };
+      q.mapas += 1; if (i.kind === 'CORRECAO_ESQUECIDA') q.correcaoEsquecida += 1;
+      quem.set(k, q);
+    }
+    const alertaDe = new Map(saude.items.map((i) => [i.id, `${HEALTH_KIND_LABEL[i.kind]} há ${i.days} dias`]));
+    const atencao: MapaAtencao[] = um ? base.filter((a) => a.artifact_type === 'MAPA' && (a.screens || []).length).map((a) => {
+      const st = { VALIDADO: 0, 'CORREÇÃO': 0, NOVO: 0, EXCLUIR: 0, DESCONTINUAR: 0 } as MapaAtencao['status'];
+      for (const t of a.screens || []) { const x = normalizarStatus(t.status); if (x) st[x] += 1; }
+      const legado = ['GA3', 'HIBRIDO'].includes(resolveMeasurementClass(a));
+      return { titulo: a.titulo, status: st, responsavel: String(a.responsavel || '').replace(/^[-—–\s]+$/, '').trim() || 'Sem responsável', alerta: alertaDe.get(String(a.id)) || (legado ? 'Ainda em UA (GA3)' : null) };
+    }).filter((x) => x.status['CORREÇÃO'] || x.alerta).sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO']) : [];
+    // Com produtos escolhidos, as ações saem dos mapas do recorte (GA4 e GTM não se separam por produto)
+    const acoesRecorte = () => {
+      const out: { valor: number; texto: string; detalhe: string; fonte: string }[] = [];
+      const pior = [...totais.grupos].sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO'])[0];
+      if (m.status['CORREÇÃO']) out.push({ valor: m.status['CORREÇÃO'], texto: m.status['CORREÇÃO'] === 1 ? 'tela pedindo correção' : 'telas pedindo correção', detalhe: `em ${plural(m.mapasPorStatus['CORREÇÃO'].length, 'mapa', 'mapas')}${pior && totais.grupos.length > 1 ? ` · ${pior.nome} concentra ${fmt(pior.status['CORREÇÃO'])}` : ''}`, fonte: 'Confluence' });
+      if (quedaRecorte) out.push({ valor: conversoes.filter((c) => c.alerta).length, texto: 'conversões caíram ou pararam', detalhe: `${quedaRecorte.nome}: ${quedaRecorte.situacao.texto.toLowerCase()}`, fonte: 'GA4' });
+      if (m.legadoIds.length) out.push({ valor: m.legadoIds.length, texto: m.legadoIds.length === 1 ? 'mapa ainda em Universal Analytics' : 'mapas ainda em Universal Analytics', detalhe: `${100 - m.migracaoGa4}% dos mapas ${um ? 'do produto' : 'do recorte'}`, fonte: 'Confluence' });
+      if (m.divergentes.length) out.push({ valor: m.divergentes.length, texto: m.divergentes.length === 1 ? 'mapa com status divergente' : 'mapas com status divergente', detalhe: 'o cabeçalho diz uma coisa e as telas, outra', fonte: 'Confluence' });
+      if (m.valoresSuspeitos) out.push({ valor: m.valoresSuspeitos, texto: m.valoresSuspeitos === 1 ? 'valor com possível erro de digitação' : 'valores com possível erro de digitação', detalhe: `em ${plural(m.digitacaoIds.length, 'mapa', 'mapas')}`, fonte: 'Confluence' });
+      return out;
+    };
+    return relatorioCompleto({
+      cab: { ...cab, titulo: 'Relatório de mensuração', subtitulo: `${um ? 'Resumo do produto' : 'Resumo de gestão'} · ${recorte || 'todos os produtos'} · ${mes}` },
+      produto: um,
+      paginas: o.paginas,
       resumo: texto,
-      indicadores: [
-        { titulo: 'Homologação', valor: m.totalTelas ? m.homologacao : null, variacao: vh },
-        { titulo: 'Migração para GA4', valor: m.migracaoGa4, variacao: vm },
-        { titulo: 'Tags documentadas', valor: o.produto ? null : gov.tagsDocumentadas, variacao: o.produto ? null : v.tags },
-        { titulo: 'Eventos documentados', valor: o.produto ? null : gov.eventosDocumentados, variacao: o.produto ? null : v.eventos },
-      ],
-      historico: o.produto ? [] : historico,
-      acoes: (o.produto ? acoes.filter((a) => a.fonte === 'Confluence') : acoes).map((a) => ({ valor: a.valor, texto: a.texto, detalhe: a.detalhe, fonte: a.fonte })),
-      produtos: m.produtos,
-      mapas: m,
+      totais, banco,
+      mapasHomologados: m.homologados.length,
+      tags: o.produtos.length || gov.gtm.estado !== 'pronto' ? null : {
+        documentadas: gov.tagsDocumentadas, custom: gov.tagsCustom, conteineres: gov.gtm.conteineres.length,
+        semMapa: gov.tagsSemMapa.map((t: any) => ({ nome: t.nome, conteiner: t.conteiner?.nome || t.conteiner?.publicId || '', pausada: Boolean(t.pausada) })),
+        pausadas: gov.tagsSemMapa.filter((t) => t.pausada).length,
+      },
+      eventosDocumentados: gov.eventosDocumentados,
+      propriedades: gov.ga4.propriedades.length,
+      conversoes,
+      ctas,
+      porTela: o.produtos.length ? null : gov.porTela,
+      foraDoMapa: o.produtos.length ? [] : gov.foraDoMapa.map((e) => ({ nome: e.nome, total: e.total, propriedade: e.propriedadeNome })),
+      acoes: o.produtos.length ? acoesRecorte() : acoes.map((a) => ({ valor: a.valor, texto: a.texto, detalhe: a.detalhe, fonte: a.fonte })),
+      saude: {
+        avaliados: saude.evaluated, emDia: Math.max(0, saude.evaluated - saude.items.length),
+        desperdicio: saude.wasteScreens, correcaoEsquecida: saude.byKind.CORRECAO_ESQUECIDA.ids.length, parados: saude.byKind.PARADO.screens,
+        quem: [...quem.values()].sort((a, b) => b.mapas - a.mapas), atencao,
+      },
+      docsVencidos: o.produtos.length ? [] : (docs?.vencidos || []).map((x) => ({ titulo: x.titulo, dias: x.dias })),
     });
-  }, [artifacts, nomeUsuario, fontesTexto, mes, gov, historico, queda, acoes, v.tags, v.eventos]);
+  }, [artifacts, nomeUsuario, fontesTexto, mes, gov, acoes, v.homologacao, v.migracao, docs]);
 
-  const gerarCsv = useCallback((produto: string) => {
-    const l = levantamentoDeCtas(artifacts, produto);
+  const gerarCsv = useCallback((produtos: string[]) => {
+    const escolhidos = new Set(produtos);
+    const base = produtos.length ? artifacts.filter((a) => escolhidos.has(String(a.produto || '').trim())) : artifacts;
+    const l = levantamentoDeCtas(base);
     return l ? csvCtas(l) : null;
   }, [artifacts]);
-  const nomeArquivo = (o: OpcoesRelatorio) => `${o.tipo === 'ctas' ? 'levantamento-de-ctas' : 'relatorio-de-mensuracao'}${o.produto ? `-${o.produto}` : ''}-${hojeIso()}`
-    .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const nomeArquivo = (o: OpcoesRelatorio) => `${o.tipo === 'ctas' ? 'levantamento-de-ctas' : 'relatorio-de-mensuracao'}${o.produtos.length === 1 ? `-${o.produtos[0]}` : o.produtos.length ? `-${o.produtos.length}-produtos` : ''}-${hojeIso()}`
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   /* ---- render ---- */
   const variacaoProduto = (nome: string) => {

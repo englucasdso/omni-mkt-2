@@ -1,17 +1,28 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { SeletorComBusca } from '../ui/SeletorComBusca';
-import { Download, Loader2, X } from 'lucide-react';
+import { Check, ChevronDown, Download, Loader2, X } from 'lucide-react';
+import { PAGINAS_RELATORIO, type PaginaRelatorio } from '../../domain/insights/relatorio';
 import { Botao } from '../ui/Botao';
 import { baixarArquivo, baixarRelatorioPdf } from '../../services/insights';
 
 export type TipoRelatorio = 'gestao' | 'ctas';
 
 const TIPOS: { id: TipoRelatorio; titulo: string; texto: string }[] = [
-  { id: 'gestao', titulo: 'Resumo de gestão', texto: 'Os indicadores, a evolução, onde agir e a tabela por produto. 1 página.' },
+  { id: 'gestao', titulo: 'Relatório de mensuração', texto: 'Escolha as páginas: principal, conversões, CTAs, GA4 e GTM, onde agir e mapa de calor.' },
   { id: 'ctas', titulo: 'Levantamento de CTAs', texto: 'Os CTAs (element_name) por produto, com o que padronizar. Pode vir com a planilha.' },
 ];
 
-export interface OpcoesRelatorio { tipo: TipoRelatorio; produto: string; resumo: boolean }
+/** produtos vazio = todos; um só = visão do produto (PR 80) */
+export interface OpcoesRelatorio { tipo: TipoRelatorio; produtos: string[]; resumo: boolean; paginas: PaginaRelatorio[] }
+
+const CHAVE_PAGINAS = 'omni:relatorio-paginas';
+const TODAS: PaginaRelatorio[] = PAGINAS_RELATORIO.map((p) => p.id);
+function lerPaginas(): PaginaRelatorio[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_PAGINAS) || 'null');
+    if (Array.isArray(v)) return ['principal', ...v.filter((x: string) => TODAS.includes(x as PaginaRelatorio) && x !== 'principal')] as PaginaRelatorio[];
+  } catch { /* sem armazenamento: todas */ }
+  return TODAS;
+}
 
 /**
  * Janela de exportação: tipo de relatório, produtos e opções, com a prévia ao lado.
@@ -25,20 +36,28 @@ export const ExportarRelatorio: React.FC<{
   mes: string;
   temCtas: boolean;
   gerarHtml: (o: OpcoesRelatorio) => string;
-  gerarCsv: (produto: string) => string | null;
+  gerarCsv: (produtos: string[]) => string | null;
   nomeArquivo: (o: OpcoesRelatorio) => string;
   /** Relatório escolhido no menu Exportar (PR 72) */
   tipoInicial?: TipoRelatorio;
-}> = ({ aberto, onFechar, produtos, produtoInicial = '', mes, temCtas, gerarHtml, gerarCsv, nomeArquivo, tipoInicial = 'gestao' }) => {
+}> = ({ aberto, onFechar, produtos: produtos_, produtoInicial = '', mes, temCtas, gerarHtml, gerarCsv, nomeArquivo, tipoInicial = 'gestao' }) => {
   const [tipo, setTipo] = useState<TipoRelatorio>(tipoInicial);
   useEffect(() => { if (aberto) setTipo(tipoInicial); }, [aberto, tipoInicial]);
-  const [produto, setProduto] = useState(produtoInicial);
+  const [produtos, setProdutos] = useState<string[]>(produtoInicial ? [produtoInicial] : []);
+  const [listaAberta, setListaAberta] = useState(false);
+  const [paginas, setPaginas] = useState<PaginaRelatorio[]>(lerPaginas);
+  const marcarPagina = (id: PaginaRelatorio) => setPaginas((atual) => {
+    const novo = atual.includes(id) ? atual.filter((x) => x !== id) : [...atual, id];
+    try { localStorage.setItem(CHAVE_PAGINAS, JSON.stringify(novo)); } catch { /* segue sem lembrar */ }
+    return novo;
+  });
+  const marcarProduto = (p: string) => setProdutos((atual) => (atual.includes(p) ? atual.filter((x) => x !== p) : [...atual, p]));
   const [resumo, setResumo] = useState(true);
   const [planilha, setPlanilha] = useState(true);
   const [gerando, setGerando] = useState(false);
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
 
-  useEffect(() => { if (aberto) { setAviso(null); setProduto(produtoInicial); } }, [aberto, produtoInicial]);
+  useEffect(() => { if (aberto) { setAviso(null); setProdutos(produtoInicial ? [produtoInicial] : []); setListaAberta(false); } }, [aberto, produtoInicial]);
   useEffect(() => {
     if (!aberto) return;
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && !gerando && onFechar();
@@ -46,9 +65,12 @@ export const ExportarRelatorio: React.FC<{
     return () => window.removeEventListener('keydown', tecla);
   }, [aberto, gerando, onFechar]);
 
-  const opcoes: OpcoesRelatorio = { tipo, produto, resumo };
+  const opcoes: OpcoesRelatorio = { tipo, produtos, resumo, paginas };
+  const um = produtos.length === 1;
+  const paginasVisiveis = PAGINAS_RELATORIO.filter((p) => !(um && p.soVarios));
+  const totalPaginas = paginasVisiveis.filter((p) => p.id === 'principal' || paginas.includes(p.id)).length;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const html = useMemo(() => (aberto ? gerarHtml(opcoes) : ''), [aberto, tipo, produto, resumo, gerarHtml]);
+  const html = useMemo(() => (aberto ? gerarHtml(opcoes) : ''), [aberto, tipo, produtos.join('|'), resumo, paginas.join('|'), gerarHtml]);
 
   if (!aberto) return null;
 
@@ -59,7 +81,7 @@ export const ExportarRelatorio: React.FC<{
       const nome = nomeArquivo(opcoes);
       const como = await baixarRelatorioPdf(html, nome);
       if (tipo === 'ctas' && planilha) {
-        const csv = gerarCsv(produto);
+        const csv = gerarCsv(produtos);
         if (csv) baixarArquivo(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${nome}.csv`);
       }
       setAviso(como === 'baixado'
@@ -111,10 +133,55 @@ export const ExportarRelatorio: React.FC<{
             </label>
             <div className="block">
               <span className="block text-[12px] font-semibold text-omni-ink mb-1.5">Produtos</span>
-              <SeletorComBusca rotulo="Produtos" className="w-full !h-10" ativo={false} valor={produto} onChange={setProduto}
-                opcoes={[{ valor: '', rotulo: 'Todos' }, ...produtos.map((p) => ({ valor: p, rotulo: p }))]} />
+              <button type="button" aria-expanded={listaAberta} onClick={() => setListaAberta((v) => !v)}
+                className={`${caixa} flex items-center justify-between text-left cursor-pointer`}>
+                <span className="truncate">{produtos.length === 0 ? 'Todos os produtos' : um ? produtos[0] : `${produtos.length} produtos`}</span>
+                <ChevronDown className={`w-4 h-4 text-omni-muted shrink-0 transition-transform ${listaAberta ? 'rotate-180' : ''}`} />
+              </button>
             </div>
           </div>
+          {listaAberta && (
+            <div className="mt-2 rounded-xl border border-[#E6E9EE] bg-white p-2">
+              <button type="button" onClick={() => setProdutos([])} className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] text-left hover:bg-[#F7F8FA] cursor-pointer">
+                <span className={`w-4 h-4 rounded-[5px] flex items-center justify-center ${produtos.length === 0 ? 'bg-omni-rubi text-white' : 'border-[1.5px] border-[#C4CAD3]'}`}>{produtos.length === 0 && <Check className="w-3 h-3" />}</span>
+                <span className="font-semibold text-omni-ink">Todos os produtos</span>
+              </button>
+              <div className="grid sm:grid-cols-2 gap-x-2 max-h-[168px] overflow-auto mt-1">
+                {produtos_.map((p) => {
+                  const on = produtos.includes(p);
+                  return (
+                    <button key={p} type="button" onClick={() => marcarProduto(p)} className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-[13px] text-left hover:bg-[#F7F8FA] cursor-pointer min-w-0">
+                      <span className={`w-4 h-4 shrink-0 rounded-[5px] flex items-center justify-center ${on ? 'bg-omni-rubi text-white' : 'border-[1.5px] border-[#C4CAD3]'}`}>{on && <Check className="w-3 h-3" />}</span>
+                      <span className="truncate text-omni-ink">{p}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11.5px] text-omni-muted px-2 pt-1.5">Um produto só gera a visão do produto, por subproduto e comparada com o banco.</p>
+            </div>
+          )}
+
+          {tipo === 'gestao' && (
+            <div className="mt-4">
+              <span className="block text-[12px] font-semibold text-omni-ink mb-1.5">Páginas <span className="font-normal text-omni-muted">· {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'}</span></span>
+              <div className="grid sm:grid-cols-2 gap-1.5">
+                {paginasVisiveis.map((p) => {
+                  const fixa = p.id === 'principal';
+                  const on = fixa || paginas.includes(p.id);
+                  return (
+                    <button key={p.id} type="button" disabled={fixa} onClick={() => marcarPagina(p.id)} aria-pressed={on}
+                      className={`flex gap-2.5 text-left px-3 py-2 rounded-xl border cursor-pointer disabled:cursor-default ${on ? 'border-[#F3C5CE] bg-[#FFF7F8]' : 'border-[#E6E9EE] bg-white hover:border-[#C4CAD3]'}`}>
+                      <span className={`w-4 h-4 mt-0.5 shrink-0 rounded-[5px] flex items-center justify-center ${on ? 'bg-omni-rubi text-white' : 'border-[1.5px] border-[#C4CAD3]'} ${fixa ? 'opacity-60' : ''}`}>{on && <Check className="w-3 h-3" />}</span>
+                      <span className="min-w-0">
+                        <span className="block text-[13px] font-semibold text-omni-ink">{p.titulo}{fixa && <span className="font-normal text-omni-muted"> · sempre vai</span>}</span>
+                        <span className="block text-[11.5px] text-omni-muted leading-snug">{p.texto}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           <div className="mt-4 space-y-2">
             <label className="flex items-center gap-2 text-[13px] text-omni-ink cursor-pointer">
@@ -145,7 +212,7 @@ export const ExportarRelatorio: React.FC<{
             <iframe title="Prévia do relatório" srcDoc={html} sandbox="" tabIndex={-1}
               style={{ width: 794, height: 1123, border: 0, transform: 'scale(0.33)', transformOrigin: '0 0', pointerEvents: 'none' }} />
           </div>
-          <p className="text-[11.5px] text-omni-muted mt-2.5">A primeira página, como vai sair no PDF.</p>
+          <p className="text-[11.5px] text-omni-muted mt-2.5">A primeira página, como vai sair no PDF{tipo === 'gestao' ? ` (${totalPaginas} ${totalPaginas === 1 ? 'página' : 'páginas'} no total)` : ''}.</p>
         </div>
       </div>
     </div>
