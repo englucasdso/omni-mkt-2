@@ -571,7 +571,11 @@ export function diffFotos(antes, agora, { compararRegras = true } = {}) {
 export function indiceFluxos({ atualizar = false } = {}) {
   return guardado('ga4:indice-fluxos', atualizar, async () => {
     const { itens } = await propriedadesGa4({ atualizar });
+    // Leitura anterior: se o Google falhar numa propriedade (ex.: limite por minuto durante a sincronização),
+    // os fluxos dela continuam os da última leitura, em vez de sumirem (o mapa perdia a propriedade do GA4).
+    const anterior = cache.get('ga4:indice-fluxos')?.dados || base_ler('ga4:indice-fluxos')?.dados || null;
     const fluxos = [];
+    let falhas = 0;
     const fila = [...itens];
     const trabalhar = async () => {
       while (fila.length) {
@@ -587,10 +591,14 @@ export function indiceFluxos({ atualizar = false } = {}) {
               app: f.androidAppStreamData?.firebaseAppId || f.iosAppStreamData?.firebaseAppId || '',
             });
           }
-        } catch { /* propriedade sem acesso aos fluxos: segue com as outras */ }
+        } catch {
+          falhas += 1;
+          for (const f of anterior?.fluxos || []) if (f.propriedade === p.id) fluxos.push(f);
+        }
       }
     };
     await Promise.all(Array.from({ length: 4 }, trabalhar));
+    if (falhas) console.warn(`[Governança] Fluxos do GA4: ${falhas} propriedade(s) sem resposta agora; mantidos os fluxos da última leitura.`);
     return { propriedades: itens, fluxos };
   });
 }

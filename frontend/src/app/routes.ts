@@ -16,6 +16,7 @@ export type AppView =
   | 'saude'
   | 'documentos'
   | 'acessos'
+  | 'uso'
   | 'ga4'
   | 'conversoes'
   | 'tags'
@@ -38,6 +39,7 @@ export const ROUTES: Record<AppView, string> = {
   saude: '/saude-da-documentacao',
   documentos: '/controle-de-documentos',
   acessos: '/acessos',
+  uso: '/uso-do-omni',
   ga4: '/integracoes/ga4',
   conversoes: '/governanca/eventos-de-conversao',
   tags: '/governanca/tags-e-acionadores',

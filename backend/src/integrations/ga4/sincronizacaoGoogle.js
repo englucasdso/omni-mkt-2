@@ -43,6 +43,8 @@ const estado = {
   inicio: null,
   fim: null,
   ultimaOk: null,
+  /** Último horário automático pulado por leitura recente */
+  ultimoPulo: null,
   erro: null,
   pausada: null,
   avisoAutomatica: null,
@@ -153,6 +155,8 @@ export function situacao(agora = Date.now()) {
     horarioAutomatica: HORARIO,
     horariosAutomaticos: HORARIOS,
     proxima: proximaAutomatica(),
+    // A próxima rodada automática vai ser pulada (leitura completa há menos de 1 h)
+    proximaPula: (() => { const p = proximaAutomatica(); return Boolean(p && pularHorario(estado.ultimaOk, Date.parse(p))); })(),
     cota: time.situacaoCota(COTA_DIA, agora),
     // Propriedades do GA4 pausadas por estarem perto do fim da cota do Google (PR 68)
     cotaGa4: gov.situacaoCotaGa4(),
@@ -271,7 +275,24 @@ export function sincronizar(origem = 'manual', opcoes = {}) {
 }
 
 /** Rodada automática do dia: sem senha do proxy (ou sem Google), não roda e deixa o aviso. */
+/** Leitura completa há menos disso: o horário automático é pulado (PR 82). OMNI_GOOGLE_INTERVALO_MIN muda. */
+export const INTERVALO_MINIMO_MS = Math.max(0, Number(process.env.OMNI_GOOGLE_INTERVALO_MIN ?? 60)) * 60 * 1000;
+
+/** Motivo para pular o horário automático (puro, para testar) */
+export function pularHorario(ultimaOk, agora = Date.now(), intervalo = INTERVALO_MINIMO_MS) {
+  const t = Date.parse(ultimaOk || '');
+  if (!intervalo || !Number.isFinite(t) || agora - t >= intervalo) return null;
+  const hora = new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  return `Horário pulado: o GA4 e o Tag Manager foram lidos por completo às ${hora}.`;
+}
+
 export function rodarAutomatica(opcoes = {}) {
+  const pular = estado.rodando ? null : pularHorario(estado.ultimaOk);
+  if (pular) {
+    estado.ultimoPulo = { em: new Date().toISOString(), motivo: pular };
+    console.log(`[GA4/GTM] ${pular}`);
+    return { iniciada: false, codigo: 'recente', motivo: pular };
+  }
   const r = sincronizar('automatica', opcoes);
   if (!r.iniciada && r.codigo === 'google') {
     estado.avisoAutomatica = `A sincronização automática não rodou: ${r.motivo}`;

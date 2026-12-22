@@ -1,3 +1,4 @@
+import { registrarUso } from '../../services/uso';
 /**
  * Mapa como contrato: o mapa de métricas em um formato estruturado e estável,
  * para exportar em JSON ou YAML. Tudo vem do inventário; nada é inventado.
@@ -185,6 +186,7 @@ function yamlInline(v: unknown, indent: number): string {
 }
 
 export function downloadText(content: string, filename: string, mime: string) {
+  registrarUso('exportar', filename);
   const blob = new Blob([content], { type: `${mime};charset=utf-8` });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

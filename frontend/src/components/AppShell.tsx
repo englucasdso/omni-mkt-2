@@ -180,6 +180,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="h-10 shrink-0" aria-hidden="true" />
         <footer className="fixed bottom-0 right-0 border-t border-omni-line bg-white/90 backdrop-blur-sm h-10 px-6 lg:px-8 flex justify-end items-center gap-3 text-[11.5px] font-ui text-omni-muted z-20 transition-[left] duration-200"
           style={{ left: 'var(--sidebar-width, 72px)' }}>
+          {/* PR 82: transparência sobre o registro de uso */}
+          <span className="mr-auto hidden md:inline">O uso do OMNI é registrado para melhorar a ferramenta.</span>
           <Link to="/contribuidores" className="text-omni-ink-secondary hover:text-omni-bordo hover:underline">Contribuidores</Link>
           <span className="text-omni-line" aria-hidden="true">|</span>
           <a

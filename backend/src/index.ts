@@ -20,6 +20,7 @@ import printsRoutes from "./routes/prints.routes";
 import credenciaisRoutes from "./routes/credenciais.routes";
 import ga4Routes from "./routes/ga4.routes";
 import governancaRoutes from "./routes/governanca.routes";
+import usoRoutes from "./routes/uso.routes";
 // @ts-ignore - módulo em JavaScript
 import { iniciarAgendamento as agendarGoogle } from "./integrations/ga4/sincronizacaoGoogle.js";
 // @ts-ignore - módulo em JavaScript
@@ -52,6 +53,7 @@ async function startServer() {
   app.use("/api", limitarPedidos());
   app.use("/api/acessos", accessRouter);
   app.use("/api/credenciais", credenciaisRoutes);
+  app.use("/api/uso", usoRoutes);
 
   app.use("/api", searchRoutes);
   app.use("/api/users", usersRoutes);

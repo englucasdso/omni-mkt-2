@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { registrarUso } from '../../services/uso';
 import { ChevronDown, Copy, Check, Download, ExternalLink, ImageOff, Loader2 } from 'lucide-react';
 import { Artifact, ScreenItem, SnippetItem } from '../../types';
 import { fetchInventory } from '../../services/api';
@@ -14,7 +15,7 @@ import { normalizarStatus, rotuloContagemStatus } from '../../utils/statusUtils'
 import { StatusCounts } from '../badges/StatusCounts';
 import { useNoArDoMapa, type NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { chaveEvento } from '../../domain/governanca/cruzamento';
-import { CelulaGa4, CelulaGtm, FaixaNoAr, LinksNoAr, QuadroNoAr } from './NoAr';
+import { CelulaGa4, CelulaGtm, FaixaNoAr, LinksNoAr, QuadroNoAr, BlocosDaTela } from './NoAr';
 import { BotaoLink, classeBotao } from '../ui/Botao';
 import { baixarRelatorioPdf } from '../../services/insights';
 import { ehEventoDeTela, eventosDaTela, htmlDoMapa, rodapeDoMapa, urlPrintServidor } from './pdfDoMapa';
@@ -311,7 +312,12 @@ export const MapSheetPage: React.FC = () => {
       .then((d) => {
         const found = d.resultados.find((a: Artifact) => String(a.id) === String(id));
         setTodos(d.resultados || []);
-        if (found) { setMap(found); setState('ok'); document.title = `${found.titulo} · OMNI`; } else setState('notfound');
+        if (found) {
+          setMap(found); setState('ok'); document.title = `${found.titulo} · OMNI`;
+          // PR 82: uso do OMNI
+          const tela = window.location.hash.match(/tela-(\d+)/)?.[1];
+          registrarUso('mapa', found.titulo, [found.produto, tela ? `Tela ${tela}` : ''].filter(Boolean).join(' · '));
+        } else setState('notfound');
       })
       .catch((e) => { setError(e?.message || 'Erro ao carregar a base.'); setState('error'); });
   }, [id, espaco]);
@@ -460,6 +466,10 @@ export const MapSheetPage: React.FC = () => {
                 <article id={`tela-${s.screen_index + 1}`} className="bg-white border border-omni-line rounded-2xl overflow-hidden scroll-mt-20 break-inside-avoid-page print:rounded-none print:border-x-0">
                   <div className="px-5 py-3.5 border-b border-omni-line flex flex-wrap gap-3 items-center">
                     <h3 className="flex-1 min-w-[120px] text-base font-bold text-omni-ink">Tela {s.screen_index + 1}</h3>
+                    {/* PR 82: no ar (todos os parâmetros juntos) e key event, ao lado dos status */}
+                    {noAr.estado === 'pronto' && noAr.temGa4 && noAr.porTela.get(s.screen_index) && (
+                      <BlocosDaTela noAr={noAr.porTela.get(s.screen_index)!} conferidas={noAr.resumo.conferencia ? (noAr.conferencia.get(s.screen_index) || []) : null} dias={noAr.diasCombinacoes} />
+                    )}
                     <OsBlocks screen={s} />
                   </div>
                   <div className="p-5 flex flex-wrap gap-5">
@@ -508,7 +518,7 @@ export const MapSheetPage: React.FC = () => {
                             </div>
                           )}
                           {noAr.porTela.get(s.screen_index) && (
-                            <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} conferidas={noAr.resumo.conferencia ? (noAr.conferencia.get(s.screen_index) || []) : null} dias={noAr.diasCombinacoes} />
+                            <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} conferidas={noAr.resumo.conferencia ? (noAr.conferencia.get(s.screen_index) || []) : null} dias={noAr.diasCombinacoes} avisoGa4={noAr.avisoGa4} />
                           )}
                         </div>
                       )}

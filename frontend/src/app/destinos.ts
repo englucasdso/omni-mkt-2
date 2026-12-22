@@ -50,6 +50,7 @@ export const DESTINOS: Destino[] = [
   {
     id: 'configuracoes', titulo: 'Configurações', visoes: [
       { id: 'acessos', rotulo: 'Acessos', subtitulo: 'Quem entra no OMNI e com qual papel.', adminOnly: true },
+      { id: 'uso', rotulo: 'Uso', subtitulo: 'Quem usou o OMNI e o que abriu. Só admin vê esta tela.', adminOnly: true },
       { id: 'ga4', rotulo: 'Integrações', subtitulo: 'A conta Google e o proxy que o OMNI usa para ler o GA4 e o Tag Manager.', localOnly: true },
     ],
   },
