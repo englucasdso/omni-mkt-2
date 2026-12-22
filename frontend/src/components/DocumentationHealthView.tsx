@@ -118,7 +118,7 @@ export const DocumentationHealthView: React.FC<Props> = ({ artifacts, staleDays,
           </button>
           )} subtitulo={product ? `Mapas de ${product} que pararam no meio do caminho: sem atualização há muito tempo e com telas que ainda não foram validadas.` : undefined} />
         ) : (<>
-        <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Governança › Documentação</nav>
+        <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Painel</nav>
         <div className="flex items-center gap-2">
           <h2 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">
             Saúde dos mapas{product ? `: ${product}` : ''}

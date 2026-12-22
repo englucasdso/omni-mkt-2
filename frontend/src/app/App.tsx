@@ -67,7 +67,7 @@ const TrilhasView = lazyView(() => import("../components/trilhas/TrilhasView").t
 const ConexoesCanvas = lazyView(() => import("../components/ConexoesCanvas").then((m) => m.ConexoesCanvas));
 const JourneysCanvas = lazyView(() => import("../components/JourneysCanvas").then((m) => m.JourneysCanvas));
 const MapDetailModal = lazyView(() => import("../components/MapDetailModal").then((m) => m.MapDetailModal));
-const ProductAnalysisView = lazyView(() => import("../components/ProductAnalysisView").then((m) => m.ProductAnalysisView));
+const ProdutosPastasView = lazyView(() => import("../components/ProdutosPastasView").then((m) => m.ProdutosPastasView));
 const ParameterAnalysisView = lazyView(() => import("../components/ParameterAnalysisView").then((m) => m.ParameterAnalysisView));
 const ContributorsView = lazyView(() => import("../components/ContributorsView").then((m) => m.ContributorsView));
 const ReceivedEventsView = lazyView(() => import("../components/governanca/ReceivedEventsView").then((m) => m.ReceivedEventsView));
@@ -1720,7 +1720,8 @@ export default function App() {
       onHomeClick={resetSearchSession}
       onNewSearch={resetSearchSession}
       lastSync={canSync ? (lastSync || serverLastSync) : serverLastSync}
-      onSyncClick={canSync ? () => startBackgroundSync() : undefined}
+      // PR 85: atualizar o Confluence fica só em Fontes (admin); o trilho não tem mais o botão
+      onSyncClick={undefined}
       syncAutomatica={confluenceAuto}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
@@ -2091,18 +2092,8 @@ export default function App() {
               className="produtos-container pb-20"
             >
               <ErrorBoundary area="a análise por produto">
-              <ProductAnalysisView 
-                artifacts={results}
-                onOpenMap={(art) => setDetailModalItem(art)}
-                onSelectProduct={(prod) => {
-                  setInventoryFilters(f => ({ ...f, produto: [prod] }));
-                  setAppState("inventory_table");
-                }}
-                searchTerm={productSearch}
-                onSearchChange={setProductSearch}
-                selectedSubproduto={productSubprodutoFilter}
-                onSubprodutoChange={setProductSubprodutoFilter}
-              />
+              {/* PR 85: Mapas › Produtos em pastas (era Painel › Produtos) */}
+              <ProdutosPastasView artifacts={results} busca={productSearch} onOpenMap={(art) => setDetailModalItem(art)} />
               </ErrorBoundary>
             </motion.section>
 </div></Congelada></TelaNaFrente.Provider>

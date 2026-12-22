@@ -8,7 +8,8 @@
  */
 
 /** Espaço reservado no fim da folha para o rodapé (mm), igual ao padding de baixo da .folha */
-const RODAPE_MM = 18;
+// PR 85: folga a mais (o PDF do servidor pode usar uma fonte um pouco maior que a do navegador)
+const RODAPE_MM = 27;
 const TITULO = (el: Element) => /^H[1-4]$/.test(el.tagName) || el.classList.contains('pn');
 
 /** Divide as folhas de um documento já desenhado (puro de DOM, para testar com qualquer documento). */

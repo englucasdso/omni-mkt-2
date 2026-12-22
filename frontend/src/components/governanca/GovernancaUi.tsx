@@ -141,22 +141,12 @@ const quandoFoi = (iso: string) => {
 };
 
 /**
- * Etiqueta da fonte: de onde vêm os dados e de quando é a base local.
- * O botão "Sincronizar GA4 e GTM" (para todo o time, dentro da cota) relê tudo no Google
- * e, no fim, chama onAtualizar para a tela ler a base nova. podeAtualizar={false} esconde o botão.
+ * PR 85: a etiqueta "Fonte: …" embaixo do título saiu (a propriedade já está no seletor do topo
+ * e o botão Fontes mostra quando cada fonte foi lida). O botão "Sincronizar GA4 e GTM" também saiu
+ * do topo: atualizar fica só em Fontes, para o admin. Fica só o aviso, quando houver (ex.: leitura antiga).
  */
-export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void; aviso?: string }> = ({
-  cor, nome, detalhe, guardadoEm, podeAtualizar, onAtualizar, aviso,
-}) => (
-  <div className="mt-3.5 flex items-center gap-2 flex-wrap">
-    <span className="inline-flex items-center gap-2 text-[12.5px] text-omni-ink-secondary bg-white border border-omni-line rounded-full px-3 py-1.5">
-      <span className="w-2 h-2 rounded-full" style={{ background: cor }} aria-hidden="true" />
-      Fonte: <b className="font-semibold text-omni-ink">{nome}</b> · {detalhe}
-      {guardadoEm && <> · atualizado {quandoFoi(guardadoEm)}</>}
-    </span>
-    {podeAtualizar !== false && onAtualizar && <SincronizarGoogle onConcluir={onAtualizar} />}
-    {aviso && <span className="basis-full text-[12px] text-[#B45309]">{aviso}</span>}
-  </div>
+export const Fonte: React.FC<{ cor: string; nome: string; detalhe: string; guardadoEm?: string; podeAtualizar?: boolean; atualizando?: boolean; onAtualizar?: () => void; aviso?: string }> = ({ aviso }) => (
+  aviso ? <p className="mt-3 text-[12px] text-[#B45309]">{aviso}</p> : null
 );
 
 const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });

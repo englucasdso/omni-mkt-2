@@ -13,7 +13,7 @@ import { PageHeader } from './PageHeader';
 interface Props {
   artifacts: Artifact[];
   onDrillDown: (label: string, ids: string[], target: 'cards' | 'inventario') => void;
-  /** Abre Governança › Documentos (onde os padrões são importados) */
+  /** Abre Conhecimento › Documentos (onde os padrões são importados) */
   onOpenDocuments: () => void;
 }
 
@@ -75,14 +75,14 @@ export const StandardsBaseView: React.FC<Props> = ({ artifacts, onDrillDown, onO
 
   const goDocs = (
     <button type="button" onClick={onOpenDocuments} className="font-semibold text-omni-bordo hover:underline cursor-pointer">
-      Governança › Documentos
+      Conhecimento › Documentos
     </button>
   );
 
   return (
     <div className="space-y-6 pb-16">
       {/* Cabeçalho */}
-      <PageHeader title="Padrões" caminho={['Governança', 'Documentação']}
+      <PageHeader title="Padrões" caminho={['Parâmetros']}
         subtitle={`Regras de parâmetros tiradas ${hasDocs ? `de ${fmt(docs.length)} ${docs.length === 1 ? 'documento importado' : 'documentos importados'}` : 'dos documentos importados'} do Confluence.`} />
 
       <div role="note" className="flex items-center gap-2.5 rounded-xl border border-omni-line bg-white px-4 py-2.5 text-sm text-omni-ink-secondary">

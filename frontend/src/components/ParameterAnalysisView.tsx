@@ -223,7 +223,7 @@ export const ParameterAnalysisView: React.FC<ParameterAnalysisViewProps> = ({
     <div className="space-y-6 animate-fade-in">
       <PageHeader 
         title="Parâmetros"
-        caminho={["Análises", "Parâmetros"]}
+        caminho={["Parâmetros", "Nos mapas"]}
         subtitle="As chaves e os valores usados nos códigos de disparo dos mapas."
       />
       <Segmento<'chave' | 'valor'> rotulo="Ver parâmetros por" valor={modo} onChange={setModo} opcoes={[{ id: 'chave', rotulo: 'Por chave' }, { id: 'valor', rotulo: 'Por valor' }]} />

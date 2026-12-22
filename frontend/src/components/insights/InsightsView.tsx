@@ -21,13 +21,13 @@ import { usePainelGovernanca } from './usePainelGovernanca';
 import { ViewSkeleton } from '../Skeleton';
 import { BlocoEvolucao, type Acao, type Indicador, type ResumoDocs } from './blocos';
 import {
-  ConversoesEnxutas, CtasEnxutos, DocumentacaoEResponsaveis, FaixaIndicadores, Ga4ETagManager, MapaDeCalor, OndeAgirEnxuto,
+  ConversoesEnxutas, CtasEnxutos, DocumentacaoEResponsaveis, FaixaIndicadores, Ga4ETagManager, OndeAgirEnxuto,
   Recolhivel, ResumoRecolhivel, StatusEmBarra, TabelaProdutos, type QuemAgir,
 } from './blocosEnxutos';
 import { ExportarRelatorio, type OpcoesRelatorio } from './ExportarRelatorio';
 import { csvCtas, relatorioCtas } from './relatorio';
 import { relatorioCompleto, type ConversaoRelatorio, type MapaAtencao } from './relatorioCompleto';
-import { ehEventoDoGa4, mediaDiaria, parte, totaisDoRelatorio } from '../../domain/insights/relatorio';
+import { ehEventoDoGa4, eventosComStatus, mediaDiaria, totaisDoRelatorio, validadosDe } from '../../domain/insights/relatorio';
 import { analyzeDocumentationHealth, DEFAULT_HEALTH_THRESHOLDS, HEALTH_KIND_LABEL } from '../../domain/health/documentationHealth';
 import { normalizarStatus } from '../../utils/statusUtils';
 
@@ -36,7 +36,7 @@ export type DrillTarget = 'cards' | 'inventario';
 /* ---------------- Blocos e o painel de cada pessoa ---------------- */
 
 // PR 83: Painel enxuto. À vista: resumo, visão geral, onde agir, status e por produto; o resto fica em "Detalhes", recolhido.
-type IdBloco = 'resumo' | 'indicadores' | 'ondeAgir' | 'status' | 'produtos' | 'calor' | 'conversoes' | 'ga4gtm' | 'ctas' | 'documentacao' | 'evolucao';
+type IdBloco = 'resumo' | 'indicadores' | 'ondeAgir' | 'status' | 'produtos' | 'conversoes' | 'ga4gtm' | 'ctas' | 'documentacao' | 'evolucao';
 type Largura = 'inteira' | 'larga' | 'estreita' | 'metade';
 
 const CATALOGO: { id: IdBloco; titulo: string; secao: string | null; largura: Largura }[] = [
@@ -45,7 +45,6 @@ const CATALOGO: { id: IdBloco; titulo: string; secao: string | null; largura: La
   { id: 'ondeAgir', titulo: 'Onde agir primeiro', secao: 'Visão geral', largura: 'larga' },
   { id: 'status', titulo: 'Status das telas', secao: 'Visão geral', largura: 'estreita' },
   { id: 'produtos', titulo: 'Por produto', secao: 'Por produto', largura: 'inteira' },
-  { id: 'calor', titulo: 'Mapa de calor', secao: 'Detalhes', largura: 'inteira' },
   { id: 'conversoes', titulo: 'Eventos de conversão', secao: 'Detalhes', largura: 'inteira' },
   { id: 'ga4gtm', titulo: 'GA4 e Tag Manager', secao: 'Detalhes', largura: 'inteira' },
   { id: 'ctas', titulo: 'CTAs', secao: 'Detalhes', largura: 'inteira' },
@@ -130,6 +129,8 @@ export const InsightsView: React.FC<{
   const mapas = useMemo(() => medir('Painel: números dos mapas', () => calcularPainelMapas(doFiltro, gov.cobertos)), [doFiltro, gov.cobertos]);
   const mapasTodos = useMemo(() => (filtrado ? calcularPainelMapas(artifacts, gov.cobertos) : mapas), [filtrado, artifacts, gov.cobertos, mapas]);
   const ctas = useMemo(() => medir('Painel: levantamento de CTAs', () => levantamentoDeCtas(doFiltro)), [doFiltro]);
+  // PR 85: números em eventos (disparos) e mapas 100% homologados, a mesma régua da tabela Por produto
+  const totaisPainel = useMemo(() => totaisDoRelatorio(doFiltro, 'produto', ctas?.ocorrencias || []), [doFiltro, ctas]);
   // Antes era recalculado a cada desenho da tela, com a base inteira (PR 69)
   const temCtas = useMemo(() => (!filtrado ? Boolean(ctas) : Boolean(levantamentoDeCtas(artifacts))), [artifacts, filtrado, ctas]);
 
@@ -187,8 +188,8 @@ export const InsightsView: React.FC<{
     botao: 'Abrir a Governança', onClick: ir(ROUTES.tags),
   };
   const indicadores: Indicador[] = [
-    { chave: 'homologacao', titulo: 'Homologação', valor: mapas.totalTelas ? mapas.homologacao : null, variacao: v.homologacao,
-      detalhe: `${plural(mapas.homologados.length, 'mapa', 'mapas')} de ${fmt(mapas.totalMapas)} 100% homologados`,
+    { chave: 'homologacao', titulo: 'Validados', valor: totaisPainel.eventos ? validadosDe(totaisPainel) : null, variacao: v.homologacao,
+      detalhe: `${fmt(totaisPainel.eventosStatus.VALIDADO)} de ${fmt(eventosComStatus(totaisPainel))} eventos · ${plural(totaisPainel.mapasHomologados, 'mapa', 'mapas')} 100% homologados`,
       serie: filtrado ? [] : serieRecente(historico, (f) => f.homologacao), onClick: () => abrir('Mapas homologados', mapas.homologados) },
     { chave: 'migracao', titulo: 'Mapas em GA4', valor: mapas.ga4Ids.length + mapas.legadoIds.length ? mapas.migracaoGa4 : null, variacao: v.migracao,
       detalhe: `${plural(mapas.legadoIds.length, 'mapa ainda', 'mapas ainda')} em Universal Analytics`,
@@ -207,6 +208,8 @@ export const InsightsView: React.FC<{
 
   const queda = gov.quedas[0];
   const resumo = montarResumo({
+    validadosEventos: totaisPainel.eventos ? validadosDe(totaisPainel) : null,
+    correcaoEventos: Object.fromEntries(totaisPainel.grupos.map((g) => [g.nome, g.eventosStatus['CORREÇÃO']])),
     mapas, variacaoHomologacao: v.homologacao, variacaoMigracao: v.migracao, produto: produtoFiltro || undefined,
     conversaoEmQueda: queda ? { nome: queda.nome, texto: queda.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(queda.variacao || 0)}% na última semana` } : null,
     tagsSemMapa: gov.tagsSemMapa.length,
@@ -290,6 +293,8 @@ export const InsightsView: React.FC<{
     }));
     const quedaRecorte = gov.quedas.find((c) => personalizado(c) && doRecorte(c.mapas));
     const texto = o.resumo ? montarResumo({
+      validadosEventos: totais.eventos ? validadosDe(totais) : null,
+      correcaoEventos: um ? { [um]: totais.eventosStatus['CORREÇÃO'] } : Object.fromEntries(totais.grupos.map((g) => [g.nome, g.eventosStatus['CORREÇÃO']])),
       mapas: m, variacaoHomologacao: o.produtos.length ? null : v.homologacao, variacaoMigracao: o.produtos.length ? null : v.migracao, produto: um || undefined,
       conversaoEmQueda: quedaRecorte ? { nome: quedaRecorte.nome, texto: quedaRecorte.situacao.texto === 'Parou de chegar' ? 'parou de chegar nos últimos dias' : `caiu ${Math.abs(quedaRecorte.variacao || 0)}% na última semana` } : null,
       tagsSemMapa: o.produtos.length ? null : gov.tagsSemMapa.length,
@@ -378,7 +383,6 @@ export const InsightsView: React.FC<{
     return variacao30Dias(historico, atual ? atual.homologacao : null, (f) => f.produtos?.[nome]?.homologacao);
   };
   /* ---- Painel enxuto (PR 83): números dos blocos novos ---- */
-  const totaisPainel = useMemo(() => totaisDoRelatorio(doFiltro, 'produto', ctas?.ocorrencias || []), [doFiltro, ctas]);
   const idsDoProduto = useCallback((nome: string) => mapas.produtos.find((p) => p.nome === nome)?.ids || [], [mapas.produtos]);
   // Só eventos personalizados (os do GA4, como session_start e view_item, ficam fora)
   const personalizadoGa4 = (c: { nome: string; padrao: boolean }) => !c.padrao && !ehEventoDoGa4(c.nome);
@@ -397,14 +401,12 @@ export const InsightsView: React.FC<{
   const caidasPainel = conversoesPainel.filter((c) => c.situacao.aba === 'queda').length;
   const resumoCurto = (
     <>
-      {mapas.homologacao}% das telas validadas · {mapas.migracaoGa4}% dos mapas em GA4
+      {validadosDe(totaisPainel)}% dos eventos validados · {mapas.migracaoGa4}% dos mapas em GA4
       {caidasPainel > 0 && <> · <span className="text-[#B45309]">{caidasPainel} {caidasPainel === 1 ? 'conversão caiu' : 'conversões caíram'}</span></>}
     </>
   );
   const semGa4Texto = gov.ga4.estado === 'pronto' ? undefined : gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : 'Sem leitura do GA4 agora. Veja em Fontes, no topo.';
-  const maiorCorrecao = [...totaisPainel.grupos].sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO']).slice(0, 2).filter((g) => g.status['CORREÇÃO'] > 0);
   const resumoDe: Record<string, React.ReactNode> = {
-    calor: `${plural(totaisPainel.grupos.length, 'produto', 'produtos')} × status das telas${maiorCorrecao.length ? ` · a correção se concentra em ${maiorCorrecao.map((g) => g.nome).join(' e ')}` : ''}`,
     conversoes: semGa4Texto || <>{plural(conversoesPainel.length, 'key event', 'key events')} em {plural(new Set(conversoesPainel.map((c) => c.propriedadeId)).size, 'propriedade', 'propriedades')}{caidasPainel > 0 && <> · <span className="text-[#B45309]">{caidasPainel} {caidasPainel === 1 ? 'caiu ou parou' : 'caíram ou pararam'}</span></>}</>,
     ga4gtm: [
       gov.porTela ? `${fmt(gov.porTela.telasNoAr)} de ${fmt(gov.porTela.telas)} telas no ar` : '',
@@ -425,9 +427,8 @@ export const InsightsView: React.FC<{
       case 'resumo': return <ResumoRecolhivel texto={resumo} curto={resumoCurto} mes={MESES_LONGOS[hoje.getMonth()]} produto={produtoFiltro || undefined} />;
       case 'indicadores': return <FaixaIndicadores itens={indicadores} />;
       case 'ondeAgir': return <OndeAgirEnxuto acoes={acoes} />;
-      case 'status': return <StatusEmBarra mapas={mapas} abrir={abrir} />;
+      case 'status': return <StatusEmBarra mapas={mapas} totais={totaisPainel} abrir={abrir} />;
       case 'produtos': return <TabelaProdutos totais={totaisPainel} idsDoProduto={idsDoProduto} abrir={abrir} />;
-      case 'calor': return detalhe(<MapaDeCalor totais={totaisPainel} />);
       case 'conversoes': return detalhe(<ConversoesEnxutas linhas={conversoesPainel} semGa4={semGa4Texto} irConversoes={ir(ROUTES.conversoes)} />);
       case 'ga4gtm': return detalhe(<Ga4ETagManager gov={gov} foraDoMapa={foraPainel} irRecebidos={ir(ROUTES.recebidos)} irTags={ir(ROUTES.tags)} />);
       case 'ctas': return detalhe(<CtasEnxutos ctas={ctas} irParametros={ir(`${ROUTES.parametros_analise}?modo=valor`)} />);
@@ -446,7 +447,7 @@ export const InsightsView: React.FC<{
 
   return (
     <div className={`w-full min-w-0 ${editando ? 'lg:pr-[320px]' : ''}`}>
-      <PageHeader title="Insights" caminho={['Análises', 'Insights']}
+      <PageHeader title="Insights" caminho={['Painel', 'Visão geral']}
         subtitle={editando ? 'Personalizando: arraste os blocos, tire o que não usa e adicione o que falta. Fica salvo só para você.' : 'Como está a mensuração do banco: o que está documentado, o que está no ar e onde agir primeiro.'} />
       <AcoesDoTopo>
         {editando ? (
@@ -467,12 +468,13 @@ export const InsightsView: React.FC<{
         <>
           <h2 className="mt-6 mb-2.5 text-[12.5px] font-semibold text-omni-muted">Números da base</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-            <NumeroDaBase icone={LayoutGrid} rotulo="Mapas" valor={fmt(mapas.totalMapas)} detalhe={`${fmt(mapas.homologados.length)} 100% homologados`} />
-            <NumeroDaBase icone={Smartphone} rotulo="Telas" valor={fmt(mapas.totalTelas)} detalhe={`${fmt(mapas.status.VALIDADO)} validadas`} />
-            <NumeroDaBase icone={Code} rotulo="Disparos" valor={fmt(disparos)} detalhe="documentados nos mapas" />
+            {/* PR 85: em eventos (disparos), não em telas */}
+            <NumeroDaBase icone={LayoutGrid} rotulo="Mapas" valor={fmt(totaisPainel.mapas)} detalhe={`${fmt(totaisPainel.mapasHomologados)} 100% homologados`} />
+            <NumeroDaBase icone={Code} rotulo="Eventos" valor={fmt(totaisPainel.eventos)} detalhe="disparos documentados nos mapas" />
+            <NumeroDaBase icone={Smartphone} rotulo="Validados" valor={fmt(totaisPainel.eventosStatus.VALIDADO)} detalhe={`${validadosDe(totaisPainel)}% dos eventos`} />
             {gov.porTela
-              ? <NumeroDaBase icone={Activity} rotulo="Telas no ar" valor={fmt(gov.porTela.telasNoAr)} detalhe={`de ${fmt(gov.porTela.telas)}, conferidas no GA4`} />
-              : <NumeroDaBase icone={Activity} rotulo="Eventos no ar" valor={gov.eventosNoAr === null ? '—' : fmt(gov.eventosNoAr)} detalhe={gov.eventosNoAr === null ? 'sem leitura do GA4' : `no GA4 em ${gov.ga4.dias} dias`} />}
+              ? <NumeroDaBase icone={Activity} rotulo="No ar" valor={fmt(gov.porTela.telasNoAr)} detalhe={`de ${fmt(gov.porTela.telas)} conferidos no GA4`} />
+              : <NumeroDaBase icone={Activity} rotulo="No ar" valor={gov.eventosNoAr === null ? '—' : fmt(gov.eventosNoAr)} detalhe={gov.eventosNoAr === null ? 'sem leitura do GA4' : `no GA4 em ${gov.ga4.dias} dias`} />}
             <NumeroDaBase icone={Tag} rotulo="Tags Custom Event" valor={gov.gtm.estado === 'pronto' ? fmt(gov.tagsCustom) : '—'} detalhe={gov.gtm.estado === 'pronto' ? `em ${plural(gov.gtm.conteineres.length, 'contêiner', 'contêineres')}` : 'sem leitura do Tag Manager'} />
             <NumeroDaBase icone={Layers} rotulo="Produtos" valor={fmt(produtosRecorte.produtos)} detalhe={plural(produtosRecorte.subprodutos, 'subproduto', 'subprodutos')} />
           </div>

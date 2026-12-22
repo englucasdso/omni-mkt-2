@@ -25,6 +25,10 @@ export interface GrupoRelatorio {
   mapasGa4: number;
   mapasClassificados: number;
   mapasLegado: number;
+  /** PR 85: eventos (disparos documentados) por status da tela em que estão */
+  eventosStatus: Record<OfficialStatus, number>;
+  /** PR 85: mapas com todos os eventos validados (100% homologados) */
+  mapasHomologados: number;
 }
 
 export interface TotaisRelatorio extends GrupoRelatorio {
@@ -36,6 +40,7 @@ export interface TotaisRelatorio extends GrupoRelatorio {
 const vazio = (nome: string): GrupoRelatorio => ({
   nome, mapas: 0, telas: 0, status: { VALIDADO: 0, 'CORREÇÃO': 0, NOVO: 0, EXCLUIR: 0, DESCONTINUAR: 0 },
   eventos: 0, ctas: 0, mapasGa4: 0, mapasClassificados: 0, mapasLegado: 0,
+  eventosStatus: { VALIDADO: 0, 'CORREÇÃO': 0, NOVO: 0, EXCLUIR: 0, DESCONTINUAR: 0 }, mapasHomologados: 0,
 });
 
 function somar(alvo: GrupoRelatorio, art: Artifact) {
@@ -43,11 +48,14 @@ function somar(alvo: GrupoRelatorio, art: Artifact) {
   const classe = resolveMeasurementClass(art);
   if (classe === 'GA4') { alvo.mapasGa4 += 1; alvo.mapasClassificados += 1; }
   if (classe === 'GA3' || classe === 'HIBRIDO') { alvo.mapasLegado += 1; alvo.mapasClassificados += 1; }
+  let telasDoMapa = 0, validadas = 0;
   for (const tela of art.screens || []) {
     const st = normalizarStatus(tela.status);
-    if (st) { alvo.status[st] += 1; alvo.telas += 1; }
-    alvo.eventos += (tela.snippets || []).length;
+    const n = (tela.snippets || []).length;
+    if (st) { alvo.status[st] += 1; alvo.telas += 1; alvo.eventosStatus[st] += n; telasDoMapa += 1; if (st === 'VALIDADO') validadas += 1; }
+    alvo.eventos += n;
   }
+  if (telasDoMapa > 0 && validadas === telasDoMapa) alvo.mapasHomologados += 1;
 }
 
 const nomeProduto = (a: Artifact) => String(a.produto || '').trim() || 'Sem produto';
@@ -99,6 +107,10 @@ export function totaisDoRelatorio(mapas: Artifact[], por: 'produto' | 'subprodut
 /** % arredondado; 0 quando não há base */
 export const parte = (n: number, de: number) => (de > 0 ? Math.round((n / de) * 100) : 0);
 export const homologacaoDe = (g: GrupoRelatorio) => parte(g.status.VALIDADO, g.telas);
+/** PR 85: total de eventos com status (base das % por status) */
+export const eventosComStatus = (g: GrupoRelatorio) => Object.values(g.eventosStatus).reduce((a, b) => a + b, 0);
+/** PR 85: % dos eventos com status Validado */
+export const validadosDe = (g: GrupoRelatorio) => parte(g.eventosStatus.VALIDADO, eventosComStatus(g));
 export const ga4De = (g: GrupoRelatorio) => parte(g.mapasGa4, g.mapasClassificados);
 
 /** Média por dia dos últimos 7 dias de uma série diária */

@@ -304,36 +304,7 @@ export const AppSidebar: React.FC<AppSidebarProps> = ({
           <div className="flex-1" />
           <div className="mx-3 h-px bg-white/15 my-2" aria-hidden="true" />
 
-          {onSyncClick ? (
-            <button
-              type="button"
-              onClick={() => { onSyncClick(); if (onCloseMobile) onCloseMobile(); }}
-              aria-label={`Atualizar do Confluence. Última: ${syncLabel}. ${dicaSync}`}
-              title={dicaSync || undefined}
-              className={`${railBtn(false)} relative`}
-            >
-              {pontoAviso}
-              <RefreshCw className="w-5 h-5 shrink-0" />
-              <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
-                <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizar</span>
-                <span className={`text-[10.5px] whitespace-nowrap ${avisoAuto ? 'text-[#FCD34D]' : 'text-white/60'}`}>{avisoAuto ? 'Automática não rodou' : syncLabel}</span>
-              </span>
-            </button>
-          ) : (
-            <div
-              tabIndex={0}
-              aria-label={`Dados atualizados em ${syncLabel}. ${dicaSync}`}
-              title={dicaSync || undefined}
-              className="group relative w-full h-11 rounded-xl flex items-center gap-3 px-[18px] overflow-hidden text-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-            >
-              {pontoAviso}
-              <Clock className="w-5 h-5 shrink-0" />
-              <span className={`flex flex-col items-start leading-tight transition-opacity duration-150 ${railOpen ? 'opacity-100' : 'opacity-0'}`}>
-                <span className="text-[13.5px] font-ui font-medium whitespace-nowrap">Atualizado</span>
-                <span className="text-[10.5px] text-white/60 whitespace-nowrap">{syncLabel}</span>
-              </span>
-            </div>
-          )}
+          {/* PR 85: atualizar e a data da última leitura ficam no botão Fontes, no topo */}
 
           {SETTINGS_AREA.groups[0].items.some(permitido) && renderAreaButton(SETTINGS_AREA)}
 
