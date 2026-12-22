@@ -19,14 +19,15 @@ import { fetchDocuments } from '../../services/api';
 import { fetchHistoricoInsights, registrarFotoInsights } from '../../services/insights';
 import { usePainelGovernanca } from './usePainelGovernanca';
 import { ViewSkeleton } from '../Skeleton';
+import { BlocoEvolucao, type Acao, type Indicador, type ResumoDocs } from './blocos';
 import {
-  BlocoConteineres, BlocoConversoes, BlocoCtas, BlocoDocumentacao, BlocoEvolucao, BlocoForaDoMapa, BlocoIndicadores, BlocoOndeAgir,
-  BlocoPlacar, BlocoResumo, BlocoStatus, type Acao, type Indicador, type ResumoDocs,
-} from './blocos';
+  ConversoesEnxutas, CtasEnxutos, DocumentacaoEResponsaveis, FaixaIndicadores, Ga4ETagManager, MapaDeCalor, OndeAgirEnxuto,
+  Recolhivel, ResumoRecolhivel, StatusEmBarra, TabelaProdutos, type QuemAgir,
+} from './blocosEnxutos';
 import { ExportarRelatorio, type OpcoesRelatorio } from './ExportarRelatorio';
 import { csvCtas, relatorioCtas } from './relatorio';
 import { relatorioCompleto, type ConversaoRelatorio, type MapaAtencao } from './relatorioCompleto';
-import { ehEventoDoGa4, mediaDiaria, totaisDoRelatorio } from '../../domain/insights/relatorio';
+import { ehEventoDoGa4, mediaDiaria, parte, totaisDoRelatorio } from '../../domain/insights/relatorio';
 import { analyzeDocumentationHealth, DEFAULT_HEALTH_THRESHOLDS, HEALTH_KIND_LABEL } from '../../domain/health/documentationHealth';
 import { normalizarStatus } from '../../utils/statusUtils';
 
@@ -34,27 +35,29 @@ export type DrillTarget = 'cards' | 'inventario';
 
 /* ---------------- Blocos e o painel de cada pessoa ---------------- */
 
-type IdBloco = 'resumo' | 'indicadores' | 'ondeAgir' | 'status' | 'placar' | 'evolucao' | 'conversoes' | 'foraDoMapa' | 'conteineres' | 'ctas' | 'documentacao';
+// PR 83: Painel enxuto. À vista: resumo, visão geral, onde agir, status e por produto; o resto fica em "Detalhes", recolhido.
+type IdBloco = 'resumo' | 'indicadores' | 'ondeAgir' | 'status' | 'produtos' | 'calor' | 'conversoes' | 'ga4gtm' | 'ctas' | 'documentacao' | 'evolucao';
 type Largura = 'inteira' | 'larga' | 'estreita' | 'metade';
 
 const CATALOGO: { id: IdBloco; titulo: string; secao: string | null; largura: Largura }[] = [
   { id: 'resumo', titulo: 'Resumo do mês', secao: null, largura: 'inteira' },
-  { id: 'indicadores', titulo: 'Indicadores de gestão', secao: 'Visão geral', largura: 'inteira' },
+  { id: 'indicadores', titulo: 'Visão geral', secao: 'Visão geral', largura: 'inteira' },
   { id: 'ondeAgir', titulo: 'Onde agir primeiro', secao: 'Visão geral', largura: 'larga' },
   { id: 'status', titulo: 'Status das telas', secao: 'Visão geral', largura: 'estreita' },
-  { id: 'placar', titulo: 'Placar por produto', secao: 'Placar por produto', largura: 'inteira' },
-  { id: 'evolucao', titulo: 'Evolução', secao: 'Tendência', largura: 'metade' },
-  { id: 'conversoes', titulo: 'Eventos de conversão', secao: 'Tendência', largura: 'metade' },
-  { id: 'foraDoMapa', titulo: 'Chegam no GA4 sem mapa', secao: 'No ar: GA4 e Tag Manager', largura: 'metade' },
-  { id: 'conteineres', titulo: 'Contêineres do Tag Manager', secao: 'No ar: GA4 e Tag Manager', largura: 'metade' },
-  { id: 'ctas', titulo: 'CTAs mais documentados', secao: 'Parâmetros e documentação', largura: 'metade' },
-  { id: 'documentacao', titulo: 'Documentação do time', secao: 'Parâmetros e documentação', largura: 'metade' },
+  { id: 'produtos', titulo: 'Por produto', secao: 'Por produto', largura: 'inteira' },
+  { id: 'calor', titulo: 'Mapa de calor', secao: 'Detalhes', largura: 'inteira' },
+  { id: 'conversoes', titulo: 'Eventos de conversão', secao: 'Detalhes', largura: 'inteira' },
+  { id: 'ga4gtm', titulo: 'GA4 e Tag Manager', secao: 'Detalhes', largura: 'inteira' },
+  { id: 'ctas', titulo: 'CTAs', secao: 'Detalhes', largura: 'inteira' },
+  { id: 'documentacao', titulo: 'Documentação e responsáveis', secao: 'Detalhes', largura: 'inteira' },
+  { id: 'evolucao', titulo: 'Evolução', secao: 'Detalhes', largura: 'inteira' },
 ];
 const PADRAO: IdBloco[] = CATALOGO.map((b) => b.id);
 const INFO = Object.fromEntries(CATALOGO.map((b) => [b.id, b])) as Record<IdBloco, (typeof CATALOGO)[number]>;
 const COLUNAS: Record<Largura, string> = { inteira: 'lg:col-span-12', larga: 'lg:col-span-7', estreita: 'lg:col-span-5', metade: 'lg:col-span-6' };
 
-const chavePainel = (email: string | null | undefined) => `omni.insights.painel:${(email || 'local').toLowerCase()}`;
+// v2 (PR 83): blocos novos; o painel personalizado antigo volta ao padrão uma vez
+const chavePainel = (email: string | null | undefined) => `omni.insights.painel.v2:${(email || 'local').toLowerCase()}`;
 function lerPainel(chave: string): IdBloco[] {
   try {
     const v = JSON.parse(localStorage.getItem(chave) || 'null');
@@ -187,7 +190,7 @@ export const InsightsView: React.FC<{
     { chave: 'homologacao', titulo: 'Homologação', valor: mapas.totalTelas ? mapas.homologacao : null, variacao: v.homologacao,
       detalhe: `${plural(mapas.homologados.length, 'mapa', 'mapas')} de ${fmt(mapas.totalMapas)} 100% homologados`,
       serie: filtrado ? [] : serieRecente(historico, (f) => f.homologacao), onClick: () => abrir('Mapas homologados', mapas.homologados) },
-    { chave: 'migracao', titulo: 'Migração para GA4', valor: mapas.ga4Ids.length + mapas.legadoIds.length ? mapas.migracaoGa4 : null, variacao: v.migracao,
+    { chave: 'migracao', titulo: 'Mapas em GA4', valor: mapas.ga4Ids.length + mapas.legadoIds.length ? mapas.migracaoGa4 : null, variacao: v.migracao,
       detalhe: `${plural(mapas.legadoIds.length, 'mapa ainda', 'mapas ainda')} em Universal Analytics`,
       serie: filtrado ? [] : serieRecente(historico, (f) => f.migracaoGa4), onClick: () => abrir('Mapas com Universal Analytics', mapas.legadoIds) },
     { chave: 'tags', titulo: 'Tags documentadas', valor: gov.tagsDocumentadas, variacao: v.tags,
@@ -374,19 +377,62 @@ export const InsightsView: React.FC<{
     const atual = mapasTodos.produtos.find((p) => p.nome === nome);
     return variacao30Dias(historico, atual ? atual.homologacao : null, (f) => f.produtos?.[nome]?.homologacao);
   };
+  /* ---- Painel enxuto (PR 83): números dos blocos novos ---- */
+  const totaisPainel = useMemo(() => totaisDoRelatorio(doFiltro, 'produto', ctas?.ocorrencias || []), [doFiltro, ctas]);
+  const idsDoProduto = useCallback((nome: string) => mapas.produtos.find((p) => p.nome === nome)?.ids || [], [mapas.produtos]);
+  // Só eventos personalizados (os do GA4, como session_start e view_item, ficam fora)
+  const personalizadoGa4 = (c: { nome: string; padrao: boolean }) => !c.padrao && !ehEventoDoGa4(c.nome);
+  const conversoesPainel = useMemo(() => gov.conversoes.filter(personalizadoGa4), [gov.conversoes]);
+  const foraPainel = useMemo(() => gov.foraDoMapa.filter(personalizadoGa4).sort((a, b) => mediaDiaria(b.serie) - mediaDiaria(a.serie)), [gov.foraDoMapa]);
+  const quemAgir: QuemAgir[] = useMemo(() => {
+    const quem = new Map<string, QuemAgir>();
+    for (const i of analyzeDocumentationHealth(doFiltro, DEFAULT_HEALTH_THRESHOLDS).items) {
+      const k = i.responsavel && i.responsavel !== '-' ? i.responsavel : 'Sem responsável';
+      const q = quem.get(k) || { nome: k, mapas: 0, correcaoEsquecida: 0 };
+      q.mapas += 1; if (i.kind === 'CORRECAO_ESQUECIDA') q.correcaoEsquecida += 1;
+      quem.set(k, q);
+    }
+    return [...quem.values()].sort((a, b) => b.correcaoEsquecida - a.correcaoEsquecida || b.mapas - a.mapas);
+  }, [doFiltro]);
+  const caidasPainel = conversoesPainel.filter((c) => c.situacao.aba === 'queda').length;
+  const resumoCurto = (
+    <>
+      {mapas.homologacao}% das telas validadas · {mapas.migracaoGa4}% dos mapas em GA4
+      {caidasPainel > 0 && <> · <span className="text-[#B45309]">{caidasPainel} {caidasPainel === 1 ? 'conversão caiu' : 'conversões caíram'}</span></>}
+    </>
+  );
+  const semGa4Texto = gov.ga4.estado === 'pronto' ? undefined : gov.ga4.estado === 'carregando' ? 'Lendo o GA4…' : 'Sem leitura do GA4 agora. Veja em Fontes, no topo.';
+  const maiorCorrecao = [...totaisPainel.grupos].sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO']).slice(0, 2).filter((g) => g.status['CORREÇÃO'] > 0);
+  const resumoDe: Record<string, React.ReactNode> = {
+    calor: `${plural(totaisPainel.grupos.length, 'produto', 'produtos')} × status das telas${maiorCorrecao.length ? ` · a correção se concentra em ${maiorCorrecao.map((g) => g.nome).join(' e ')}` : ''}`,
+    conversoes: semGa4Texto || <>{plural(conversoesPainel.length, 'key event', 'key events')} em {plural(new Set(conversoesPainel.map((c) => c.propriedadeId)).size, 'propriedade', 'propriedades')}{caidasPainel > 0 && <> · <span className="text-[#B45309]">{caidasPainel} {caidasPainel === 1 ? 'caiu ou parou' : 'caíram ou pararam'}</span></>}</>,
+    ga4gtm: [
+      gov.porTela ? `${fmt(gov.porTela.telasNoAr)} de ${fmt(gov.porTela.telas)} telas no ar` : '',
+      gov.ga4.estado === 'pronto' ? plural(foraPainel.length, 'evento sem mapa', 'eventos sem mapa') : '',
+      gov.gtm.estado === 'pronto' ? plural(gov.tagsSemMapa.length, 'tag sem mapa', 'tags sem mapa') : '',
+    ].filter(Boolean).join(' · ') || 'Sem leitura do GA4 e do Tag Manager agora',
+    ctas: ctas ? `${plural(ctas.distintos, 'CTA documentado', 'CTAs documentados')} · ${fmt(ctas.paraPadronizar.length)} escritos de outro jeito` : 'Nenhum mapa usa element_name',
+    documentacao: [
+      docs ? `${plural(docs.vencidos.length, 'documento com revisão vencida', 'documentos com revisão vencida')}` : '',
+      `${plural(quemAgir.filter((q) => q.correcaoEsquecida > 0).length, 'responsável', 'responsáveis')} com correção esquecida`,
+    ].filter(Boolean).join(' · '),
+    evolucao: historico.length >= 2 ? `homologação e mapas em GA4, desde ${new Date(historico[0].data).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}` : 'o histórico começou agora',
+  };
+
   const bloco = (id: IdBloco): React.ReactNode => {
+    const detalhe = (filho: React.ReactNode) => <Recolhivel id={id} titulo={INFO[id].titulo} resumo={resumoDe[id]}>{filho}</Recolhivel>;
     switch (id) {
-      case 'resumo': return <BlocoResumo texto={resumo} mes={MESES_LONGOS[hoje.getMonth()]} produto={produtoFiltro || undefined} />;
-      case 'indicadores': return <BlocoIndicadores itens={indicadores} />;
-      case 'ondeAgir': return <BlocoOndeAgir acoes={acoes} />;
-      case 'status': return <BlocoStatus mapas={mapas} abrir={abrir} />;
-      case 'placar': return <BlocoPlacar produtos={mapas.produtos} variacaoDe={variacaoProduto} comGa4={gov.ga4.estado === 'pronto'} abrir={abrir} />;
-      case 'evolucao': return <BlocoEvolucao historico={historico} />;
-      case 'conversoes': return <BlocoConversoes gov={gov} irGovernanca={ir(ROUTES.recebidos)} />;
-      case 'foraDoMapa': return <BlocoForaDoMapa gov={gov} irRecebidos={ir(ROUTES.recebidos)} irGovernanca={ir(ROUTES.recebidos)} />;
-      case 'conteineres': return <BlocoConteineres gov={gov} irTags={ir(ROUTES.tags)} irGovernanca={ir(ROUTES.tags)} />;
-      case 'ctas': return <BlocoCtas ctas={ctas} irParametros={ir(`${ROUTES.parametros_analise}?modo=valor`)} />;
-      case 'documentacao': return <BlocoDocumentacao docs={docs} erro={docsErro} irDocumentos={ir(ROUTES.documentos)} />;
+      case 'resumo': return <ResumoRecolhivel texto={resumo} curto={resumoCurto} mes={MESES_LONGOS[hoje.getMonth()]} produto={produtoFiltro || undefined} />;
+      case 'indicadores': return <FaixaIndicadores itens={indicadores} />;
+      case 'ondeAgir': return <OndeAgirEnxuto acoes={acoes} />;
+      case 'status': return <StatusEmBarra mapas={mapas} abrir={abrir} />;
+      case 'produtos': return <TabelaProdutos totais={totaisPainel} idsDoProduto={idsDoProduto} abrir={abrir} />;
+      case 'calor': return detalhe(<MapaDeCalor totais={totaisPainel} />);
+      case 'conversoes': return detalhe(<ConversoesEnxutas linhas={conversoesPainel} semGa4={semGa4Texto} irConversoes={ir(ROUTES.conversoes)} />);
+      case 'ga4gtm': return detalhe(<Ga4ETagManager gov={gov} foraDoMapa={foraPainel} irRecebidos={ir(ROUTES.recebidos)} irTags={ir(ROUTES.tags)} />);
+      case 'ctas': return detalhe(<CtasEnxutos ctas={ctas} irParametros={ir(`${ROUTES.parametros_analise}?modo=valor`)} />);
+      case 'documentacao': return detalhe(<DocumentacaoEResponsaveis docs={docs} erro={docsErro} quem={quemAgir} irDocumentos={ir(ROUTES.documentos)} irSaude={ir(ROUTES.saude)} />);
+      case 'evolucao': return detalhe(<BlocoEvolucao historico={historico} semCartao />);
     }
   };
 
@@ -416,6 +462,7 @@ export const InsightsView: React.FC<{
         )}
       </AcoesDoTopo>
 
+      {!editando && ids.includes('resumo') && <div className="mt-5">{bloco('resumo')}</div>}
       {!editando && (
         <>
           <h2 className="mt-6 mb-2.5 text-[12.5px] font-semibold text-omni-muted">Números da base</h2>
@@ -453,7 +500,7 @@ export const InsightsView: React.FC<{
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-5 items-stretch">
-        {ids.map((id) => {
+        {ids.filter((id) => editando || id !== 'resumo').map((id) => {
           const b = INFO[id];
           const titulo = b.secao && b.secao !== secaoAnterior && !editando ? b.secao : null;
           secaoAnterior = b.secao;
@@ -499,12 +546,7 @@ export const InsightsView: React.FC<{
         )}
       </div>
 
-      {!editando && ids.length > 0 && (
-        <div className="mt-8 rounded-2xl border-[1.5px] border-dashed border-[#D5D9E0] p-5 flex flex-wrap items-center justify-center gap-3 text-[13px] text-omni-muted">
-          {personalizado ? 'Este painel está do seu jeito.' : 'Falta algum bloco ou sobra algum?'}
-          <Botao icone={LayoutGrid} onClick={() => setEditando(true)}>Personalizar o painel</Botao>
-        </div>
-      )}
+      {/* PR 83: o convite para personalizar saiu do fim da tela (o botão Personalizar fica no topo) */}
 
       {editando && (
         <aside className="hidden lg:block fixed right-0 top-[60px] bottom-0 w-[300px] bg-white border-l border-[#E6E9EE] p-5 overflow-y-auto z-20" aria-label="Blocos do painel">

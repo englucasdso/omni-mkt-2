@@ -229,7 +229,7 @@ export function montarResumo(e: EntradaResumo): string {
   let f1 = `**${m.homologacao}% das telas estão validadas**${onde}`;
   if (e.variacaoHomologacao !== null && e.variacaoHomologacao !== 0) f1 += `, ${pontos(e.variacaoHomologacao)}`;
   frases.push(`${f1}.`);
-  let f2 = `A migração para GA4 chegou a **${m.migracaoGa4}% dos mapas**`;
+  let f2 = `**${m.migracaoGa4}% dos mapas já estão em GA4**${m.legadoIds.length ? ` (${fmtN(m.legadoIds.length)} ainda em Universal Analytics)` : ''}`;
   if (e.variacaoMigracao !== null && e.variacaoMigracao !== 0) f2 += ` (${e.variacaoMigracao > 0 ? '+' : '−'}${Math.abs(e.variacaoMigracao)} em 30 dias)`;
   frases.push(`${f2}.`);
   const pior = [...m.produtos].filter((p) => p.correcao > 0).sort((a, b) => b.correcao - a.correcao)[0];

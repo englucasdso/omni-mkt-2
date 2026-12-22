@@ -244,18 +244,24 @@ const dataCurta = (iso: string) => {
   return `${d} ${nomeDoMes(`2000-${String(m).padStart(2, '0')}-01`)}`;
 };
 
-export const BlocoEvolucao: React.FC<{ historico: FotoInsights[] }> = ({ historico }) => {
+export const BlocoEvolucao: React.FC<{ historico: FotoInsights[]; semCartao?: boolean }> = ({ historico, semCartao }) => {
   const meses = fimDeCadaMes(historico, 6);
   const porMes = meses.length >= 2;
   const pontos = porMes ? meses : historico.slice(-30);
   const temTags = pontos.some((f) => typeof f.tagsDocumentadas === 'number');
   const series: SerieLinha[] = [
     { nome: 'Homologação', valores: pontos.map((f) => f.homologacao), cor: COR_PROGRESSO },
-    { nome: 'Migração para GA4', valores: pontos.map((f) => f.migracaoGa4), cor: '#1A1D24' },
+    { nome: 'Mapas em GA4', valores: pontos.map((f) => f.migracaoGa4), cor: '#1A1D24' },
     ...(temTags ? [{ nome: 'Tags documentadas', valores: pontos.map((f) => f.tagsDocumentadas), cor: '#A8AEB8' }] : []),
   ];
+  const dica = porMes ? 'Fim de cada mês. Mostra se a governança está andando.' : 'Dia a dia, até completar dois meses de histórico.';
+  const conteudo = pontos.length < 2
+    ? <SemFonte texto="A evolução começou a ser registrada. O OMNI guarda uma foto dos números por dia, e o gráfico aparece a partir do segundo dia." />
+    : <GraficoLinhas series={series} rotulosX={pontos.map((f) => (porMes ? nomeDoMes(f.data) : dataCurta(f.data)))} maximo={100} formatoY={(v) => `${Math.round(v)}%`} pontos={pontos.length <= 12} rotuloFinal />;
+  // PR 83: dentro de "Detalhes" (Painel enxuto), sem o cartão em volta
+  if (semCartao) return <><p className="text-[12.5px] text-omni-muted mb-2">{dica}</p><div className="max-w-[640px]">{conteudo}</div></>;
   return (
-    <Cartao titulo="Evolução" dica={porMes ? 'Fim de cada mês. Mostra se a governança está andando.' : 'Dia a dia, até completar dois meses de histórico.'} className="h-full">
+    <Cartao titulo="Evolução" dica={dica} className="h-full">
       {pontos.length < 2 ? (
         <SemFonte texto="A evolução começou a ser registrada. O OMNI guarda uma foto dos números por dia, e o gráfico aparece a partir do segundo dia." />
       ) : (
