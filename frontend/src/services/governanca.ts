@@ -117,6 +117,8 @@ export interface SituacaoSincronizacaoGoogle {
   /** A automática do dia não rodou (ex.: faltou a senha do proxy); some quando uma leitura completa termina bem */
   avisoAutomatica: string | null;
   proxima: string | null;
+  /** A próxima automática vai ser pulada (leitura completa há menos de 1 h) */
+  proximaPula?: boolean;
   /** Quem disparou a manual em andamento */
   quem: string | null;
   percentual: number;

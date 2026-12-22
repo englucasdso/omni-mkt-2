@@ -1,3 +1,4 @@
+import { registrarUso } from './uso';
 /** Histórico da Insights e relatórios em PDF. */
 import { safeFetch } from './api';
 import type { FotoInsights } from '../domain/insights/painel';
@@ -18,6 +19,7 @@ export const registrarFotoInsights = async (foto: Omit<FotoInsights, 'data'>) =>
 
 /** Baixa um arquivo gerado no navegador (CSV) ou devolvido pelo servidor (PDF). */
 export function baixarArquivo(conteudo: Blob, nome: string) {
+  registrarUso('exportar', nome);
   const url = URL.createObjectURL(conteudo);
   const a = document.createElement('a');
   a.href = url;
@@ -30,6 +32,7 @@ export function baixarArquivo(conteudo: Blob, nome: string) {
 
 /** Imprime o HTML num quadro escondido: a pessoa escolhe "Salvar como PDF". */
 function imprimirNoNavegador(html: string) {
+  registrarUso('exportar', 'Relatório (impressão)');
   const quadro = document.createElement('iframe');
   quadro.setAttribute('aria-hidden', 'true');
   quadro.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';

@@ -97,13 +97,15 @@ export const FaixaNoAr: React.FC<{
 };
 
 /** Quadro "No ar" de cada tela, ao lado de Instrução e Informações adicionais. */
-export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: boolean; conferidas?: TelaConferida[] | null; dias?: number }> = ({ noAr, temGa4, temGtm, conferidas, dias = 0 }) => {
+export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: boolean; conferidas?: TelaConferida[] | null; dias?: number; avisoGa4?: string }> = ({ noAr, temGa4, temGtm, conferidas, dias = 0, avisoGa4 = '' }) => {
   const principal = noAr.eventos[0];
   const porDia = (total: number) => fmt(dias > 0 ? Math.round(total / dias) : total);
   return (
     <div className="bg-white border border-omni-line rounded-xl px-4 py-3 print:hidden">
-      <div className="text-xs font-semibold text-omni-ink mb-1.5 inline-flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />No ar</div>
+      <div className="text-xs font-semibold text-omni-ink mb-1.5 inline-flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />{temGa4 ? 'No ar' : 'Tag Manager'}</div>
       <div className="space-y-1.5 text-xs text-omni-ink-secondary">
+        {/* Sem o GA4, "No ar" não se afirma: no ar é a combinação dos parâmetros chegando no GA4 */}
+        {!temGa4 && avisoGa4 && <p className="inline-flex items-start gap-1 text-[11.5px] text-[#B45309]"><TriangleAlert className="w-3 h-3 mt-0.5 shrink-0" />{avisoGa4}</p>}
         {/* PR 81: a mesma conferência de Eventos recebidos: o tipo do evento e os parâmetros que identificam a tela */}
         {temGa4 && conferidas && conferidas.length > 0 ? (
           conferidas.map((t) => (
@@ -172,6 +174,56 @@ export const LinksNoAr: React.FC<{ fontes: FontesDoMapa | null }> = ({ fontes })
       {gtm && <a href={linkGtm(gtm.contaId, gtm.id)} target="_blank" rel="noreferrer" className={cls}><ExternalLink className="w-3.5 h-3.5" />Tag Manager · tags</a>}
       {ga4 && <Link to="/governanca/eventos-recebidos" className={cls}
         onClick={() => abrirGovernancaCom(ga4.id, gtm ? `${gtm.contaId}:${gtm.id}` : undefined)}><Star className="w-3.5 h-3.5" />Governança no OMNI</Link>}
+    </div>
+  );
+};
+
+/* ---------- PR 82: blocos GA4 e Conversão no topo de cada tela ---------- */
+
+const ORDEM_SITUACAO = ['no_ar', 'parcial', 'sem_disparo', 'nao_confere'] as const;
+/** A melhor situação entre os códigos de disparo da tela (interação e visualização) */
+export function melhorConferida(conferidas: TelaConferida[]): TelaConferida | null {
+  return [...conferidas].sort((a, b) => ORDEM_SITUACAO.indexOf(a.situacao) - ORDEM_SITUACAO.indexOf(b.situacao))[0] || null;
+}
+
+const Caixa: React.FC<{ rotulo: string; destaque?: boolean; titulo?: string; children: React.ReactNode }> = ({ rotulo, destaque, titulo, children }) => (
+  <div title={titulo} className={`rounded-xl border px-3 py-1.5 min-w-[118px] ${destaque ? 'border-[#F3D98A]' : 'border-omni-line'}`}>
+    <div className="text-[10.5px] font-semibold tracking-wide text-omni-muted uppercase">{rotulo}</div>
+    <div className="flex items-center gap-1.5 text-[13px] font-semibold text-omni-ink mt-px whitespace-nowrap">{children}</div>
+  </div>
+);
+
+export const BlocosDaTela: React.FC<{ noAr: NoArDaTela; conferidas: TelaConferida[] | null; dias: number }> = ({ noAr, conferidas, dias }) => {
+  const t = conferidas ? melhorConferida(conferidas) : null;
+  const porDia = (total: number) => (dias > 0 ? Math.round(total / dias) : total).toLocaleString('pt-BR');
+  let ga4: React.ReactNode = null;
+  if (t) {
+    if (t.situacao === 'no_ar') {
+      const total = conferidas!.filter((c) => c.situacao === 'no_ar').reduce((n, c) => n + c.total, 0);
+      ga4 = <><Activity className="w-3.5 h-3.5 text-[#15803D]" /><span className="text-[#15803D]">No ar</span><span className="font-normal text-omni-muted">· {porDia(total)}/dia</span></>;
+    } else if (t.situacao === 'parcial') {
+      const n = t.parametros.filter((p) => p.estado === 'diferente' || p.estado === 'nao_chegou').length;
+      ga4 = <><Activity className="w-3.5 h-3.5 text-[#B45309]" /><span className="text-[#B45309]">Parcial</span><span className="font-normal text-omni-muted">· {n} {n === 1 ? 'parâmetro' : 'parâmetros'}</span></>;
+    } else if (t.situacao === 'sem_disparo') {
+      ga4 = <><Activity className="w-3.5 h-3.5 text-[#9AA1AD]" /><span className="text-omni-muted">Sem disparo</span></>;
+    } else {
+      ga4 = <span className="font-medium text-omni-muted">Não dá para conferir</span>;
+    }
+  } else if (!conferidas) {
+    // Sem a leitura de combinações: pelo evento ligado à tela
+    ga4 = noAr.chega
+      ? <><Activity className="w-3.5 h-3.5 text-[#15803D]" /><span className="text-[#15803D]">Evento chega</span></>
+      : <><Activity className="w-3.5 h-3.5 text-[#9AA1AD]" /><span className="text-omni-muted">Sem disparo</span></>;
+  }
+  const conversao = noAr.eventos.some((e) => e.conversao);
+  return (
+    <div className="flex flex-wrap gap-2 print:hidden">
+      {ga4 && <Caixa rotulo="GA4" titulo="Conferência de todos os parâmetros juntos no GA4 (últimos dias)">{ga4}</Caixa>}
+      <Caixa rotulo="Conversão" destaque={conversao} titulo={conversao ? 'O evento desta tela é key event no GA4' : 'O evento desta tela não é key event no GA4'}>
+        {conversao
+          ? <><Star className="w-3.5 h-3.5 text-[#E0A100] fill-[#E0A100]" />Key event</>
+          : <><Star className="w-3.5 h-3.5 text-[#9AA1AD]" /><span className="font-medium text-omni-muted">Não é key event</span></>}
+      </Caixa>
     </div>
   );
 };

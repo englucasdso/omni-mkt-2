@@ -89,7 +89,7 @@ export const BotaoFontes: React.FC<{
   };
 
   const ultimaGoogle = sit?.rodando ? 'atualizando agora…' : quando(sit?.ultimaOk);
-  const proximaGoogle = sit?.pausada ? 'parada · falta a senha do proxy' : quando(sit?.proxima);
+  const proximaGoogle = sit?.pausada ? 'parada · falta a senha do proxy' : `${quando(sit?.proxima)}${sit?.proximaPula ? ' · pula (lido há pouco)' : ''}`;
   const proximaConf = confluencePedeLogin ? 'parada · o Confluence pediu login' : conf?.ligada ? quando(conf.proxima) : 'só manual';
   const horariosGoogle = sit?.horariosAutomaticos?.length ? sit.horariosAutomaticos : sit?.horarioAutomatica ? [sit.horarioAutomatica] : [];
 

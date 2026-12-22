@@ -214,5 +214,8 @@ export function useNoArDoMapa(mapa: Artifact | null, artifacts: Artifact[]) {
     };
   }, [porTela, conferencia, comb]);
 
-  return { fontes, estado, erro, porTela, conferencia, diasCombinacoes: comb?.dias || 0, resumo, versao, temGa4: Boolean(fontes?.ga4?.encontrado), temGtm: Boolean(fontes?.gtm?.encontrado) };
+  return { fontes, estado, erro, porTela, conferencia, diasCombinacoes: comb?.dias || 0, resumo, versao, temGa4: Boolean(fontes?.ga4?.encontrado),
+    /** O cabeçalho tem GA4, mas a propriedade não foi achada agora */
+    avisoGa4: fontes?.ga4 && !fontes.ga4.encontrado ? `O GA4 deste mapa (${fontes.ga4.valor || 'cabeçalho'}) não foi encontrado agora${fontes.ga4.erro ? `: ${fontes.ga4.erro}` : ''}. A conferência volta quando o GA4 responder.` : '',
+    temGtm: Boolean(fontes?.gtm?.encontrado) };
 }

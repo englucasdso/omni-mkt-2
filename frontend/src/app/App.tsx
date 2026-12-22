@@ -49,6 +49,8 @@ import { SidebarContextualArea } from "../components/SidebarContextualArea";
 import { CardFilters, EMPTY_CARD_FILTERS, countCardFilters, matchesCardFilters, buildCardFilterOptions } from "../domain/filters/cardFilters";
 import { SearchCenter } from "../components/search/SearchCenter";
 import { ArtifactResultCard } from "../components/search/ArtifactResultCard";
+import { registrarUso } from "../services/uso";
+import { destinoDaTela } from "./destinos";
 import { isMap, isRoot, isCataloged, getArtifactTypeLabel, ARTIFACT_TYPE_CONFIGS } from "../domain/artifacts";
 import { resolveMeasurementClass, getMeasurementLabel, MEASUREMENT_CONFIGS, ORDERED_MEASUREMENT_CLASSES } from "../domain/measurement";
 
@@ -57,6 +59,7 @@ const ExportDialog = lazyView(() => import("../components/export/ExportDialog").
 const DocumentationHealthView = lazyView(() => import("../components/DocumentationHealthView").then((m) => m.DocumentationHealthView));
 const DocumentControlView = lazyView(() => import("../components/DocumentControlView").then((m) => m.DocumentControlView));
 const AccessControlView = lazyView(() => import("../components/AccessControlView").then((m) => m.AccessControlView));
+const UsoView = lazyView(() => import("../components/UsoView").then((m) => m.UsoView));
 const Ga4TestView = lazyView(() => import("../components/Ga4TestView").then((m) => m.Ga4TestView));
 const StandardsBaseView = lazyView(() => import("../components/StandardsBaseView").then((m) => m.StandardsBaseView));
 const TrilhasView = lazyView(() => import("../components/trilhas/TrilhasView").then((m) => m.TrilhasView));
@@ -459,6 +462,10 @@ export default function App() {
   const appState = rawAppState;
 
   const [detailModalItem, setDetailModalItem] = useState<Artifact | null>(null);
+  // PR 82: uso do OMNI (mapa aberto no detalhe)
+  useEffect(() => {
+    if (detailModalItem) registrarUso('mapa', detailModalItem.titulo, detailModalItem.produto || '');
+  }, [detailModalItem]);
   const [detailTarget, setDetailTarget] = useState<{ screenId?: string; snippetIndex?: number } | null>(null);
   // Governança: propriedade do GA4 e contêiner do Tag Manager escolhidos no canto superior direito
   const [ga4Propriedade, setGa4Propriedade] = useState<Ga4Propriedade | null>(null);
@@ -599,6 +606,15 @@ export default function App() {
   // Troca de tela: pinta o esqueleto da tela nova primeiro e só depois monta a tela,
   // para a espera de telas pesadas (Insights, Inventário...) aparecer no lugar certo
   // em vez de a tela congelar sem sinal.
+  // PR 82: uso do OMNI (qual tela ou aba a pessoa abriu)
+  useEffect(() => {
+    if (appState === 'empty') return;
+    // Só depois que a tela bate com o endereço (ao carregar, a busca aparece por um instante)
+    if ((viewFromPath(location.pathname) ?? 'initial') !== appState) return;
+    const d = destinoDaTela(appState);
+    const v = d?.visoes.find((x) => x.id === appState);
+    registrarUso('tela', d ? d.titulo : appState === 'initial' ? 'Busca' : String(appState), v && d && v.rotulo !== d.titulo ? v.rotulo : '');
+  }, [appState, location.pathname]);
   const [paintedView, setPaintedView] = useState(appState);
   useEffect(() => {
     if (paintedView === appState) return;
@@ -690,6 +706,9 @@ export default function App() {
       questionMatches?: Record<string, QuestionMatchSummary>;
     }
   ) => {
+    // PR 82: uso do OMNI (o que foi buscado e em qual modo)
+    const modoBusca = meta?.mode === 'parametros' ? 'parâmetros' : meta?.mode === 'pergunta' ? 'pergunta à IA' : 'conteúdo';
+    registrarUso('busca', meta?.questionText || searchQuery, `${modoBusca} · ${filteredIds?.length || 0} resultados`);
     // 1. Receber filteredIds
     // 2. Remover duplicidades mantendo ordem
     const uniqueIds = Array.from(new Set((filteredIds || []).map(id => String(id).trim()).filter(Boolean)));
@@ -1932,6 +1951,11 @@ export default function App() {
           {appState === "guia" && (
             <ErrorBoundary area="as Trilhas" resetKey={appState}>
               <TrilhasView query={guideQuery} onOpenDocuments={() => setAppState("documentos")} />
+            </ErrorBoundary>
+          )}
+          {appState === "uso" && (
+            <ErrorBoundary area="o Uso do OMNI" resetKey={appState}>
+              <UsoView />
             </ErrorBoundary>
           )}
           {appState === "acessos" && (

@@ -1,3 +1,4 @@
+import { registrarUso } from '../../services/uso';
 import React, { useEffect, useMemo, useState } from 'react';
 import { avisar } from '../ui/Avisos';
 import { classeBotao } from '../ui/Botao';
@@ -61,6 +62,7 @@ const FORMATS: { id: ReportFormat; label: string; hint: string }[] = [
 ];
 
 const downloadFile = (content: string, filename: string, mime: string) => {
+  registrarUso('exportar', filename);
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
