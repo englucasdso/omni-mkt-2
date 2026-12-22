@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Artifact, ScreenItem } from '../../types';
 import {
-  fetchDepara, fetchFontesDoMapa, fetchGa4Dimensoes, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags,
-  type FontesDoMapa, type Ga4Dimensoes, type Ga4Evento, type Ga4Regra, type GtmTag, type GtmTags, type VinculoManual,
+  fetchDepara, fetchFontesDoMapa, fetchGa4Combinacoes, fetchGa4Dimensoes, fetchGa4Eventos, fetchGa4Regras, fetchGtmTags,
+  type FontesDoMapa, type Ga4Combinacoes, type Ga4Dimensoes, type Ga4Evento, type Ga4Regra, type GtmTag, type GtmTags, type VinculoManual,
 } from '../../services/governanca';
 import { mapHeader } from '../export/mapContract';
 import { chaveEvento, indiceDeEventos, telasComValores, telasDaRegra, type OndeNoMapa, type ViaVinculo } from './cruzamento';
+import { assinaturasDasTelas, conferirTelas, type TelaConferida } from './assinatura';
 
 /** Evento do GA4 ligado a uma tela do mapa */
 export interface EventoDaTela {
@@ -138,13 +139,15 @@ export function useNoArDoMapa(mapa: Artifact | null, artifacts: Artifact[]) {
   const [estado, setEstado] = useState<EstadoNoAr>('carregando');
   const [dados, setDados] = useState<DadosNoAr | null>(null);
   const [versao, setVersao] = useState<GtmTags['versao'] | null>(null);
+  // PR 81: a mesma conferência de GA4 e GTM › Eventos recebidos (combinação de parâmetros por tela)
+  const [comb, setComb] = useState<Ga4Combinacoes | null>(null);
   const [erro, setErro] = useState('');
 
   useEffect(() => {
     if (!mapa) return;
     let vivo = true;
     const h = mapHeader(mapa);
-    setEstado('carregando'); setFontes(null); setDados(null); setErro('');
+    setEstado('carregando'); setFontes(null); setDados(null); setErro(''); setComb(null);
     if (!h.ga4 && !h.gtm) { setEstado('sem_fonte'); return; }
     (async () => {
       try {
@@ -155,14 +158,16 @@ export function useNoArDoMapa(mapa: Artifact | null, artifacts: Artifact[]) {
         const ct = f.gtm?.encontrado ? f.gtm.conteiner! : null;
         if (!pid && !ct) { setEstado('sem_fonte'); return; }
         const nada = <T,>(p: Promise<T>) => p.catch(() => null);
-        const [ev, rg, dp, dm, tg] = await Promise.all([
+        const [ev, rg, dp, dm, tg, cb] = await Promise.all([
           pid ? nada(fetchGa4Eventos(pid)) : null,
           pid ? nada(fetchGa4Regras(pid)) : null,
           pid ? nada(fetchDepara(pid)) : null,
           pid ? nada(fetchGa4Dimensoes(pid)) : null,
           ct ? nada(fetchGtmTags(ct.contaId, ct.id)) : null,
+          pid ? nada(fetchGa4Combinacoes(pid)) : null,
         ]);
         if (!vivo) return;
+        setComb(cb && Array.isArray(cb.linhas) ? cb : null);
         setVersao(tg?.versao || null);
         setDados({ eventos: ev?.eventos || [], regras: rg?.regras || [], manual: dp?.vinculos || {}, dimensoes: dm || null, tags: tg?.tags || [] });
         setEstado('pronto');
@@ -183,15 +188,31 @@ export function useNoArDoMapa(mapa: Artifact | null, artifacts: Artifact[]) {
     return m;
   }, [mapa, dados, indice]);
 
+  /** Conferência por tela (pode haver mais de um código de disparo por tela: interação e visualização) */
+  const conferencia = useMemo(() => {
+    const m = new Map<number, TelaConferida[]>();
+    if (!mapa || !comb) return m;
+    for (const t of conferirTelas(assinaturasDasTelas([mapa]), [comb]).telas) {
+      m.set(t.telaIndice, [...(m.get(t.telaIndice) || []), t]);
+    }
+    return m;
+  }, [mapa, comb]);
+
   const resumo = useMemo(() => {
     const telas = [...porTela.values()];
+    const conferidas = [...conferencia.values()].flat();
+    const telasConferidas = new Set(conferidas.filter((t) => t.situacao !== 'nao_confere').map((t) => t.telaIndice));
+    const noAr = new Set(conferidas.filter((t) => t.situacao === 'no_ar').map((t) => t.telaIndice));
+    const parcial = new Set(conferidas.filter((t) => t.situacao === 'parcial' && !noAr.has(t.telaIndice)).map((t) => t.telaIndice));
     return {
       total: telas.length,
       chegando: telas.filter((t) => t.chega).length,
+      /** Pela conferência de combinações (null quando o GA4 ainda não tem a leitura) */
+      conferencia: comb ? { conferidas: telasConferidas.size, noAr: noAr.size, parcial: parcial.size, semDisparo: Math.max(0, telasConferidas.size - noAr.size - parcial.size) } : null,
       semDimensao: new Set(telas.flatMap((t) => t.semDimensao)).size,
       mudouDepois: [...new Map(telas.flatMap((t) => t.mudouDepois).map((t) => [t.id, t])).values()],
     };
-  }, [porTela]);
+  }, [porTela, conferencia, comb]);
 
-  return { fontes, estado, erro, porTela, resumo, versao, temGa4: Boolean(fontes?.ga4?.encontrado), temGtm: Boolean(fontes?.gtm?.encontrado) };
+  return { fontes, estado, erro, porTela, conferencia, diasCombinacoes: comb?.dias || 0, resumo, versao, temGa4: Boolean(fontes?.ga4?.encontrado), temGtm: Boolean(fontes?.gtm?.encontrado) };
 }

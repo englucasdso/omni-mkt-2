@@ -12,13 +12,13 @@ import { Skeleton } from '../Skeleton';
 type Filtro = 'todas' | SituacaoDaTela | 'fora';
 type Tipo = 'todos' | TipoDaTela;
 
-const SITUACAO: Record<SituacaoDaTela, { texto: string; tipo: TipoSituacao }> = {
+export const SITUACAO: Record<SituacaoDaTela, { texto: string; tipo: TipoSituacao }> = {
   no_ar: { texto: 'No ar', tipo: 'ok' },
   parcial: { texto: 'Parcial', tipo: 'alerta' },
   sem_disparo: { texto: 'Sem disparo', tipo: 'alerta' },
   nao_confere: { texto: 'Não dá para conferir', tipo: 'neutro' },
 };
-const TIPO: Record<TipoDaTela, string> = { interacao: 'Interação', visualizacao: 'Visualização' };
+export const TIPO: Record<TipoDaTela, string> = { interacao: 'Interação', visualizacao: 'Visualização' };
 
 /**
  * Cada tela dos mapas conferida no GA4 pelo snippet: o tipo do evento (interação ou visualização)
@@ -147,14 +147,14 @@ export const ConferenciaPorTela: React.FC<{
           <p className="px-[18px] py-3 text-xs text-omni-muted border-t border-[#EEF0F3]">Mostrando {fmt(MAX)} de {fmt(filtro === 'fora' ? fora.length : visiveis.length)}. Use a busca para achar o resto.</p>
         )}
         <p className="px-[18px] py-3 text-[12px] text-omni-muted border-t border-[#EEF0F3]">
-          Interação = Event_Data e variações · Visualização = Screen_Data e variações · Conferidos: action, element_name, location, product, flow e index (path e {'{{placeholder}}'} ficam de fora) · Clique na linha para abrir a tela no mapa
+          Interação = Event_Data e variações · Visualização = Screen_Data e variações · Conferidos juntos (3 ou mais): interação = element_name, action, location; visualização = screen name e path; nos dois, product, flow e index (o index confirma por último; usuário e {'{{placeholder}}'} ficam de fora) · Clique na linha para abrir a tela no mapa
         </p>
       </div>
     </>
   );
 };
 
-const Chip: React.FC<{ p: ParametroConferido }> = ({ p }) => {
+export const Chip: React.FC<{ p: ParametroConferido }> = ({ p }) => {
   const estilo = p.estado === 'ok' ? 'bg-[#EDF8F1] border-[#CDEBD9] text-[#1F6B44]'
     : p.estado === 'sem_dimensao' ? 'bg-[#F7F8FA] border-dashed border-[#D5D9E0] text-omni-muted'
     : 'bg-[#FDEEF1] border-[#F6D3D9] text-omni-bordo';
@@ -184,6 +184,7 @@ const LinhaTela: React.FC<{ t: TelaConferida; onOpen: () => void }> = ({ t, onOp
         <span className="block font-mono text-[11px] text-omni-muted mt-1 truncate">
           {t.eventoRecebido && t.eventoRecebido !== t.eventoNoMapa ? `${t.eventoNoMapa} → chega "${t.eventoRecebido}"` : t.eventoNoMapa}
         </span>
+        {t.avisoIndex && <span className="block text-[11px] text-[#B45309] mt-0.5">{t.avisoIndex}</span>}
       </td>
       <td className="px-3 py-[11px] min-w-0">
         <div className="flex flex-wrap gap-1.5">

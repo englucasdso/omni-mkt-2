@@ -1447,9 +1447,9 @@ export default function App() {
       }
     });
 
+    // Todas as chaves (antes só as 25 mais comuns: sub_product e outras sumiam). A lista tem busca.
     const topParams = Array.from(paramCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 25);
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 
     return {
       tipoArtefato: [
