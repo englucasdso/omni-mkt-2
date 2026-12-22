@@ -5,7 +5,7 @@ import { abrirGovernancaCom, type FontesDoMapa, type GtmTag, type GtmTags } from
 import type { NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { ROTULO_VIA } from '../../domain/governanca/cruzamento';
 import { classeBotao } from '../ui/Botao';
-import type { TelaConferida } from '../../domain/governanca/assinatura';
+import { ROTULO_FORMATO, type TelaConferida } from '../../domain/governanca/assinatura';
 import { Chip, SITUACAO, TIPO } from '../governanca/ConferenciaPorTela';
 import { Situacao } from '../governanca/GovernancaUi';
 import { mediaDiaria } from '../../domain/insights/relatorio';
@@ -115,10 +115,12 @@ export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: b
                 </span>
                 {(t.situacao === 'no_ar' || t.situacao === 'parcial') && <span><b className="text-omni-ink tabular-nums">{porDia(t.total)}</b> por dia</span>}
               </div>
-              <p className="font-mono text-[11px] text-omni-muted truncate">{t.eventoRecebido && t.eventoRecebido !== t.eventoNoMapa ? `${t.eventoNoMapa} → chega "${t.eventoRecebido}"` : t.eventoNoMapa}</p>
+              <p className="text-[11px] text-omni-muted truncate"><span className="font-mono">{t.eventoRecebido && t.eventoRecebido !== t.eventoNoMapa ? `${t.eventoNoMapa} → chega "${t.eventoRecebido}"` : t.eventoNoMapa}</span> · {ROTULO_FORMATO[t.formato]}</p>
               <div className="flex flex-wrap gap-1.5">
                 {t.parametros.length ? t.parametros.map((p) => <Chip key={p.parametro} p={p} />) : <span className="text-[11.5px] text-omni-muted">sem parâmetros de identificação no snippet</span>}
               </div>
+              {t.avisoIndex && <p className="inline-flex items-center gap-1 text-[11.5px] text-[#B45309]"><TriangleAlert className="w-3 h-3 shrink-0" />{t.avisoIndex}</p>}
+              {t.situacao === 'nao_confere' && <p className="text-[11.5px] text-omni-muted">Precisa de 3 parâmetros com dimensão no GA4 batendo juntos para afirmar.</p>}
             </div>
           ))
         ) : temGa4 && conferidas ? (

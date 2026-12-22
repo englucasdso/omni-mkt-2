@@ -247,22 +247,42 @@ export function dimensoesGa4(propriedade, { atualizar = false } = {}) {
   });
 }
 
-/** Parâmetros que identificam uma tela no GA4 (regra do time; path fica de fora). */
-export const PARAMETROS_DA_TELA = ['action', 'element_name', 'location', 'product', 'flow', 'index'];
+/**
+ * Parâmetros que identificam uma tela no GA4 (regra do time, 22/12):
+ * interação = element_name, action e location; visualização = screen name e path; nos dois, product, flow e index.
+ * Os de usuário (user_id, segment...) ficam de fora. Até 8 parâmetros: com o eventName, o limite de 9 dimensões do GA4.
+ */
+export const PARAMETROS_DA_TELA = ['element_name', 'action', 'location', 'screen_name', 'screen_path', 'product', 'flow', 'index'];
+
+/** Outros nomes que a dimensão pode ter na propriedade (formato antigo, em português). */
+export const APELIDOS_DO_PARAMETRO = {
+  element_name: ['element_name', 'nome_elemento', 'elemento'],
+  action: ['action', 'tipo_acao'],
+  location: ['location', 'local_acao'],
+  screen_name: ['screen_name', 'firebase_screen'],
+  screen_path: ['screen_path'],
+  product: ['product', 'produto'],
+  flow: ['flow', 'fluxo'],
+  index: ['index'],
+};
 
 /** Eventos de interação e de visualização e as variações (Event_Data, event data, Screen_Data novo...). */
 const REGEX_EVENTO_DA_TELA = '.*(event|screen)[ _-]?data.*';
 
 /**
  * Qual dimensão personalizada (de evento) a propriedade tem para cada parâmetro da tela:
- * o mesmo nome, ou terminado nele (ga_event_action, ga_event.action). Sem dimensão: fica de fora.
+ * o mesmo nome (ou um apelido), ou terminado nele (ga_event_action, ga_event.action). Sem dimensão: fica de fora.
  */
 export function dimensoesDaTela(dimensoes = []) {
   const deEvento = dimensoes.filter((d) => !d.escopo || d.escopo === 'EVENT');
   const out = {};
+  const usadas = new Set();
   for (const p of PARAMETROS_DA_TELA) {
-    const d = deEvento.find((x) => x.parametro === p) || deEvento.find((x) => x.parametro.endsWith(`_${p}`) || x.parametro.endsWith(`.${p}`));
-    if (d) out[p] = d.parametro;
+    const nomes = APELIDOS_DO_PARAMETRO[p] || [p];
+    const livre = (x) => !usadas.has(x.parametro);
+    const d = nomes.map((n) => deEvento.find((x) => livre(x) && x.parametro === n)).find(Boolean)
+      || nomes.map((n) => deEvento.find((x) => livre(x) && (x.parametro.endsWith(`_${n}`) || x.parametro.endsWith(`.${n}`)))).find(Boolean);
+    if (d) { out[p] = d.parametro; usadas.add(d.parametro); }
   }
   return out;
 }
