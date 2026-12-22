@@ -12,13 +12,13 @@ import { Skeleton } from '../Skeleton';
 type Filtro = 'todas' | SituacaoDaTela | 'fora';
 type Tipo = 'todos' | TipoDaTela;
 
-const SITUACAO: Record<SituacaoDaTela, { texto: string; tipo: TipoSituacao }> = {
+export const SITUACAO: Record<SituacaoDaTela, { texto: string; tipo: TipoSituacao }> = {
   no_ar: { texto: 'No ar', tipo: 'ok' },
   parcial: { texto: 'Parcial', tipo: 'alerta' },
   sem_disparo: { texto: 'Sem disparo', tipo: 'alerta' },
   nao_confere: { texto: 'Não dá para conferir', tipo: 'neutro' },
 };
-const TIPO: Record<TipoDaTela, string> = { interacao: 'Interação', visualizacao: 'Visualização' };
+export const TIPO: Record<TipoDaTela, string> = { interacao: 'Interação', visualizacao: 'Visualização' };
 
 /**
  * Cada tela dos mapas conferida no GA4 pelo snippet: o tipo do evento (interação ou visualização)
@@ -154,7 +154,7 @@ export const ConferenciaPorTela: React.FC<{
   );
 };
 
-const Chip: React.FC<{ p: ParametroConferido }> = ({ p }) => {
+export const Chip: React.FC<{ p: ParametroConferido }> = ({ p }) => {
   const estilo = p.estado === 'ok' ? 'bg-[#EDF8F1] border-[#CDEBD9] text-[#1F6B44]'
     : p.estado === 'sem_dimensao' ? 'bg-[#F7F8FA] border-dashed border-[#D5D9E0] text-omni-muted'
     : 'bg-[#FDEEF1] border-[#F6D3D9] text-omni-bordo';

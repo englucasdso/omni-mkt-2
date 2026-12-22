@@ -5,6 +5,10 @@ import { abrirGovernancaCom, type FontesDoMapa, type GtmTag, type GtmTags } from
 import type { NoArDaTela } from '../../domain/governanca/mapaNoAr';
 import { ROTULO_VIA } from '../../domain/governanca/cruzamento';
 import { classeBotao } from '../ui/Botao';
+import type { TelaConferida } from '../../domain/governanca/assinatura';
+import { Chip, SITUACAO, TIPO } from '../governanca/ConferenciaPorTela';
+import { Situacao } from '../governanca/GovernancaUi';
+import { mediaDiaria } from '../../domain/insights/relatorio';
 
 /**
  * O mapa "no ar": o que o GA4 e o Tag Manager apontados no cabeçalho do mapa mostram.
@@ -70,14 +74,17 @@ export const CelulaGtm: React.FC<{ bruto: string; fontes: FontesDoMapa | null; v
 /** Faixa de resumo embaixo da barra de telas. */
 export const FaixaNoAr: React.FC<{
   temGa4: boolean; temGtm: boolean; ga4Bruto: string; gtmBruto: string;
-  resumo: { total: number; chegando: number; semDimensao: number; mudouDepois: GtmTag[] };
+  resumo: { total: number; chegando: number; semDimensao: number; mudouDepois: GtmTag[]; conferencia: { conferidas: number; noAr: number; parcial: number; semDisparo: number } | null };
 }> = ({ temGa4, temGtm, ga4Bruto, gtmBruto, resumo }) => {
+  const c = resumo.conferencia;
   const falta = [!ga4Bruto && 'o GA4', !gtmBruto && 'o GTM'].filter(Boolean).join(' nem ');
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px] text-omni-ink-secondary border border-omni-line rounded-xl bg-[#FBFBFC] px-3.5 py-2.5 print:hidden">
       <b className="inline-flex items-center gap-1.5 font-semibold text-omni-ink"><Activity className="w-3.5 h-3.5" />No ar · 30 dias</b>
-      {temGa4 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />{resumo.chegando} de {resumo.total} telas chegando no GA4</span>}
-      {temGa4 && resumo.total - resumo.chegando > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-slate-400" />{resumo.total - resumo.chegando} sem disparo</span>}
+      {temGa4 && c && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />{c.noAr} de {c.conferidas} telas conferidas no ar</span>}
+      {temGa4 && c && c.parcial > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-amber-500" />{c.parcial} {c.parcial === 1 ? 'parcial' : 'parciais'}</span>}
+      {temGa4 && c && c.semDisparo > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-slate-400" />{c.semDisparo} sem disparo</span>}
+      {temGa4 && !c && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />{resumo.chegando} de {resumo.total} telas chegando no GA4</span>}
       {temGa4 && resumo.semDimensao > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-slate-400" />{resumo.semDimensao} {resumo.semDimensao === 1 ? 'parâmetro' : 'parâmetros'} sem dimensão</span>}
       {temGtm && resumo.mudouDepois.length > 0 && (
         <span className="inline-flex items-center gap-1.5 text-[#B45309]"><TriangleAlert className="w-3.5 h-3.5" />
@@ -90,17 +97,37 @@ export const FaixaNoAr: React.FC<{
 };
 
 /** Quadro "No ar" de cada tela, ao lado de Instrução e Informações adicionais. */
-export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: boolean }> = ({ noAr, temGa4, temGtm }) => {
+export const QuadroNoAr: React.FC<{ noAr: NoArDaTela; temGa4: boolean; temGtm: boolean; conferidas?: TelaConferida[] | null; dias?: number }> = ({ noAr, temGa4, temGtm, conferidas, dias = 0 }) => {
   const principal = noAr.eventos[0];
+  const porDia = (total: number) => fmt(dias > 0 ? Math.round(total / dias) : total);
   return (
     <div className="bg-white border border-omni-line rounded-xl px-4 py-3 print:hidden">
       <div className="text-xs font-semibold text-omni-ink mb-1.5 inline-flex items-center gap-1.5"><Activity className="w-3.5 h-3.5" />No ar</div>
       <div className="space-y-1.5 text-xs text-omni-ink-secondary">
-        {temGa4 && (principal ? (
+        {/* PR 81: a mesma conferência de Eventos recebidos: o tipo do evento e os parâmetros que identificam a tela */}
+        {temGa4 && conferidas && conferidas.length > 0 ? (
+          conferidas.map((t) => (
+            <div key={t.chave} className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="inline-flex items-center gap-2">
+                  <Situacao tipo={SITUACAO[t.situacao].tipo}>{SITUACAO[t.situacao].texto}</Situacao>
+                  <span className={`text-[11.5px] rounded-full px-2 py-0.5 ${t.tipo === 'interacao' ? 'bg-[#EEF4FF] text-[#1D4ED8]' : 'bg-[#F3EEFF] text-[#6D28D9]'}`}>{TIPO[t.tipo]}</span>
+                </span>
+                {(t.situacao === 'no_ar' || t.situacao === 'parcial') && <span><b className="text-omni-ink tabular-nums">{porDia(t.total)}</b> por dia</span>}
+              </div>
+              <p className="font-mono text-[11px] text-omni-muted truncate">{t.eventoRecebido && t.eventoRecebido !== t.eventoNoMapa ? `${t.eventoNoMapa} → chega "${t.eventoRecebido}"` : t.eventoNoMapa}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {t.parametros.length ? t.parametros.map((p) => <Chip key={p.parametro} p={p} />) : <span className="text-[11.5px] text-omni-muted">sem parâmetros de identificação no snippet</span>}
+              </div>
+            </div>
+          ))
+        ) : temGa4 && conferidas ? (
+          <p className="text-omni-muted">O código desta tela não é Event_Data nem Screen_Data: não dá para conferir pela combinação.</p>
+        ) : temGa4 && (principal ? (
           noAr.eventos.slice(0, 2).map((e) => (
             <div key={e.nome} title={`Ligado por: ${ROTULO_VIA[e.via]}`}>
               <div className="flex items-center justify-between gap-2">
-                <span><b className="text-omni-ink tabular-nums">{fmt(e.total)}</b> disparos · 30 dias</span>
+                <span><b className="text-omni-ink tabular-nums">{fmt(mediaDiaria(e.serie))}</b> por dia</span>
                 <Tendencia serie={e.serie} />
               </div>
               <p className="flex items-center gap-1 min-w-0 text-[11.5px] text-omni-muted">

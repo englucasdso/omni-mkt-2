@@ -508,7 +508,7 @@ export const MapSheetPage: React.FC = () => {
                             </div>
                           )}
                           {noAr.porTela.get(s.screen_index) && (
-                            <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} />
+                            <QuadroNoAr noAr={noAr.porTela.get(s.screen_index)!} temGa4={noAr.temGa4} temGtm={noAr.temGtm} conferidas={noAr.resumo.conferencia ? (noAr.conferencia.get(s.screen_index) || []) : null} dias={noAr.diasCombinacoes} />
                           )}
                         </div>
                       )}

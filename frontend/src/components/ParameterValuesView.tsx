@@ -39,6 +39,8 @@ export const ParameterValuesView: React.FC<{
   const chave = chaveEscolhida && chaves.includes(chaveEscolhida) ? chaveEscolhida : padraoChave;
   const [produto, setProduto] = useState('');
   const [subproduto, setSubproduto] = useState('');
+  // PR 81: filtro por situação (padrão, parecido, fora do padrão, dinâmico)
+  const [situacao, setSituacao] = useState<'' | Situacao>('');
   const [aberto, setAberto] = useState<string | null>(null);
 
   // Ocorrências da chave: valor, mapa, tela, produto e o evento que vai junto
@@ -64,7 +66,8 @@ export const ParameterValuesView: React.FC<{
   const filtradas = ocorrencias.filter((o) => (!produto || o.produto === produto) && (!subproduto || o.sub === subproduto));
   const linhasTodas = montar(filtradas);
   const termo = normalizeSearchText(searchTerm.trim());
-  const linhas = termo ? linhasTodas.filter((l) => normalizeSearchText(`${l.valor} ${l.eventoJunto} ${l.mapas.map((m) => m.titulo).join(' ')}`).includes(termo)) : linhasTodas;
+  const naSituacao = situacao ? linhasTodas.filter((l) => l.situacao === situacao) : linhasTodas;
+  const linhas = termo ? naSituacao.filter((l) => normalizeSearchText(`${l.valor} ${l.eventoJunto} ${l.mapas.map((m) => m.titulo).join(' ')}`).includes(termo)) : naSituacao;
   const ordem = useOrdenacao(linhas, {
     valor: (l) => l.valor, mapas: (l) => l.mapas.length, telas: (l) => l.telas, junto: (l) => l.eventoJunto, situacao: (l) => SITUACOES[l.situacao].rotulo,
   });
@@ -97,8 +100,13 @@ export const ParameterValuesView: React.FC<{
           <SeletorComBusca rotulo="Subproduto" desabilitado={!produto} valor={subproduto} onChange={setSubproduto}
             opcoes={[{ valor: '', rotulo: 'Todos' }, ...subprodutos.map((x) => ({ valor: x, rotulo: x }))]} />
         </label>
-        {(produto || subproduto) && (
-          <button type="button" onClick={() => { setProduto(''); setSubproduto(''); }} className="inline-flex items-center gap-1 text-xs font-semibold text-omni-bordo hover:underline cursor-pointer">
+        <label className="flex items-center gap-2 text-xs text-omni-muted">
+          Situação
+          <SeletorComBusca rotulo="Situação" valor={situacao} onChange={(v) => setSituacao(v as '' | Situacao)}
+            opcoes={[{ valor: '', rotulo: 'Todas' }, ...(Object.keys(SITUACOES) as Situacao[]).map((x) => ({ valor: x, rotulo: `${SITUACOES[x].rotulo} · ${fmt(conta(x))}` }))]} />
+        </label>
+        {(produto || subproduto || situacao) && (
+          <button type="button" onClick={() => { setProduto(''); setSubproduto(''); setSituacao(''); }} className="inline-flex items-center gap-1 text-xs font-semibold text-omni-bordo hover:underline cursor-pointer">
             <X className="w-3.5 h-3.5" /> Limpar
           </button>
         )}
@@ -211,7 +219,7 @@ export const ParameterValuesView: React.FC<{
                 );
               })}
               {ordem.ordenada.length === 0 && (
-                <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-omni-muted">Nenhum valor {termo ? 'para essa busca' : 'nesse filtro'}.</td></tr>
+                <tr><td colSpan={5} className="px-4 py-8 text-center text-sm text-omni-muted">Nenhum valor {termo ? "para essa busca" : "nesse filtro"}.</td></tr>
               )}
             </tbody>
           </table>
