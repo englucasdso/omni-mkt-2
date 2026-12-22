@@ -21,6 +21,10 @@ import * as historicoGa4 from '../repositories/historicoGa4Repository.js';
 import * as sinc from '../integrations/ga4/sincronizacaoGoogle.js';
 // @ts-ignore - módulo em JavaScript
 import * as time from '../repositories/googleTimeRepository.js';
+// @ts-ignore - módulo em JavaScript
+import { ApontamentosRepository, PADRAO as PADRAO_APONTAMENTO } from '../services/apontamentos.js';
+
+const apontamentos = new ApontamentosRepository();
 
 const router = Router();
 
@@ -102,6 +106,15 @@ router.get('/gtm/conteineres', (req, res) => responder(res, 'contêineres do Tag
 // Relação GA4 ↔ GTM pelos mapas: o corpo leva o cabeçalho de cada mapa ({ id, ga4, gtm })
 router.post('/relacao', (req, res) => responder(res, 'relação GA4 e GTM', () => gov.relacaoMapas(req.body?.mapas, opcoes(req))));
 // Fontes de um mapa: o GA4 e o GTM que o cabeçalho do mapa aponta
+// PR 84: propriedades do GA4 por produto (todos leem; só o admin muda)
+router.get('/apontamentos', (_req, res) => res.json({ ...apontamentos.ler(), padrao: PADRAO_APONTAMENTO }));
+router.put('/apontamentos', exigirPapel('admin'), (req, res) => {
+  try {
+    res.json({ ...apontamentos.salvar(req.body, emailDaRequisicao(req)), padrao: PADRAO_APONTAMENTO });
+  } catch (e: any) {
+    res.status(500).json({ error: `Não foi possível salvar os apontamentos: ${e?.message || e}` });
+  }
+});
 router.get('/mapa/fontes', (req, res) => responder(res, 'fontes do mapa', () => gov.fontesDoMapa(req.query.ga4, req.query.gtm, opcoes(req))));
 router.get('/gtm/historico', (req, res) => responder(res, 'histórico do Tag Manager', () => gov.historicoGtm(req.query.conta, req.query.conteiner, opcoes(req))));
 router.get('/gtm/tags', (req, res) => responder(res, 'tags do Tag Manager', () => gov.tagsGtm(req.query.conta, req.query.conteiner, opcoes(req))));

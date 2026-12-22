@@ -428,11 +428,11 @@ export const MapSheetPage: React.FC = () => {
           )}
           {map.screens?.length ? (
             noAr.estado === 'pronto'
-              ? <FaixaNoAr temGa4={noAr.temGa4} temGtm={noAr.temGtm} ga4Bruto={header.ga4} gtmBruto={header.gtm} resumo={noAr.resumo} />
+              ? <FaixaNoAr temGa4={noAr.temGa4} temGtm={noAr.temGtm} ga4Bruto={header.ga4} gtmBruto={header.gtm} resumo={noAr.resumo} origemGa4={noAr.origemGa4} avisoCabecalho={noAr.avisoCabecalho} />
               : noAr.estado === 'sem_fonte' && (
                 <p className="text-[12.5px] text-omni-muted border border-omni-line rounded-xl bg-[#FBFBFC] px-3.5 py-2.5 print:hidden">
                   {noAr.erro || (!header.ga4 && !header.gtm
-                    ? 'O mapa não informa o GA4 nem o GTM no cabeçalho, então o OMNI não mostra o que está no ar. Inclua os IDs no Confluence.'
+                    ? 'O mapa não informa o GA4 nem o GTM no cabeçalho e o produto dele não tem propriedade apontada (Configurações › Propriedades), então o OMNI não mostra o que está no ar.'
                     : 'O GA4 e o GTM informados no cabeçalho não estão entre os que o OMNI acessa.')}
                 </p>
               )

@@ -61,3 +61,5 @@ backend/data/*.json.tmp
 # PR 82: uso do OMNI (quem abriu o quê) — dado pessoal, nunca no Git
 backend/data/uso.jsonl
 backend/data/uso.jsonl.tmp.*
+backend/data/apontamentos.json.tmp.*
+backend/data/apontamentos.json

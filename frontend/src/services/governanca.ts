@@ -1,3 +1,4 @@
+import type { Apontamentos } from '../domain/governanca/apontamentos';
 /** Leitura do GA4 e do Tag Manager para as telas de Governança. */
 
 export interface Ga4Propriedade { id: string; nome: string; conta: string }
@@ -197,6 +198,14 @@ export interface BaseCompleta {
   sincronizadoEm: string | null;
 }
 export interface Ga4Combinacoes extends LeituraGuardada { propriedade: string; dias: number; parametros: string[]; semDimensao: string[]; linhas: { evento: string; valores: Record<string, string>; total: number }[]; guardadoEm: string }
+// PR 84: propriedades do GA4 por produto
+export const fetchApontamentos = () => get<Apontamentos>('/apontamentos');
+export async function salvarApontamentos(a: Pick<Apontamentos, 'produtos'>): Promise<Apontamentos> {
+  const r = await fetch(`/api/governanca/apontamentos`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body?.error || `Não foi possível salvar (${r.status}).`);
+  return body as Apontamentos;
+}
 export const fetchGa4Combinacoes = (propriedade: string, atualizar?: boolean) => get<Ga4Combinacoes>(`/ga4/combinacoes?propriedade=${encodeURIComponent(propriedade)}${q(atualizar)}`);
 export const fetchBaseCompleta = () => get<BaseCompleta>('/base-completa');
 
