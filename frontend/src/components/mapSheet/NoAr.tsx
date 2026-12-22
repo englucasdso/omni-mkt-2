@@ -2,7 +2,8 @@ import React from 'react';
 import { Activity, CircleAlert, ExternalLink, Star, TriangleAlert } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { abrirGovernancaCom, type FontesDoMapa, type GtmTag, type GtmTags } from '../../services/governanca';
-import type { NoArDaTela } from '../../domain/governanca/mapaNoAr';
+import type { NoArDaTela, OrigemGa4, TelaConferidaComAmbiente } from '../../domain/governanca/mapaNoAr';
+import { ROTULO_AMBIENTE } from '../../domain/governanca/apontamentos';
 import { ROTULO_VIA } from '../../domain/governanca/cruzamento';
 import { classeBotao } from '../ui/Botao';
 import { ROTULO_FORMATO, type TelaConferida } from '../../domain/governanca/assinatura';
@@ -45,7 +46,9 @@ export const CelulaGa4: React.FC<{ bruto: string; fontes: FontesDoMapa | null; c
       <a href={linkGa4(f.propriedade.id)} target="_blank" rel="noreferrer" className="text-omni-bordo hover:underline inline-flex items-center gap-1 print:text-omni-ink">
         {f.propriedade.nome}<ExternalLink className="w-3 h-3 print:hidden" />
       </a>
-      <span className="block text-[11px] font-normal text-omni-muted font-mono">{f.valor}{f.via !== 'propriedade' ? ` → propriedade ${f.propriedade.id}` : ''} · {VIA_ID[f.via || ''] || ''}</span>
+      {f.via
+        ? <span className="block text-[11px] font-normal text-omni-muted font-mono">{f.valor}{f.via !== 'propriedade' ? ` → propriedade ${f.propriedade.id}` : ''} · {VIA_ID[f.via] || ''}</span>
+        : <span className="block text-[11px] font-normal text-omni-muted">propriedade {f.propriedade.id} · apontada em Configurações › Propriedades</span>}
     </span>
   );
 };
@@ -74,12 +77,24 @@ export const CelulaGtm: React.FC<{ bruto: string; fontes: FontesDoMapa | null; v
 /** Faixa de resumo embaixo da barra de telas. */
 export const FaixaNoAr: React.FC<{
   temGa4: boolean; temGtm: boolean; ga4Bruto: string; gtmBruto: string;
+  /** PR 84: de onde veio a propriedade (apontamento do produto/subproduto ou cabeçalho) e aviso se o cabeçalho diverge */
+  origemGa4?: OrigemGa4 | null; avisoCabecalho?: string;
   resumo: { total: number; chegando: number; semDimensao: number; mudouDepois: GtmTag[]; conferencia: { conferidas: number; noAr: number; parcial: number; semDisparo: number } | null };
-}> = ({ temGa4, temGtm, ga4Bruto, gtmBruto, resumo }) => {
+}> = ({ temGa4, temGtm, ga4Bruto, gtmBruto, resumo, origemGa4, avisoCabecalho }) => {
   const c = resumo.conferencia;
-  const falta = [!ga4Bruto && 'o GA4', !gtmBruto && 'o GTM'].filter(Boolean).join(' nem ');
+  const apontado = origemGa4 && origemGa4.candidata.origem !== 'cabecalho';
+  const falta = [!ga4Bruto && !apontado && 'o GA4', !gtmBruto && 'o GTM'].filter(Boolean).join(' nem ');
+  const deOnde = origemGa4 ? ({
+    subproduto: `pelo apontamento de ${origemGa4.subproduto || 'subproduto'}`,
+    produto: `pelo apontamento de ${origemGa4.produto || 'produto'}`,
+    padrao: `pelo padrão de ${origemGa4.produto || 'produto'}`,
+    cabecalho: 'pelo cabeçalho do mapa',
+  } as const)[origemGa4.candidata.origem] : '';
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12.5px] text-omni-ink-secondary border border-omni-line rounded-xl bg-[#FBFBFC] px-3.5 py-2.5 print:hidden">
+      {temGa4 && origemGa4 && (
+        <span className="text-omni-ink"><b className="font-semibold">GA4: {origemGa4.nome}</b> <span className="text-omni-muted">· {deOnde}{apontado ? ` (${ROTULO_AMBIENTE[origemGa4.candidata.ambiente]})` : ''}</span></span>
+      )}
       <b className="inline-flex items-center gap-1.5 font-semibold text-omni-ink"><Activity className="w-3.5 h-3.5" />No ar · 30 dias</b>
       {temGa4 && c && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-emerald-500" />{c.noAr} de {c.conferidas} telas conferidas no ar</span>}
       {temGa4 && c && c.parcial > 0 && <span className="inline-flex items-center gap-1.5"><span className="w-[7px] h-[7px] rounded-full bg-amber-500" />{c.parcial} {c.parcial === 1 ? 'parcial' : 'parciais'}</span>}
@@ -91,6 +106,7 @@ export const FaixaNoAr: React.FC<{
           {resumo.mudouDepois.length === 1 ? `Tag alterada em ${dataCurta(resumo.mudouDepois[0].alteradaEm)}` : `${resumo.mudouDepois.length} tags alteradas`}, depois da última atualização do mapa
         </span>
       )}
+      {avisoCabecalho && <span className="text-[#B45309]">{avisoCabecalho}</span>}
       {falta && <span className="text-omni-muted">O mapa não informa {falta}: {!ga4Bruto ? 'sem disparos e dimensões' : 'sem tags e mudanças'}. Inclua o ID no cabeçalho do Confluence.</span>}
     </div>
   );
@@ -200,10 +216,10 @@ export const BlocosDaTela: React.FC<{ noAr: NoArDaTela; conferidas: TelaConferid
   if (t) {
     if (t.situacao === 'no_ar') {
       const total = conferidas!.filter((c) => c.situacao === 'no_ar').reduce((n, c) => n + c.total, 0);
-      ga4 = <><Activity className="w-3.5 h-3.5 text-[#15803D]" /><span className="text-[#15803D]">No ar</span><span className="font-normal text-omni-muted">· {porDia(total)}/dia</span></>;
+      ga4 = <><Activity className="w-3.5 h-3.5 text-[#15803D]" /><span className="text-[#15803D]">No ar</span><span className="font-normal text-omni-muted">· {porDia(total)}/dia{(t as TelaConferidaComAmbiente).ambiente ? ` · ${(t as TelaConferidaComAmbiente).ambiente}` : ''}</span></>;
     } else if (t.situacao === 'parcial') {
       const n = t.parametros.filter((p) => p.estado === 'diferente' || p.estado === 'nao_chegou').length;
-      ga4 = <><Activity className="w-3.5 h-3.5 text-[#B45309]" /><span className="text-[#B45309]">Parcial</span><span className="font-normal text-omni-muted">· {n} {n === 1 ? 'parâmetro' : 'parâmetros'}</span></>;
+      ga4 = <><Activity className="w-3.5 h-3.5 text-[#B45309]" /><span className="text-[#B45309]">Parcial</span><span className="font-normal text-omni-muted">· {n} {n === 1 ? 'parâmetro' : 'parâmetros'}{(t as TelaConferidaComAmbiente).ambiente ? ` · ${(t as TelaConferidaComAmbiente).ambiente}` : ''}</span></>;
     } else if (t.situacao === 'sem_disparo') {
       ga4 = <><Activity className="w-3.5 h-3.5 text-[#9AA1AD]" /><span className="text-omni-muted">Sem disparo</span></>;
     } else {

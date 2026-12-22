@@ -17,6 +17,7 @@ export type AppView =
   | 'documentos'
   | 'acessos'
   | 'uso'
+  | 'propriedades'
   | 'ga4'
   | 'conversoes'
   | 'tags'
@@ -40,6 +41,7 @@ export const ROUTES: Record<AppView, string> = {
   documentos: '/controle-de-documentos',
   acessos: '/acessos',
   uso: '/uso-do-omni',
+  propriedades: '/propriedades-por-produto',
   ga4: '/integracoes/ga4',
   conversoes: '/governanca/eventos-de-conversao',
   tags: '/governanca/tags-e-acionadores',

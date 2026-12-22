@@ -60,6 +60,7 @@ const DocumentationHealthView = lazyView(() => import("../components/Documentati
 const DocumentControlView = lazyView(() => import("../components/DocumentControlView").then((m) => m.DocumentControlView));
 const AccessControlView = lazyView(() => import("../components/AccessControlView").then((m) => m.AccessControlView));
 const UsoView = lazyView(() => import("../components/UsoView").then((m) => m.UsoView));
+const PropriedadesView = lazyView(() => import("../components/PropriedadesView").then((m) => m.PropriedadesView));
 const Ga4TestView = lazyView(() => import("../components/Ga4TestView").then((m) => m.Ga4TestView));
 const StandardsBaseView = lazyView(() => import("../components/StandardsBaseView").then((m) => m.StandardsBaseView));
 const TrilhasView = lazyView(() => import("../components/trilhas/TrilhasView").then((m) => m.TrilhasView));
@@ -1951,6 +1952,11 @@ export default function App() {
           {appState === "guia" && (
             <ErrorBoundary area="as Trilhas" resetKey={appState}>
               <TrilhasView query={guideQuery} onOpenDocuments={() => setAppState("documentos")} />
+            </ErrorBoundary>
+          )}
+          {appState === "propriedades" && (
+            <ErrorBoundary area="as Propriedades" resetKey={appState}>
+              <PropriedadesView artifacts={fullInventory.length > 0 ? fullInventory : results} />
             </ErrorBoundary>
           )}
           {appState === "uso" && (
