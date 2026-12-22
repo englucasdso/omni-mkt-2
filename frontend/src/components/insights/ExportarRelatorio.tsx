@@ -3,6 +3,7 @@ import { Check, ChevronDown, Download, Loader2, X } from 'lucide-react';
 import { PAGINAS_RELATORIO, type PaginaRelatorio } from '../../domain/insights/relatorio';
 import { Botao } from '../ui/Botao';
 import { baixarArquivo, baixarRelatorioPdf } from '../../services/insights';
+import { paginarRelatorio } from './paginar';
 
 export type TipoRelatorio = 'gestao' | 'ctas';
 
@@ -70,7 +71,16 @@ export const ExportarRelatorio: React.FC<{
   const paginasVisiveis = PAGINAS_RELATORIO.filter((p) => !(um && p.soVarios));
   const totalPaginas = paginasVisiveis.filter((p) => p.id === 'principal' || paginas.includes(p.id)).length;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const html = useMemo(() => (aberto ? gerarHtml(opcoes) : ''), [aberto, tipo, produtos.join('|'), resumo, paginas.join('|'), gerarHtml]);
+  const bruto = useMemo(() => (aberto ? gerarHtml(opcoes) : ''), [aberto, tipo, produtos.join('|'), resumo, paginas.join('|'), gerarHtml]);
+  // PR 83: as folhas são medidas e divididas no navegador (o que não cabe vai para uma folha nova)
+  const [paginado, setPaginado] = useState<{ de: string; html: string } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    if (bruto) paginarRelatorio(bruto).then((h) => { if (vivo) setPaginado({ de: bruto, html: h }); });
+    return () => { vivo = false; };
+  }, [bruto]);
+  const html = paginado?.de === bruto ? paginado.html : bruto;
+  const folhas = (html.match(/<section class="folha"/g) || []).length;
 
   if (!aberto) return null;
 
@@ -79,7 +89,8 @@ export const ExportarRelatorio: React.FC<{
     setAviso(null);
     try {
       const nome = nomeArquivo(opcoes);
-      const como = await baixarRelatorioPdf(html, nome);
+      const final = paginado?.de === bruto ? paginado.html : await paginarRelatorio(bruto);
+      const como = await baixarRelatorioPdf(final, nome);
       if (tipo === 'ctas' && planilha) {
         const csv = gerarCsv(produtos);
         if (csv) baixarArquivo(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `${nome}.csv`);
@@ -212,7 +223,7 @@ export const ExportarRelatorio: React.FC<{
             <iframe title="Prévia do relatório" srcDoc={html} sandbox="" tabIndex={-1}
               style={{ width: 794, height: 1123, border: 0, transform: 'scale(0.33)', transformOrigin: '0 0', pointerEvents: 'none' }} />
           </div>
-          <p className="text-[11.5px] text-omni-muted mt-2.5">A primeira página, como vai sair no PDF{tipo === 'gestao' ? ` (${totalPaginas} ${totalPaginas === 1 ? 'página' : 'páginas'} no total)` : ''}.</p>
+          <p className="text-[11.5px] text-omni-muted mt-2.5">A primeira página, como vai sair no PDF{folhas ? ` (${folhas} ${folhas === 1 ? 'folha' : 'folhas'} no total)` : ''}.</p>
         </div>
       </div>
     </div>

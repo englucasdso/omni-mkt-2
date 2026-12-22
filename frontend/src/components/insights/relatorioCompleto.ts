@@ -154,13 +154,18 @@ function paginaConversoes(d: DadosRelatorioCompleto): string[] {
   if (!c.length) return [`${cabecalho(d.cab)}<h2>Conversões</h2><p class="nota">Nenhuma conversão personalizada (key event) do GA4 ${d.produto ? 'ligada aos mapas deste produto' : 'na base'}. Sincronize o GA4 e o GTM em Fontes.</p>`];
   const caidas = c.filter((x) => x.alerta).length, sem = c.filter((x) => !x.documentada).length;
   const props = [...new Set(c.map((x) => x.propriedade))];
+  // PR 83: o relatório mostra o que pede atenção (caíram, pararam) e as 6 maiores estáveis; o resto fica no Painel
+  const estaveis = c.filter((x) => !x.alerta).sort((a, b) => mediaDiaria(b.serie) - mediaDiaria(a.serie));
+  const mostradas = new Set([...c.filter((x) => x.alerta), ...estaveis.slice(0, 6)]);
+  const foraDaLista = c.length - mostradas.size;
   const card = (x: ConversaoRelatorio) => `<div class="cc${x.alerta ? ' cal' : ''}"><p class="mono">★ ${esc(x.nome)}</p>
 <div class="ccm"><div><b>${fmt(mediaDiaria(x.serie))}</b><span>por dia</span></div>${linhaTendencia(x.serie, x.alerta ? '#B91C1C' : '#1A1D24')}</div>
 <div class="ccf">${variacaoTxt(x.variacao)}<span>${x.alerta ? `<span class="alt">${esc(x.alerta)}</span>` : x.documentada ? 'Documentada' : '<span class="alt2">Sem mapa</span>'}</span></div></div>`;
   // Blocos de até 3 cards (uma linha) com o nome da propriedade antes da primeira linha dela
   const blocos: string[] = [];
   for (const p of props) {
-    const lista = c.filter((x) => x.propriedade === p).sort((a, b) => Number(Boolean(b.alerta)) - Number(Boolean(a.alerta)) || mediaDiaria(b.serie) - mediaDiaria(a.serie));
+    const lista = c.filter((x) => x.propriedade === p && mostradas.has(x)).sort((a, b) => Number(Boolean(b.alerta)) - Number(Boolean(a.alerta)) || mediaDiaria(b.serie) - mediaDiaria(a.serie));
+    if (!lista.length) continue;
     for (let i = 0; i < lista.length; i += 3) {
       blocos.push(`${i === 0 ? `<p class="pn">${esc(p)} <span>${plural(lista.length, 'conversão', 'conversões')}</span></p>` : ''}<div class="cg">${lista.slice(i, i + 3).map(card).join('')}</div>`);
     }
@@ -168,7 +173,8 @@ function paginaConversoes(d: DadosRelatorioCompleto): string[] {
   const topo = `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">key events (★) personalizados do GA4 · média por dia nos últimos 7 dias, comparada com os 7 anteriores</span></h2>
 <div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>em ${plural(props.length, 'propriedade', 'propriedades')}</span></div><div class="${caidas ? 'ruim' : ''}"><p>Caíram ou pararam</p><b>${fmt(caidas)}</b><span>caíram pela metade ou zeraram</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>disparam sem documentação</span></div><div><p>Documentadas</p><b>${fmt(c.length - sem)} de ${fmt(c.length)}</b><span>com mapa no Confluence</span></div></div>`;
   const partes = fatiar(blocos, 8, 11);
-  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">continuação</span></h2>`}<div class="cvs">${p.join('')}</div>`);
+  const nota = foraDaLista ? `<p class="nota">Mais ${plural(foraDaLista, 'conversão estável', 'conversões estáveis')} no Painel (Detalhes › Eventos de conversão).</p>` : '';
+  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">continuação</span></h2>`}<div class="cvs">${p.join('')}</div>${i === partes.length - 1 ? nota : ''}`);
 }
 
 function paginaCtas(d: DadosRelatorioCompleto): string {
