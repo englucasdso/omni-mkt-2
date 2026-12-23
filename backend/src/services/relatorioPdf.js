@@ -8,6 +8,7 @@
 import fs from 'fs';
 import { chromium } from 'playwright';
 import { printFilePath, PRINTS_DIR } from '../integrations/confluence/printStore.js';
+import { paginarDocumento } from '../../../frontend/src/components/insights/paginar.ts';
 
 /**
  * Prints das telas: o HTML aponta para https://omni.local/api/prints?caminho=...
@@ -80,6 +81,12 @@ export async function gerarPdf(html, { rodape = '', dirPrints = PRINTS_DIR } = {
       return rota.abort();
     });
     await pagina.setContent(html, { waitUntil: 'load', timeout: 30_000 });
+    // PR 87: relatório em folhas (section.folha): divide de novo aqui, medindo com as fontes do PDF.
+    // É código do OMNI (não do HTML recebido, que continua sem JavaScript). O __name cobre o que o tsx
+    // acrescenta ao transformar a função em texto.
+    if (/<section class="folha">/.test(html)) {
+      await pagina.evaluate(`(() => { const __name = (f) => f; return (${paginarDocumento.toString()})(document); })()`).catch((e) => console.warn(`[PDF] Não deu para dividir as folhas: ${e?.message || e}`));
+    }
     const texto = esc(String(rodape).slice(0, 160));
     return await pagina.pdf({
       format: 'A4', printBackground: true, preferCSSPageSize: true,

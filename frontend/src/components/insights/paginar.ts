@@ -9,11 +9,13 @@
 
 /** Espaço reservado no fim da folha para o rodapé (mm), igual ao padding de baixo da .folha */
 // PR 85: folga a mais (o PDF do servidor pode usar uma fonte um pouco maior que a do navegador)
-const RODAPE_MM = 27;
-const TITULO = (el: Element) => /^H[1-4]$/.test(el.tagName) || el.classList.contains('pn');
+export const RODAPE_MM = 27;
 
 /** Divide as folhas de um documento já desenhado (puro de DOM, para testar com qualquer documento). */
-export function paginarDocumento(doc: Document): number {
+// PR 87: a função não usa nada de fora dela: o servidor roda a mesma divisão na página do PDF,
+// medindo com as fontes que vão de fato para o PDF (era daí que vinha o texto por cima do rodapé).
+export function paginarDocumento(doc: Document, rodapeMm = 27): number {
+  const TITULO = (el: Element) => /^H[1-4]$/.test(el.tagName) || el.classList.contains('pn') || el.classList.contains('grp');
   let criadas = 0;
   for (let volta = 0; volta < 300; volta += 1) {
     const folhas = [...doc.querySelectorAll<HTMLElement>('section.folha')];
@@ -22,7 +24,7 @@ export function paginarDocumento(doc: Document): number {
       const caixa = f.getBoundingClientRect();
       if (!caixa.height) continue;
       const mm = caixa.width / 210;
-      const limite = caixa.top + caixa.height - RODAPE_MM * mm + 1;
+      const limite = caixa.top + caixa.height - rodapeMm * mm + 1;
       const filhos = [...f.children].filter((c) => !c.classList.contains('rod'));
       const primeiroConteudo = filhos.findIndex((c) => !c.classList.contains('cab'));
       const passou = filhos.findIndex((c) => c.getBoundingClientRect().bottom > limite);

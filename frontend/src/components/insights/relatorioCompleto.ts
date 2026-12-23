@@ -1,13 +1,16 @@
 /**
- * Relatório de mensuração em várias páginas (PR 80), no desenho aprovado nos mocks de 21/12.
- * Todos ou alguns produtos: visão do banco, comparando produtos (até 6 páginas).
- * Um produto só: visão do produto, por subproduto e comparada com o banco (até 5 páginas).
+ * Relatório de gestão (PR 87, revisão com o Rafael em 23/12): para quem não é da área, poucas páginas e claras.
+ * 1. Por produto: dois números no topo (homologação e mapas em GA4) e o mapa de calor, com a legenda antes da tabela.
+ * 2. Por subproduto: o mesmo mapa de calor, subprodutos agrupados no produto.
+ * 3. Conversões: todas em cartão, agrupadas por situação (pararam ou caíram, sem mapa, documentadas) e, dentro, por propriedade.
+ * 4. Mapa × o que chega: o que está documentado aparece de verdade no GA4, em linguagem simples.
+ * Sem resumo em faixa vermelha, sem CTAs, sem nomes de pessoas.
  * Cores: status de tela só onde o assunto é status; GA4 nos tons do GA4; Tag Manager no azul do GTM.
  * Tudo em HTML com SVG embutido: a mesma página vira prévia, PDF do servidor e impressão.
  */
-import { anel, cabecalho, documento, esc, fmt, negrito, type AcaoRelatorio, type Cabecalho } from './relatorio';
+import { anel, cabecalho, cabecalhoCurto, documento, esc, fmt, type AcaoRelatorio, type Cabecalho } from './relatorio';
 import {
-  STATUS_RELATORIO, eventosComStatus, ga4De, homologacaoDe, mediaDiaria, parte, validadosDe,
+  STATUS_RELATORIO, eventosComStatus, ga4De, mediaDiaria, parte, validadosDe,
   type GrupoRelatorio, type PaginaRelatorio, type TotaisRelatorio,
 } from '../../domain/insights/relatorio';
 import type { LevantamentoCtas } from '../../domain/parametros/valores';
@@ -50,6 +53,13 @@ export interface DadosRelatorioCompleto {
 }
 
 const CSS = `
+.top2 .anel{display:flex;gap:14px;align-items:flex-start}.top2 .anel svg{flex:none;margin-top:14px}.top2 .sep{margin-top:6px;padding-top:6px;border-top:1px solid #E6E9EE}
+.top2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 4px}.top2>div{background:#F7F8FA;border-radius:12px;padding:12px 14px}.top2 p{font-size:10px;color:#6B7280;font-weight:600}.top2 b{font-size:26px;display:block;line-height:1.15;margin-top:2px}.top2 span{font-size:10px;color:#4B5260;display:block;margin-top:3px;line-height:1.4}.top2 em{font-style:normal;font-weight:700;color:#1D1D1F}
+.ler{border:1px solid #E6E9EE;border-radius:10px;padding:9px 12px;margin:8px 0 8px;font-size:9.5px;color:#4B5260;line-height:1.5}.ler b{color:#1D1D1F}.ler .lst{justify-content:flex-start;margin-top:5px;flex-wrap:wrap}
+.hc tr.pg td{background:#F3F4F6;padding-top:6px;padding-bottom:6px}
+.grp{font-size:12px;font-weight:700;margin:14px 0 2px;display:flex;align-items:baseline;gap:8px}.grp span{font-size:9.5px;font-weight:400;color:#6B7280}
+.cg.cg4{grid-template-columns:repeat(4,minmax(0,1fr))}.cg4 .ccf{white-space:nowrap}.cg4 .cc{padding:7px 8px}.cg4 .ccm svg{width:70px}
+.blc{border:1px solid #E6E9EE;border-radius:12px;padding:12px 14px;margin-top:10px}.blc>b{font-size:24px;display:block;line-height:1.15}.blc h3{font-size:12.5px;margin-top:2px}.blc p{font-size:10px;color:#4B5260;line-height:1.5;margin-top:4px}.blc p.oq{color:#1D1D1F}.blc table{margin-top:8px;font-size:9.5px}
 .h2n{font-weight:400;color:#8A919E;font-size:9.5px;margin-left:6px}
 .k .neu{white-space:normal!important;line-height:1.3;display:block}
 .nums6{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-top:12px}.nums6 div{background:#F7F8FA;border-radius:9px;padding:8px 10px}.nums6 p{font-size:9px;color:#6B7280}.nums6 b{font-size:17px;display:block;margin:1px 0}.nums6 span{font-size:8.5px;color:#8A919E;line-height:1.25;display:block}
@@ -78,15 +88,7 @@ const CSS = `
 `;
 
 const plural = (n: number, um: string, varios: string) => `${fmt(n)} ${n === 1 ? um : varios}`;
-const barra = (p: number, cor = VERDE) => `<span class="bar"><i style="width:${p}%;background:${cor}"></i></span><span class="pc">${p}%</span>`;
 // PR 85: status contado em eventos (disparos), não em telas
-const valores = (g: GrupoRelatorio) => STATUS_RELATORIO.map((s) => g.eventosStatus[s]);
-function barraStatus(nums: number[], alt = 7): string {
-  const t = nums.reduce((a, b) => a + b, 0) || 1;
-  return `<div class="stb" style="height:${alt}px">${nums.map((n, i) => (n ? `<i style="width:${((100 * n) / t).toFixed(1)}%;background:${COR_STATUS[STATUS_RELATORIO[i]]}"></i>` : '')).join('')}</div>`;
-}
-const statusComNumeros = (nums: number[]) => `${barraStatus(nums)}<div class="stq">${nums.map((n, i) => `<span style="color:${COR_STATUS[STATUS_RELATORIO[i]]}">${fmt(n)}</span>`).join('')}</div>`;
-const legendaStatus = () => `<div class="lst">${STATUS_RELATORIO.map((s) => `<span><i style="background:${COR_STATUS[s]}"></i>${ROTULO_STATUS[s]}</span>`).join('')}</div>`;
 const variacaoTxt = (v: number | null) => (v === null ? '<span class="neu">sem base para comparar</span>' : `<span class="${v < 0 ? 'neg' : v > 0 ? 'pos' : 'neu'}">${v < 0 ? '▼' : v > 0 ? '▲' : '='} ${Math.abs(v)}% na semana</span>`);
 
 function linhaTendencia(serie: number[], cor: string, w = 96, h = 26): string {
@@ -99,167 +101,110 @@ function linhaTendencia(serie: number[], cor: string, w = 96, h = 26): string {
 
 /* ---------------- páginas ---------------- */
 
+/** Legenda antes da tabela (Rafael: no fim ninguém lia) */
+const comoLer = (quem: string) => `<div class="ler"><b>Como ler:</b> cada linha é um ${quem}. <b>Eventos</b> são as medições documentadas nos mapas (cada clique ou tela que o GA4 deve contar).
+<b>100% homologados</b> são os mapas com tudo testado e aprovado. <b>Em GA4</b> é a parte dos mapas já na versão atual do Google Analytics.
+Nas colunas de status, a cor mais forte é a maior parte; as cinco somam 100% dos eventos do ${quem}.
+<div class="lst">${([['VALIDADO', 'testado e certo'], ['CORREÇÃO', 'testado com erro'], ['NOVO', 'ainda não testado'], ['EXCLUIR', 'saindo'], ['DESCONTINUAR', 'saindo']] as [OfficialStatus, string][]).map(([st, t]) => `<span><i style="background:${COR_STATUS[st]}"></i><b>${ROTULO_STATUS[st]}</b> ${t}</span>`).join('')}</div></div>`;
+
+const celula = (p: number, cor: string) => `<td class="c"><span class="hcel"><em style="background:${cor};opacity:${(0.15 + (0.75 * p) / 100).toFixed(2)}"></em><b>${p}%</b></span></td>`;
+function linhaCalor(x: GrupoRelatorio, opc: { sub?: boolean; separador?: boolean } = {}): string {
+  const ga = ga4De(x);
+  const nome = opc.sub ? `<span class="ind">${esc(x.nome)}</span>` : `<b>${esc(x.nome)}</b>`;
+  return `<tr${opc.separador ? ' class="pg"' : ''}><td>${nome}</td><td class="c">${fmt(x.mapas)}</td><td class="c">${fmt(x.eventos)}</td>
+<td class="c"><b style="font-size:10.5px">${parte(x.mapasHomologados, x.mapas)}%</b><em class="sb">${fmt(x.mapasHomologados)} de ${fmt(x.mapas)}</em></td>
+<td class="c"><span class="hm" style="background:rgba(26,29,36,${(0.25 + (0.75 * ga) / 100).toFixed(2)})">${x.mapasClassificados ? `${ga}%` : '—'}</span></td>${STATUS_RELATORIO.map((st) => celula(parte(x.eventosStatus[st], eventosComStatus(x)), COR_STATUS[st])).join('')}</tr>`;
+}
+const cabCalor = (quem: string) => `<table class="hc"><thead><tr><th>${quem}</th><th class="c">Mapas</th><th class="c">Eventos</th><th class="c">100% homologados</th><th class="c">Em GA4</th>${STATUS_RELATORIO.map((st) => `<th class="c">${st === 'DESCONTINUAR' ? 'Descont.' : ROTULO_STATUS[st]}</th>`).join('')}</tr></thead><tbody>`;
+
+/** 1. Por produto (ou por subproduto, quando é um produto só) */
 function paginaPrincipal(d: DadosRelatorioCompleto): string[] {
   const t = d.totais, b = d.banco, um = Boolean(d.produto);
-  const doBanco = (n: number, de: number) => (um ? `${parte(n, de)}% do banco` : '');
-  const nums = [
-    um ? ['Mapas', fmt(t.mapas), doBanco(t.mapas, b.mapas)] : ['Produtos', fmt(t.grupos.length), plural(t.subprodutos, 'subproduto', 'subprodutos')],
-    um ? ['Subprodutos', fmt(t.grupos.length), `de ${fmt(b.subprodutos)} no banco`] : ['Mapas', fmt(t.mapas), `${plural(d.mapasHomologados, 'mapa', 'mapas')} 100% homologado${d.mapasHomologados === 1 ? '' : 's'}`],
-    ['Eventos', fmt(t.eventos), um ? doBanco(t.eventos, b.eventos) : 'disparos documentados nos mapas'],
-    ['Validados', fmt(t.eventosStatus.VALIDADO), `${validadosDe(t)}% dos eventos`],
-    ['CTAs', fmt(t.ctas), um ? doBanco(t.ctas, b.ctas) : 'valores de element_name'],
-    ['Conversões', fmt(d.conversoes.length), d.conversoes.length ? `key events em ${plural(new Set(d.conversoes.map((c) => c.propriedade)).size, 'propriedade', 'propriedades')}` : 'sem leitura do GA4'],
-  ];
-  const comBanco = (v: number | null, vb: number | null) => (um && vb !== null ? ` · banco ${vb}%` : '');
-  const ind = [
-    { t: 'Validados', v: t.eventos ? validadosDe(t) : null, d: `${fmt(t.eventosStatus.VALIDADO)} de ${fmt(eventosComStatus(t))} eventos${comBanco(validadosDe(t), validadosDe(b))}` },
-    { t: 'Mapas em GA4', v: t.mapasClassificados ? ga4De(t) : null, d: `${plural(t.mapasLegado, 'mapa ainda', 'mapas ainda')} em Universal Analytics (GA3)${comBanco(ga4De(t), ga4De(b))}` },
-    { t: 'Tags documentadas', v: um ? null : d.tags?.documentadas ?? null, d: um ? 'por contêiner, no relatório do banco' : d.tags ? `${fmt(d.tags.custom - d.tags.semMapa.length)} de ${fmt(d.tags.custom)} tags Custom Event` : 'sem leitura do Tag Manager' },
-    { t: 'Eventos documentados', v: um ? null : d.eventosDocumentados, d: um ? 'por propriedade, no relatório do banco' : d.propriedades ? `em ${plural(d.propriedades, 'propriedade', 'propriedades')} GA4` : 'sem leitura do GA4' },
-  ];
-  const k4 = `<div class="k4">${ind.map((k) => `<div class="k">${anel(k.v)}<div><p>${k.t}</p><b>${k.v === null ? '—' : `${k.v}%`}</b><span class="neu">${esc(k.d)}</span></div></div>`).join('')}</div>`;
-  const linha = (g: GrupoRelatorio, sub: boolean) => `<tr class="${sub ? 'sub' : 'prod'}"><td>${sub ? `<span class="ind">${esc(g.nome)}</span>` : `<b>${esc(g.nome)}</b>`}</td>
-<td class="r"><b>${fmt(g.mapas)}</b><em>${parte(g.mapas, t.mapas)}%</em></td>
-<td class="r"><b>${fmt(g.eventos)}</b><em>${parte(g.eventos, t.eventos)}%</em></td>
-<td class="r"><b>${fmt(g.ctas)}</b><em>${parte(g.ctas, t.ctas)}%</em></td>
-<td><div class="dup">${barra(validadosDe(g))}</div><em class="sb">${fmt(g.eventosStatus.VALIDADO)} de ${fmt(eventosComStatus(g))} eventos</em></td>
-<td><div class="dup">${barra(ga4De(g), '#1A1D24')}</div><em class="sb">${fmt(g.mapasGa4)} de ${fmt(g.mapasClassificados)} mapas</em></td>
-<td class="stc">${statusComNumeros(valores(g))}</td></tr>`;
-  // Produto e, logo abaixo, os seus subprodutos (todos ou alguns produtos); um produto só já vem por subproduto
+  const noBanco = (v: number) => (um ? ` · no banco, ${v}%` : '');
+  const val = t.eventos ? validadosDe(t) : null, ga = t.mapasClassificados ? ga4De(t) : null;
+  const topo = `${cabecalho(d.cab)}<div class="top2">
+<div class="anel">${anel(val, 64, 8)}<div><p>Homologação</p><b>${val === null ? '—' : `${val}%`}</b><span>dos eventos já foram testados e aprovados${noBanco(validadosDe(b))}</span><span class="sep"><em>${fmt(t.mapasHomologados)} de ${fmt(t.mapas)} mapas</em> estão 100% homologados</span></div></div>
+<div class="anel">${anel(ga, 64, 8, '#1A1D24')}<div><p>Mapas no GA4</p><b>${ga === null ? '—' : `${ga}%`}</b><span>dos mapas já usam o GA4, a versão atual do Google Analytics${noBanco(ga4De(b))}</span><span class="sep"><em>${plural(t.mapasLegado, 'mapa ainda usa', 'mapas ainda usam')}</em> a versão antiga, que o Google desligou</span></div></div></div>
+<h2>Por ${um ? 'subproduto' : 'produto'}</h2>${comoLer(um ? 'subproduto' : 'produto')}`;
+  // O que não couber vai para a folha seguinte no navegador (paginar.ts), com o cabeçalho da tabela repetido
+  return [`${topo}${cabCalor(um ? 'Subproduto' : 'Produto')}${t.grupos.map((g) => linhaCalor(g)).join('')}</tbody></table>`];
+}
+
+/** 2. Por subproduto (todos ou alguns produtos): o produto como faixa e os subprodutos embaixo */
+function paginaSubprodutos(d: DadosRelatorioCompleto): string[] {
   const linhas: string[] = [];
-  for (const g of t.grupos) {
-    linhas.push(linha(g, false));
-    if (!um && g.subgrupos && !(g.subgrupos.length === 1 && g.subgrupos[0].mapas === g.mapas && /^Sem subproduto$/.test(g.subgrupos[0].nome))) {
-      for (const sg of g.subgrupos) linhas.push(linha(sg, true));
-    }
+  for (const g of d.totais.grupos) {
+    const subs = (g.subgrupos || []).filter((sg) => sg.mapas);
+    linhas.push(linhaCalor(g, { separador: true }));
+    if (subs.length === 1 && /^Sem subproduto$/.test(subs[0].nome)) continue;
+    for (const sg of subs) linhas.push(linhaCalor(sg, { sub: true }));
   }
-  const quem = um ? 'subproduto' : 'produto';
-  const cabTabela = `<table class="tp"><thead><tr><th>${um ? 'Subproduto' : 'Produto e subproduto'}</th><th class="r">Mapas</th><th class="r">Eventos</th><th class="r">CTAs</th><th>Validados</th><th>Em GA4</th><th>Status dos eventos</th></tr></thead><tbody>`;
-  const topo = `${cabecalho(d.cab)}${d.resumo ? `<p class="resumo">${negrito(d.resumo)}</p>` : ''}
-<div class="nums6">${nums.map(([a, v, s]) => `<div><p>${a}</p><b>${v}</b><span>${esc(s)}</span></div>`).join('')}</div>${k4}
-<h2>Por ${quem} <span class="h2n">número e % do total ${um ? 'do produto' : 'do recorte'}${um ? '' : ' · subprodutos logo abaixo de cada produto'}</span></h2>`;
-  const partes = fatiar(linhas, 16, 24);
-  return partes.map((p, i) => `${i === 0 ? topo : cabecalho(d.cab)}${cabTabela}${p.join('')}</tbody></table>${i === partes.length - 1 ? legendaStatus() : ''}`);
+  const topo = `${cabecalhoCurto(d.cab)}<h2>Por subproduto <span class="h2n">cada produto em cinza, com os subprodutos logo abaixo</span></h2>`;
+  return [`${topo}${cabCalor('Produto e subproduto')}${linhas.join('')}</tbody></table>`];
 }
 
-/** Divide uma lista em páginas: a primeira cabe menos (tem o topo), as outras cabem mais */
-function fatiar<T>(itens: T[], primeira: number, demais: number): T[][] {
-  if (itens.length <= primeira) return [itens];
-  const out = [itens.slice(0, primeira)];
-  for (let i = primeira; i < itens.length; i += demais) out.push(itens.slice(i, i + demais));
-  return out;
-}
-
+/** 3. Conversões: por situação e, dentro, por propriedade; todas em cartão */
 function paginaConversoes(d: DadosRelatorioCompleto): string[] {
   const c = d.conversoes;
-  if (!c.length) return [`${cabecalho(d.cab)}<h2>Conversões</h2><p class="nota">Nenhuma conversão personalizada (key event) do GA4 ${d.produto ? 'ligada aos mapas deste produto' : 'na base'}. Sincronize o GA4 e o GTM em Fontes.</p>`];
-  const caidas = c.filter((x) => x.alerta).length, sem = c.filter((x) => !x.documentada).length;
-  const props = [...new Set(c.map((x) => x.propriedade))];
-  // PR 83: o relatório mostra o que pede atenção (caíram, pararam) e as 6 maiores estáveis; o resto fica no Painel
-  const estaveis = c.filter((x) => !x.alerta).sort((a, b) => mediaDiaria(b.serie) - mediaDiaria(a.serie));
-  const mostradas = new Set([...c.filter((x) => x.alerta), ...estaveis.slice(0, 6)]);
-  const foraDaLista = c.length - mostradas.size;
+  if (!c.length) return [`${cabecalhoCurto(d.cab)}<h2>Conversões</h2><p class="nota">Ainda não há leitura das conversões do GA4${d.produto ? ' ligadas a este produto' : ''}.</p>`];
   const card = (x: ConversaoRelatorio) => `<div class="cc${x.alerta ? ' cal' : ''}"><p class="mono">★ ${esc(x.nome)}</p>
 <div class="ccm"><div><b>${fmt(mediaDiaria(x.serie))}</b><span>por dia</span></div>${linhaTendencia(x.serie, x.alerta ? '#B91C1C' : '#1A1D24')}</div>
-<div class="ccf">${variacaoTxt(x.variacao)}<span>${x.alerta ? `<span class="alt">${esc(x.alerta)}</span>` : x.documentada ? 'Documentada' : '<span class="alt2">Sem mapa</span>'}</span></div></div>`;
-  // Blocos de até 3 cards (uma linha) com o nome da propriedade antes da primeira linha dela
+<div class="ccf">${x.alerta === 'Parou de chegar' ? '<span class="alt">Parou de chegar</span>' : variacaoTxt(x.variacao)}</div></div>`;
+  const grupos: { titulo: string; texto: string; lista: ConversaoRelatorio[] }[] = [
+    { titulo: 'Pararam ou caíram', texto: 'zeraram ou caíram pela metade em relação à semana anterior', lista: c.filter((x) => x.alerta) },
+    { titulo: 'Sem mapa', texto: 'estão sendo contadas, mas ninguém documentou num mapa como e onde disparam', lista: c.filter((x) => !x.alerta && !x.documentada) },
+    { titulo: 'Documentadas', texto: 'funcionando e com mapa no Confluence', lista: c.filter((x) => !x.alerta && x.documentada) },
+  ];
   const blocos: string[] = [];
-  for (const p of props) {
-    const lista = c.filter((x) => x.propriedade === p && mostradas.has(x)).sort((a, b) => Number(Boolean(b.alerta)) - Number(Boolean(a.alerta)) || mediaDiaria(b.serie) - mediaDiaria(a.serie));
-    if (!lista.length) continue;
-    for (let i = 0; i < lista.length; i += 3) {
-      blocos.push(`${i === 0 ? `<p class="pn">${esc(p)} <span>${plural(lista.length, 'conversão', 'conversões')}</span></p>` : ''}<div class="cg">${lista.slice(i, i + 3).map(card).join('')}</div>`);
+  for (const g of grupos) {
+    if (!g.lista.length) continue;
+    const props = [...new Set(g.lista.map((x) => x.propriedade))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    let primeiro = true;
+    for (const p of props) {
+      const lista = g.lista.filter((x) => x.propriedade === p).sort((a, b) => mediaDiaria(b.serie) - mediaDiaria(a.serie));
+      for (let i = 0; i < lista.length; i += 4) {
+        const titulo = primeiro ? `<p class="grp">${g.titulo} · ${fmt(g.lista.length)} <span>${g.texto}</span></p>` : '';
+        primeiro = false;
+        // Cada bloco é uma peça só: título do grupo e da propriedade não ficam sozinhos no fim da folha
+        blocos.push(`<div>${titulo}${i === 0 ? `<p class="pn">${esc(p)} <span>${plural(lista.length, 'conversão', 'conversões')}</span></p>` : ''}<div class="cg cg4">${lista.slice(i, i + 4).map(card).join('')}</div></div>`);
+      }
     }
   }
-  const topo = `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">key events (★) personalizados do GA4 · média por dia nos últimos 7 dias, comparada com os 7 anteriores</span></h2>
-<div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>em ${plural(props.length, 'propriedade', 'propriedades')}</span></div><div class="${caidas ? 'ruim' : ''}"><p>Caíram ou pararam</p><b>${fmt(caidas)}</b><span>caíram pela metade ou zeraram</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>disparam sem documentação</span></div><div><p>Documentadas</p><b>${fmt(c.length - sem)} de ${fmt(c.length)}</b><span>com mapa no Confluence</span></div></div>`;
-  const partes = fatiar(blocos, 8, 11);
-  const nota = foraDaLista ? `<p class="nota">Mais ${plural(foraDaLista, 'conversão estável', 'conversões estáveis')} no Painel (Detalhes › Eventos de conversão).</p>` : '';
-  return partes.map((p, i) => `${i === 0 ? topo : cabecalho(d.cab)}<div class="cvs">${p.join('')}</div>${i === partes.length - 1 ? nota : ''}`);
+  const caidas = grupos[0].lista.length, sem = grupos[1].lista.length, doc = grupos[2].lista.length;
+  const topo = `${cabecalhoCurto(d.cab)}<h2>Conversões</h2>
+<div class="ler"><b>O que é:</b> conversões são as ações que o banco conta como resultado no GA4 (por exemplo, conta aberta ou contratação). O número de cada cartão é a média por dia nos últimos 7 dias, comparada com os 7 anteriores.</div>
+<div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>no GA4</span></div><div class="${caidas ? 'ruim' : ''}"><p>Pararam ou caíram</p><b>${fmt(caidas)}</b><span>pedem atenção</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>sem documentação</span></div><div><p>Documentadas</p><b>${fmt(doc)}</b><span>funcionando e com mapa</span></div></div>`;
+  return [`${topo}<div class="cvs">${blocos.join('')}</div>`];
 }
 
-function paginaCtas(d: DadosRelatorioCompleto): string {
-  const l = d.ctas;
-  if (!l) return `${cabecalho(d.cab)}<h2>CTAs</h2><p class="nota">Nenhum mapa ${d.produto ? 'deste produto ' : ''}usa element_name nos códigos de disparo.</p>`;
-  const fora = l.linhas.filter((x) => x.situacao === 'fora').length;
-  // O mesmo CTA escrito de vários jeitos: agrupa as grafias pelo valor sugerido
-  const grupos = new Map<string, { grafias: Set<string>; telas: number }>();
-  for (const p of l.paraPadronizar) {
-    const g = grupos.get(p.sugestao) || { grafias: new Set([p.sugestao]), telas: l.linhas.find((x) => x.valor === p.sugestao)?.telas || 0 };
-    g.grafias.add(p.valor); g.telas += p.telas;
-    grupos.set(p.sugestao, g);
-  }
-  const multi = [...grupos.entries()].sort((a, b) => b[1].grafias.size - a[1].grafias.size || b[1].telas - a[1].telas);
-  const ondeAparece = (valor: string) => [...new Set(l.ocorrencias.filter((o) => o.valor === valor).map((o) => (d.produto ? o.sub : o.produto)))].slice(0, 3).join(', ');
-  const porGrupo = d.totais.grupos.filter((g) => g.ctas).sort((a, b) => b.ctas - a.ctas).slice(0, 14);
-  const mx = Math.max(1, ...porGrupo.map((g) => g.ctas));
-  return `${cabecalho(d.cab)}<h2>CTAs <span class="h2n">valores de ${esc(l.chave)} documentados nos mapas</span></h2>
-<div class="nums4"><div><p>CTAs nas telas</p><b>${fmt(l.ocorrencias.length)}</b><span>ocorrências</span></div><div><p>Valores diferentes</p><b>${fmt(l.distintos)}</b><span>CTAs únicos</span></div><div class="${grupos.size ? 'ruim' : ''}"><p>Escritos de mais de um jeito</p><b>${fmt(grupos.size)}</b><span>${parte(grupos.size, l.distintos)}% dos valores</span></div><div><p>Fora do padrão</p><b>${fmt(fora)}</b><span>maiúscula, espaço ou acento</span></div></div>
-<div class="two"><div><h2>CTAs por ${d.produto ? 'subproduto' : 'produto'}</h2><div class="hb">${porGrupo.map((g) => `<div><span>${esc(g.nome)}</span><i><em style="width:${((100 * g.ctas) / mx).toFixed(0)}%"></em></i><b>${fmt(g.ctas)}</b></div>`).join('')}</div></div>
-<div><h2>Mais usados</h2><table><thead><tr><th>CTA</th><th class="r">Telas</th><th class="r">Mapas</th><th>Grafias</th></tr></thead><tbody>${l.linhas.slice(0, 10).map((x) => { const n = grupos.get(x.valor)?.grafias.size || 1; return `<tr><td class="mono">${esc(x.valor)}</td><td class="r">${fmt(x.telas)}</td><td class="r">${fmt(x.mapas.length)}</td><td>${n === 1 ? '<span class="ok">1 só</span>' : `<span class="alt">${n} jeitos</span>`}</td></tr>`; }).join('')}</tbody></table></div></div>
-<h2>O mesmo CTA escrito de jeitos diferentes <span class="h2n">os que mais aparecem</span></h2>${multi.length ? `<table><thead><tr><th>CTA</th><th>Grafias encontradas</th><th class="r">Telas</th><th>${d.produto ? 'Subprodutos' : 'Produtos'}</th></tr></thead><tbody>${multi.slice(0, 8).map(([v, g]) => `<tr><td class="mono"><b>${esc(v)}</b></td><td>${[...g.grafias].map((x) => `<span class="chip mono">${esc(x)}</span>`).join('')}</td><td class="r">${fmt(g.telas)}</td><td>${esc(ondeAparece(v))}</td></tr>`).join('')}</tbody></table>` : '<p class="nota">Nenhum CTA parece escrito de dois jeitos.</p>'}`;
-}
-
+/** 4. O que está no mapa chega de verdade? Em linguagem simples */
 function paginaGa4(d: DadosRelatorioCompleto): string {
-  const pt = d.porTela;
-  const topo = pt && pt.telas
-    ? (() => {
-      const nao = pt.telas - pt.telasNoAr;
-      return `<div class="big"><div><b>${parte(pt.telasNoAr, pt.telas)}%</b><p>das telas conferidas estão no ar<br><span>${fmt(pt.telasNoAr)} de ${fmt(pt.telas)}</span></p></div><div style="flex:1">
-<div class="stb" style="height:14px"><i style="width:${parte(pt.telasNoAr, pt.telas)}%;background:${GA4.noAr}"></i><i style="width:${parte(nao, pt.telas)}%;background:${GA4.claro}"></i></div>
-<div class="stn"><span><i style="background:${GA4.noAr}"></i>No ar <b>${fmt(pt.telasNoAr)}</b> · ${parte(pt.telasNoAr, pt.telas)}%</span><span><i style="background:${GA4.claro}"></i>Não chegou nos últimos dias <b>${fmt(nao)}</b> · ${parte(nao, pt.telas)}%</span></div></div></div>`;
-    })()
-    : '<p class="nota">A conferência por tela aparece depois da sincronização do GA4 (Fontes).</p>';
-  const fora = d.foraDoMapa.slice(0, 8);
-  const tags = d.tags;
-  return `${cabecalho(d.cab)}<h2>GA4: o que o mapa promete × o que chega <span class="h2n">telas dos mapas conferidas nas propriedades GA4</span></h2>${topo}
-<div class="two"><div><h2>Eventos personalizados sem mapa <span class="h2n">${fmt(d.foraDoMapa.length)} no total · média por dia</span></h2>${fora.length ? `<table><thead><tr><th>Evento personalizado</th><th class="r">Média/dia</th><th>Propriedade</th></tr></thead><tbody>${fora.map((e) => `<tr><td class="mono">${esc(e.nome)}</td><td class="r">${fmt(e.mediaDia)}</td><td>${esc(e.propriedade)}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'Eventos sem mapa não têm produto: veja no relatório do banco.' : 'Nenhum evento chegando sem mapa.'}</p>`}</div>
-<div><h2>Tag Manager ${tags ? `<span class="h2n">${plural(tags.custom, 'tag Custom Event', 'tags Custom Event')} em ${plural(tags.conteineres, 'contêiner', 'contêineres')}</span>` : ''}</h2>${tags ? `<div class="mini3"><div><b style="color:${GTM}">${tags.documentadas === null ? '—' : `${tags.documentadas}%`}</b><p>documentadas</p></div><div class="azul"><b>${fmt(tags.semMapa.length)}</b><p>sem mapa</p></div><div><b>${fmt(tags.pausadas)}</b><p>pausadas</p></div></div>
-<table><thead><tr><th>Tag</th><th>Contêiner</th><th>Situação</th></tr></thead><tbody>${tags.semMapa.slice(0, 7).map((t) => `<tr><td class="mono" style="white-space:normal">${esc(t.nome)}</td><td>${esc(t.conteiner)}</td><td style="color:${GTM};font-size:9.5px">${t.pausada ? 'pausada' : 'sem mapa'}</td></tr>`).join('')}</tbody></table>` : `<p class="nota">${d.produto ? 'As tags ficam no relatório do banco: o Tag Manager não separa por produto.' : 'Sem leitura do Tag Manager.'}</p>`}</div></div>`;
-}
-
-function paginaAgir(d: DadosRelatorioCompleto): string {
-  const s = d.saude, um = Boolean(d.produto);
-  const acoes = d.acoes.slice(0, 5);
-  const atencao = s.atencao.slice(0, 8);
-  return `${cabecalho(d.cab)}<h2>Onde agir ${um ? `em ${esc(d.produto)}` : 'primeiro'}</h2>${acoes.length ? `<div class="agir">${acoes.map((a) => `<div><b>${fmt(a.valor)}</b><div><p>${esc(a.texto)}</p><span>${esc(a.detalhe)}</span></div><em>${esc(a.fonte)}</em></div>`).join('')}</div>` : '<p class="nota">Nada pedindo ação agora.</p>'}
-<h2>Saúde dos mapas <span class="h2n">fila de revisão por urgência</span></h2>
-<div class="nums4"><div><p>Em dia</p><b>${parte(s.emDia, s.avaliados)}%</b><span>${fmt(s.emDia)} de ${fmt(s.avaliados)} mapas</span></div><div class="${s.correcaoEsquecida ? 'ruim' : ''}"><p>Correção esquecida</p><b>${fmt(s.correcaoEsquecida)}</b><span>mapas com correção parada</span></div><div><p>Parados</p><b>${fmt(s.parados)}</b><span>telas em Novo sem andar</span></div><div><p>Desperdício</p><b>${fmt(s.desperdicio)}</b><span>telas nunca validadas</span></div></div>
-${um && atencao.length ? `<h2>Mapas que mais pedem atenção <span class="h2n">ordenados por telas em correção</span></h2><table class="tp"><thead><tr><th>Mapa</th><th class="r">Telas</th><th>Status das telas</th><th>Responsável</th><th>Alerta</th></tr></thead><tbody>${atencao.map((m) => { const n = STATUS_RELATORIO.map((x) => m.status[x]); return `<tr><td><b style="font-size:10.5px">${esc(m.titulo)}</b></td><td class="r">${fmt(n.reduce((a, b) => a + b, 0))}</td><td class="stc">${statusComNumeros(n)}</td><td>${esc(m.responsavel)}</td><td>${m.alerta ? `<span class="alt">${esc(m.alerta)}</span>` : '<span class="neu">—</span>'}</td></tr>`; }).join('')}</tbody></table>` : ''}
-${s.quem.length ? `<h2>Quem precisa agir</h2><table class="tp"><thead><tr><th>Responsável</th><th class="r">Mapas na fila</th><th class="r">Correção esquecida</th></tr></thead><tbody>${s.quem.slice(0, 8).map((q) => `<tr><td><b>${esc(q.nome)}</b></td><td class="r">${fmt(q.mapas)}</td><td class="r">${q.correcaoEsquecida ? `<span class="alt">${fmt(q.correcaoEsquecida)}</span>` : '0'}</td></tr>`).join('')}</tbody></table>` : ''}
-${!um && d.docsVencidos.length ? `<h2>Documentos do time <span class="h2n">${plural(d.docsVencidos.length, 'com revisão vencida', 'com revisão vencida')}</span></h2><table><thead><tr><th>Documento</th><th>Revisão</th></tr></thead><tbody>${d.docsVencidos.slice(0, 5).map((x) => `<tr><td>${esc(x.titulo)}</td><td><span class="alt">vencida há ${plural(x.dias, 'dia', 'dias')}</span></td></tr>`).join('')}</tbody></table>` : ''}`;
-}
-
-function paginaCalor(d: DadosRelatorioCompleto): string {
-  const g = d.totais.grupos;
-  const top = (lista: GrupoRelatorio[], f: (x: GrupoRelatorio) => string) => lista.slice(0, 3).map((x) => `<li><span>${esc(x.nome)}</span><b>${f(x)}</b></li>`).join('');
-  const comTelas = g.filter((x) => x.eventos);
-  const dd = `<div class="dd"><div><h3>Mais validados</h3><ol>${top([...comTelas].sort((a, b) => validadosDe(b) - validadosDe(a)), (x) => `${validadosDe(x)}%`)}</ol></div>
-<div><h3>Mais eventos em correção</h3><ol class="ruim2">${top([...g].sort((a, b) => b.eventosStatus['CORREÇÃO'] - a.eventosStatus['CORREÇÃO']), (x) => fmt(x.eventosStatus['CORREÇÃO']))}</ol></div>
-<div><h3>Mais CTAs</h3><ol>${top([...g].sort((a, b) => b.ctas - a.ctas), (x) => fmt(x.ctas))}</ol></div></div>`;
-  const cel = (p: number, cor: string) => `<td class="c"><span class="hcel"><em style="background:${cor};opacity:${(0.15 + (0.75 * p) / 100).toFixed(2)}"></em><b>${p}%</b></span></td>`;
-  const linhas = g.map((x) => {
-    const ga = ga4De(x);
-    return `<tr><td><b>${esc(x.nome)}</b></td><td class="c">${fmt(x.mapas)}</td><td class="c">${fmt(x.eventos)}</td><td class="c">${fmt(x.ctas)}</td>
-<td class="c"><span class="hm" style="background:rgba(26,29,36,${(0.25 + (0.75 * ga) / 100).toFixed(2)})">${ga}%</span></td>${STATUS_RELATORIO.map((s) => cel(parte(x.eventosStatus[s], eventosComStatus(x)), COR_STATUS[s])).join('')}</tr>`;
-  }).join('');
-  return `${cabecalho(d.cab)}<h2>Destaques</h2>${dd}<h2>Por produto <span class="h2n">cor mais forte = número maior</span></h2>
-<table class="hc"><thead><tr><th>Produto</th><th class="c">Mapas</th><th class="c">Eventos</th><th class="c">CTAs</th><th class="c">Em GA4</th>${STATUS_RELATORIO.map((s) => `<th class="c">${s === 'DESCONTINUAR' ? 'Descont.' : ROTULO_STATUS[s]}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>
-<p class="nota">Status: percentual dos eventos (disparos) de cada produto. Validado + Correção + Novo + Excluir + Descontinuar = 100%.</p>`;
+  const pt = d.porTela, tags = d.tags, um = Boolean(d.produto);
+  const bloco1 = pt && pt.telas
+    ? `<div class="blc"><b style="color:${GA4.noAr}">${parte(pt.telasNoAr, pt.telas)}%</b><h3>das telas documentadas, no mínimo, foram vistas no GA4</h3>
+<div class="stb" style="height:12px;margin-top:8px"><i style="width:${parte(pt.telasNoAr, pt.telas)}%;background:${GA4.noAr}"></i><i style="width:${100 - parte(pt.telasNoAr, pt.telas)}%;background:${GA4.claro}"></i></div>
+<p>De ${fmt(pt.telas)} telas, o OMNI confirmou ${fmt(pt.telasNoAr)} chegando no GA4 nos últimos dias. O número real é maior: o OMNI ainda não reconhece todas as telas, então parte das outras ${fmt(pt.telas - pt.telasNoAr)} está no ar sem ter sido identificada.</p></div>`
+    : '<div class="blc"><h3>Ainda sem conferência no GA4</h3><p>A comparação aparece depois da leitura do GA4.</p></div>';
+  const fora = d.foraDoMapa.slice(0, 5);
+  const bloco2 = um ? '' : `<div class="blc"><b>${fmt(d.foraDoMapa.length)}</b><h3>eventos chegam no GA4 sem documentação</h3>
+<p>Coisas sendo medidas nos apps e sites que não estão em nenhum mapa: ninguém sabe ao certo o que medem nem se estão certas.</p>
+${fora.length ? `<table><thead><tr><th>Os de maior volume</th><th class="r">Por dia</th><th>Onde</th></tr></thead><tbody>${fora.map((e) => `<tr><td class="mono">${esc(e.nome)}</td><td class="r">${fmt(e.mediaDia)}</td><td>${esc(e.propriedade)}</td></tr>`).join('')}</tbody></table>` : ''}</div>`;
+  const bloco3 = um || !tags ? '' : `<div class="blc"><b style="color:${GTM}">${tags.documentadas === null ? '—' : `${tags.documentadas}%`}</b><h3>das tags do Tag Manager estão documentadas</h3>
+<p>Tags são o que faz a medição disparar nos sites. ${plural(tags.semMapa.length, 'tag', 'tags')} de ${fmt(tags.custom)} não ${tags.semMapa.length === 1 ? 'tem' : 'têm'} mapa: se alguém mexer, não há referência do que deveriam fazer.</p></div>`;
+  return `${cabecalhoCurto(d.cab)}<h2>O que está documentado chega de verdade?</h2>
+<div class="ler">O OMNI compara o que os mapas do Confluence dizem que deveria ser medido com o que de fato chega no Google Analytics (GA4) e no Tag Manager.</div>${bloco1}${bloco2}${bloco3}`;
 }
 
 export function relatorioCompleto(d: DadosRelatorioCompleto): string {
   const um = Boolean(d.produto);
-  // Ordem aprovada (21/12): principal, mapa de calor, conversões, CTAs, GA4 e GTM, onde agir
-  const ordem: PaginaRelatorio[] = ['principal', 'calor', 'conversoes', 'ctas', 'ga4', 'agir'];
-  const folhas = ordem.filter((p) => p === 'principal' || d.paginas.includes(p)).filter((p) => !(um && p === 'calor')).flatMap((p) => {
+  // Ordem aprovada em 23/12: por produto, por subproduto, conversões, mapa × o que chega
+  const ordem: PaginaRelatorio[] = ['principal', 'subprodutos', 'conversoes', 'ga4'];
+  const folhas = ordem.filter((p) => p === 'principal' || d.paginas.includes(p)).filter((p) => !(um && p === 'subprodutos')).flatMap((p) => {
     switch (p) {
       case 'principal': return paginaPrincipal(d);
-      case 'calor': return [paginaCalor(d)];
+      case 'subprodutos': return paginaSubprodutos(d);
       case 'conversoes': return paginaConversoes(d);
-      case 'ctas': return [paginaCtas(d)];
-      case 'ga4': return [paginaGa4(d)];
-      default: return [paginaAgir(d)];
+      default: return [paginaGa4(d)];
     }
   });
   return documento(folhas, d.cab, CSS);

@@ -8,7 +8,7 @@ import { paginarRelatorio } from './paginar';
 export type TipoRelatorio = 'gestao' | 'ctas';
 
 const TIPOS: { id: TipoRelatorio; titulo: string; texto: string }[] = [
-  { id: 'gestao', titulo: 'Relatório de mensuração', texto: 'Escolha as páginas: principal, conversões, CTAs, GA4 e GTM, onde agir e mapa de calor.' },
+  { id: 'gestao', titulo: 'Relatório de mensuração', texto: 'Para a gestão: por produto, por subproduto, conversões e o que está documentado × o que chega.' },
   { id: 'ctas', titulo: 'Levantamento de CTAs', texto: 'Os CTAs (element_name) por produto, com o que padronizar. Pode vir com a planilha.' },
 ];
 
@@ -195,10 +195,12 @@ export const ExportarRelatorio: React.FC<{
           )}
 
           <div className="mt-4 space-y-2">
-            <label className="flex items-center gap-2 text-[13px] text-omni-ink cursor-pointer">
-              <input type="checkbox" checked={resumo} onChange={(e) => setResumo(e.target.checked)} className="w-4 h-4 accent-omni-rubi" />
-              Resumo em texto no começo
-            </label>
+            {/* PR 87: o relatório de gestão não tem mais o resumo em texto; o de CTAs continua com a opção */}
+            {tipo === 'ctas' && (            <label className="flex items-center gap-2 text-[13px] text-omni-ink cursor-pointer">
+                <input type="checkbox" checked={resumo} onChange={(e) => setResumo(e.target.checked)} className="w-4 h-4 accent-omni-rubi" />
+                Resumo em texto no começo
+              </label>
+            )}
             {tipo === 'ctas' && (
               <label className="flex items-center gap-2 text-[13px] text-omni-ink cursor-pointer">
                 <input type="checkbox" checked={planilha} onChange={(e) => setPlanilha(e.target.checked)} className="w-4 h-4 accent-omni-rubi" />
