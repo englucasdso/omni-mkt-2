@@ -137,13 +137,11 @@ const EVENTOS_DO_GA4 = new Set([
 ]);
 export const ehEventoDoGa4 = (nome: string) => EVENTOS_DO_GA4.has(String(nome || '').trim().toLowerCase());
 
-/** Páginas do relatório; a principal sempre vai */
-export type PaginaRelatorio = 'principal' | 'conversoes' | 'ctas' | 'ga4' | 'agir' | 'calor';
+/** Páginas do relatório de gestão (PR 87); a primeira sempre vai */
+export type PaginaRelatorio = 'principal' | 'subprodutos' | 'conversoes' | 'ga4';
 export const PAGINAS_RELATORIO: { id: PaginaRelatorio; titulo: string; texto: string; soVarios?: boolean }[] = [
-  { id: 'principal', titulo: 'Principal', texto: 'Resumo, números da base e a tabela por produto (ou subproduto)' },
-  { id: 'calor', titulo: 'Mapa de calor', texto: 'Destaques e os status de cada produto lado a lado', soVarios: true },
-  { id: 'conversoes', titulo: 'Conversões', texto: 'Key events do GA4, média por dia e o que caiu' },
-  { id: 'ctas', titulo: 'CTAs', texto: 'Por produto, os mais usados e os escritos de jeitos diferentes' },
-  { id: 'ga4', titulo: 'GA4 e Tag Manager', texto: 'O que o mapa promete × o que chega, eventos e tags sem mapa' },
-  { id: 'agir', titulo: 'Onde agir e saúde', texto: 'Ações, fila de revisão e quem precisa agir' },
+  { id: 'principal', titulo: 'Por produto', texto: 'Homologação, mapas em GA4 e o mapa de calor por produto' },
+  { id: 'subprodutos', titulo: 'Por subproduto', texto: 'O mesmo mapa de calor, com os subprodutos de cada produto', soVarios: true },
+  { id: 'conversoes', titulo: 'Conversões', texto: 'Todas, separadas em pararam ou caíram, sem mapa e documentadas' },
+  { id: 'ga4', titulo: 'Mapa × o que chega', texto: 'O que está documentado aparece de verdade no GA4 e no Tag Manager' },
 ];

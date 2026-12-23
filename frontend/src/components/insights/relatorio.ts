@@ -61,6 +61,9 @@ td { padding: 5px 6px; border-bottom: 1px solid #F0F2F5; vertical-align: middle;
 .leg { display: flex; gap: 14px; font-size: 9.5px; color: #4B5260; margin-top: 2px; }
 .leg i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .alerta { color: #B45309; }
+.cab.curto { padding-bottom: 7px; border-bottom-width: 1px; align-items: center; }
+.cab.curto .marca { font-size: 10px; } .cab.curto .marca i { width: 11px; height: 11px; }
+.cab.curto .meta { font-size: 9.5px; }
 .rod { position: absolute; left: 14mm; right: 14mm; bottom: 9mm; display: flex; justify-content: space-between; gap: 16px; font-size: 8.5px; color: #9AA1AD; border-top: 1px solid #F0F2F5; padding-top: 6px; }
 `;
 
@@ -74,6 +77,11 @@ export function cabecalho(cab: Cabecalho): string {
   const quando = cab.geradoEm.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ' às');
   return `<div class="cab"><div><span class="marca"><i></i>OMNI</span><h1>${esc(cab.titulo)}</h1><p class="sub">${esc(cab.subtitulo)}</p></div>
 <div class="meta">Gerado em ${esc(quando)}<br>${cab.geradoPor ? `por ${esc(cab.geradoPor)}<br>` : ''}Bradesco · MarTech</div></div>`;
+}
+
+/** PR 87: da segunda folha em diante, um cabeçalho de uma linha (quem gerou e quando só na primeira) */
+export function cabecalhoCurto(cab: Cabecalho): string {
+  return `<div class="cab curto"><span class="marca"><i></i>OMNI</span><div class="meta">${esc(cab.titulo)} · ${esc(cab.subtitulo)}</div></div>`;
 }
 
 export function anel(valor: number | null, tam = 40, esp = 5, cor = PROGRESSO, trilha = TRILHA): string {
