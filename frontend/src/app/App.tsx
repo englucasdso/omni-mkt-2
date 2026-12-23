@@ -40,6 +40,7 @@ import {
 } from "../utils/contextualSearch";
 import { ContextualEmptyState } from "../components/ContextualEmptyState";
 import { AppShell } from "../components/AppShell";
+import { avisarAtualizacaoIniciada } from "../components/navegacao/AvisoDeAtualizacao";
 import { PageHeader } from "../components/PageHeader";
 import { Botao, Segmento, TelaNaFrente } from "../components/ui/Botao";
 import { Congelada } from "../components/ui/Congelada";
@@ -339,104 +340,6 @@ const AdminUsers = ({ users, onAddUser, onUpdateUser, onDeleteUser, onClose }: {
     </motion.div>
   );
 };
-
-const SyncWidget = ({ job, onCancel, workspaceName }: { job: any, onCancel: () => void, workspaceName?: string }) => {
-  if (!job.active) return null;
-
-  const hasTotal = typeof job.total === "number" && job.total > 0;
-  const isSuccess = job.status === "success";
-  const isError = job.status === "error";
-  const isRunning = job.status === "running";
-  const isDeterminate = isSuccess || (isRunning && hasTotal);
-  const displayPercentage = isSuccess ? 100 : (hasTotal ? Math.max(0, Math.min(99, Number(job.percentage) || 0)) : null);
-  const currentMessage = job.message || "Validando sessão do Confluence...";
-
-  const cleanErrorMsg = isError
-    ? String(job.errorMsg || "Não foi possível concluir a sincronização.").split("\n")[0].trim()
-    : "";
-
-  return (
-    <motion.div 
-      initial={{ opacity: 0, y: 50, scale: 0.9 }} 
-      animate={{ opacity: 1, y: 0, scale: 1 }} 
-      exit={{ opacity: 0, y: 50, scale: 0.9 }}
-      className="fixed bottom-6 right-6 z-[100] bg-white dark:bg-slate-900 dark:border-slate-800 rounded-2xl shadow-2xl dark:shadow-none border border-gray-100 dark:border-slate-700 p-4 w-80 flex flex-col gap-3 overflow-hidden"
-    >
-      <div className="absolute top-0 left-0 w-full h-1 bg-gray-100 dark:bg-slate-700 overflow-hidden">
-        {isDeterminate ? (
-          <div 
-            className={`h-full transition-all duration-300 ease-out ${isError ? 'bg-red-500' : isSuccess ? 'bg-green-500' : 'bg-bradesco-red'}`} 
-            style={{ width: `${displayPercentage ?? 0}%` }}
-          />
-        ) : isError ? (
-          <div className="h-full w-full bg-red-500" />
-        ) : (
-          <div className="h-full w-2/5 bg-bradesco-red animate-pulse rounded-full" />
-        )}
-      </div>
-      
-      <div className="flex items-start justify-between mt-1">
-        <div className="flex items-center gap-3 w-full">
-          <div className="w-10 h-10 rounded-full bg-gray-50 dark:bg-slate-800 flex items-center justify-center shrink-0">
-             {isRunning && <Loader2 className="w-5 h-5 text-bradesco-red animate-spin" />}
-             {isSuccess && <CheckCircle2 className="w-5 h-5 text-green-500" />}
-             {isError && <AlertTriangle className="w-5 h-5 text-red-500" />}
-          </div>
-          <div className="flex flex-col flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-gray-900 dark:text-slate-50 text-sm truncate">
-                {isRunning ? "Sincronizando" : isSuccess ? "Sincronização concluída" : "Falha na sincronização"}{workspaceName ? ` · ${workspaceName}` : (isRunning ? "..." : "")}
-              </span>
-              {displayPercentage !== null && !isError && (
-                <span className="text-xs font-bold text-gray-700 dark:text-slate-200 tabular-nums shrink-0">
-                  {displayPercentage}%
-                </span>
-              )}
-            </div>
-
-            {isRunning && hasTotal && (
-              <span className="text-[11px] text-gray-700 dark:text-slate-300 font-semibold leading-tight mt-0.5 tabular-nums">
-                {job.processed} de {job.total} páginas
-              </span>
-            )}
-
-            {isSuccess && hasTotal && (
-              <span className="text-[11px] text-gray-700 dark:text-slate-300 font-semibold leading-tight mt-0.5 tabular-nums">
-                {job.total} páginas processadas
-              </span>
-            )}
-
-            <span className="text-[10px] text-gray-500 dark:text-slate-400 font-medium leading-tight mt-0.5">
-              {isError
-                ? "Não foi possível concluir"
-                : isSuccess
-                  ? ((job.failed > 0 || job.reused > 0)
-                      ? `${job.succeeded} lidas · ${job.reused} reutilizadas · ${job.failed} com falha`
-                      : currentMessage)
-                  : currentMessage}
-            </span>
-          </div>
-        </div>
-      </div>
-      
-      {isError && (
-        <div className="text-[10px] text-red-600 font-medium bg-red-50 p-2 rounded-lg mt-1">
-          {cleanErrorMsg}
-        </div>
-      )}
-      
-      {isRunning && (
-        <button 
-          onClick={onCancel}
-          className="text-[10px] font-bold text-gray-400 dark:text-slate-500 hover:text-red-500 transition-colors w-full text-left flex items-center gap-1.5 px-1 py-1 mt-1 uppercase tracking-wider"
-        >
-          <X className="w-3 h-3" /> Cancelar processo
-        </button>
-      )}
-    </motion.div>
-  );
-};
-
 
 /** Telas do catálogo: leem a base pela busca "inventario" */
 const TELAS_DO_CATALOGO = ["inventory_table", "results", "produtos_analise", "parametros_analise", "insights", "graph", "saude", "padroes", "guia"];
@@ -993,33 +896,8 @@ export default function App() {
       errorMsg: ""
     });
 
-    syncPollRef.current = setInterval(async () => {
-      try {
-        const statusRes = await guarded("api:sync-status", () => safeFetch("/api/sync-status"));
-        if (!statusRes.ok) return;
-        const statusData = await statusRes.json();
-        if (statusData) {
-          setSyncJob(s => {
-            if (s.status !== "running") return s;
-            return {
-              ...s,
-              step: typeof statusData.step === "number" ? statusData.step : s.step,
-              phase: statusData.phase || s.phase,
-              message: statusData.message || s.message,
-              processed: typeof statusData.processed === "number" ? statusData.processed : s.processed,
-              total: typeof statusData.total === "number" ? statusData.total : s.total,
-              percentage: typeof statusData.percentage === "number" ? statusData.percentage : s.percentage,
-              succeeded: typeof statusData.succeeded === "number" ? statusData.succeeded : s.succeeded,
-              reused: typeof statusData.reused === "number" ? statusData.reused : s.reused,
-              failed: typeof statusData.failed === "number" ? statusData.failed : s.failed,
-              warnings: typeof statusData.warnings === "number" ? statusData.warnings : s.warnings
-            };
-          });
-        }
-      } catch (_) {
-        // Ignorar falhas pontuais de polling
-      }
-    }, 1000);
+    // PR 86: o progresso aparece no aviso do canto (AvisoDeAtualizacao), que pergunta ao servidor sozinho
+    avisarAtualizacaoIniciada();
 
     try {
       const res = await safeFetch("/api/update-inventory", {
@@ -1087,27 +965,19 @@ export default function App() {
     }
   };
 
-  const cancelSyncJob = async () => {
-    stopSyncPolling();
-    try {
-      await fetch("/api/cancel-inventory", { method: "POST" });
-    } catch(e) {}
-    setSyncJob({
-      active: false,
-      step: 0,
-      phase: "idle",
-      status: "running",
-      message: "Validando sessão do Confluence...",
-      processed: 0,
-      total: 0,
-      percentage: 0,
-      succeeded: 0,
-      reused: 0,
-      failed: 0,
-      warnings: 0,
-      errorMsg: ""
-    });
-  };
+  // PR 86: a atualização automática terminou com a tela aberta: traz a base nova sem precisar recarregar
+  useEffect(() => {
+    const recarregar = () => {
+      fetchInventory().then((refreshed) => {
+        if (refreshed && Array.isArray(refreshed.resultados)) {
+          setFullInventory(refreshed.resultados); setInventoryLoaded(true);
+          if (!activeSearch) setResults(refreshed.resultados);
+        }
+      }).catch(() => {});
+    };
+    window.addEventListener('omni:confluence-atualizado', recarregar);
+    return () => window.removeEventListener('omni:confluence-atualizado', recarregar);
+  }, [activeSearch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   
   // Advanced Inventory State
@@ -1721,7 +1591,7 @@ export default function App() {
       onNewSearch={resetSearchSession}
       lastSync={canSync ? (lastSync || serverLastSync) : serverLastSync}
       // PR 85: atualizar o Confluence fica só em Fontes (admin); o trilho não tem mais o botão
-      onSyncClick={undefined}
+      onSyncClick={canSync ? () => startBackgroundSync() : undefined}
       syncAutomatica={confluenceAuto}
       contextualContent={
         <ErrorBoundary area="os filtros" variant="inline" resetKey={appState}>
@@ -1871,10 +1741,6 @@ export default function App() {
             </button>
           </div>
         )}
-      <AnimatePresence>
-        <SyncWidget job={syncJob} onCancel={cancelSyncJob} workspaceName={activeWorkspace.name} />
-      </AnimatePresence>
-
       <AnimatePresence>
         {showAdmin && (
           <AdminUsers 

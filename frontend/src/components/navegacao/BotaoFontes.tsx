@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Database, RefreshCw } from 'lucide-react';
+import { avisarAtualizacaoIniciada } from './AvisoDeAtualizacao';
 import { fetchSincronizacaoGoogle, sincronizarGoogle, type SituacaoSincronizacaoGoogle } from '../../services/governanca';
 import { fetchSyncPermission, type ConfluenceAutomatica } from '../../services/api';
 import { classeBotao, Segmento } from '../ui/Botao';
@@ -84,6 +85,7 @@ export const BotaoFontes: React.FC<{
     try {
       const r = await sincronizarGoogle();
       setSit(r.situacao);
+      if (r.iniciada || r.situacao?.rodando) avisarAtualizacaoIniciada();
       if (!r.iniciada && !r.situacao?.rodando && r.motivo) setAviso(r.motivo);
     } catch (e) { setAviso(e instanceof Error ? e.message : 'Não foi possível atualizar agora.'); }
   };

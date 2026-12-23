@@ -58,7 +58,7 @@ export async function rodar(horario = 'agora', coletar = runCollection) {
     const t0 = Date.now();
     console.log(`[Confluence automático] ${horario}: atualizando ${ws.name}…`);
     try {
-      const linhas = await coletar(ws.rootId, null, { mode: 'full', forceRefresh: true, workspace: ws, semJanela: true });
+      const linhas = await coletar(ws.rootId, null, { mode: 'full', forceRefresh: true, workspace: ws, semJanela: true, origem: 'automatica' });
       resultados.push({ espaco: ws.name, ok: true, paginas: Array.isArray(linhas) ? linhas.length : null });
       console.log(`[Confluence automático] ${ws.name}: concluída em ${Math.round((Date.now() - t0) / 1000)} s.`);
     } catch (e) {
