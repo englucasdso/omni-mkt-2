@@ -9,7 +9,7 @@ import { NavegacaoContext } from './navegacao/CabecalhoDestino';
 import { BotaoFontes } from './navegacao/BotaoFontes';
 import { PedidosDeAcesso } from './navegacao/PedidosDeAcesso';
 import type { PedidosDeAcesso as Pedidos } from '../services/acessos';
-import { BannerFino } from './ui/Avisos';
+import { AvisoDeAtualizacao } from './navegacao/AvisoDeAtualizacao';
 import { ROUTES, type AppView } from '../app/routes';
 import { useAuth } from '../auth/AuthGate';
 
@@ -151,8 +151,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
 
         {/* Barra superior: busca e filtros da tela à esquerda, ações da tela à direita (cada tela declara as suas com AcoesDoTopo) */}
-        {/* O que rodou sozinho (sincronizações automáticas): faixa fina, some em 8 s — PR 75 */}
-        {currentRouteId !== 'initial' && <BannerFino />}
+        {/* PR 86: atualizações (manuais e automáticas) só no aviso do canto; a faixa do topo saiu */}
+        <AvisoDeAtualizacao admin={navegacao.admin} />
         {/* Só o administrador: o Confluence pediu login ou falta o proxy — informa daqui, sem a VDI (PR 79) */}
         <PedidosDeAcesso admin={navegacao.admin} onMudou={setPedidos} />
         <header className="sticky top-0 z-20 flex flex-wrap items-center gap-2.5 min-h-[60px] px-4 sm:px-6 lg:px-8 py-2 bg-omni-mist/85 backdrop-blur-md border-b border-omni-line transition-all">

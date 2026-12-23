@@ -243,6 +243,8 @@ export class TreeCrawler {
           parentTitle,
           trilhaAtual
         });
+        // PR 86: quantas páginas já apareceram (o aviso mostra enquanto a árvore não termina)
+        if (typeof options.onEncontrada === 'function') options.onEncontrada(discovered.length);
       },
       maxRows,
       options

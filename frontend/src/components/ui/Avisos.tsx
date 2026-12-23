@@ -1,14 +1,12 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react';
-import { getActiveWorkspaceId } from '../../services/workspace';
 
 /**
  * Avisos do OMNI (PR 75, Kit de UX):
  * - Aviso: caixa na própria tela, de 4 tipos, sempre dizendo o que fazer (e com o botão da ação).
  * - Toast: confirmação de uma ação da pessoa; some em 4 s, com "Desfazer" quando der.
- * - BannerFino: faixa de 36 px no topo para o que roda sozinho (sincronizações automáticas);
- *   some em ~8 s ou no X, sem pop-up e sem bloquear nada.
+ * (A faixa do topo das sincronizações saiu na PR 86: tudo fica no aviso do canto, AvisoDeAtualizacao.)
  */
 export type TipoAviso = 'sucesso' | 'info' | 'atencao' | 'erro';
 
@@ -100,91 +98,5 @@ export const Toasts: React.FC = () => {
         })}
       </AnimatePresence>
     </div>
-  );
-};
-
-// -------------------------------------------------------------
-// Banner fino (o que roda sozinho)
-// -------------------------------------------------------------
-interface Evento { chave: string; tipo: 'sucesso' | 'atencao'; texto: string }
-const CHAVE_VISTOS = 'omni:banners-vistos';
-const lerVistos = (): string[] => { try { return JSON.parse(localStorage.getItem(CHAVE_VISTOS) || '[]'); } catch { return []; } };
-const marcarVisto = (k: string) => { try { localStorage.setItem(CHAVE_VISTOS, JSON.stringify([...lerVistos().slice(-30), k])); } catch { /* só nesta aba */ } };
-const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-const RECENTE_MS = 12 * 3600 * 1000;
-
-async function eventosNovos(): Promise<Evento[]> {
-  const out: Evento[] = [];
-  const agora = Date.now();
-  try {
-    const r = await fetch(`/api/sync-permission?workspace=${encodeURIComponent(getActiveWorkspaceId())}`);
-    const u = r.ok ? (await r.json())?.automatica?.ultima : null;
-    if (u?.em && agora - Date.parse(u.em) < RECENTE_MS) {
-      const espacos = (u.resultados || []).map((x: any) => x.espaco).join(', ');
-      out.push(u.ok
-        ? { chave: `c:${u.em}`, tipo: 'sucesso', texto: `Sincronização automática concluída · Confluence (${espacos}) às ${hora(u.em)}` }
-        : { chave: `c:${u.em}`, tipo: 'atencao', texto: `A atualização automática do Confluence das ${u.horario} não terminou: ${(u.resultados || []).find((x: any) => !x.ok)?.mensagem || 'veja em Fontes'}` });
-    }
-  } catch { /* sem rede: tenta na próxima */ }
-  try {
-    const r = await fetch('/api/governanca/sincronizacao');
-    const s = r.ok ? await r.json() : null;
-    if (s && !s.rodando && s.origem === 'automatica' && s.fim && agora - Date.parse(s.fim) < RECENTE_MS) {
-      out.push(s.erro || s.avisoAutomatica
-        ? { chave: `g:${s.fim}`, tipo: 'atencao', texto: `A leitura automática do GA4 e GTM não terminou: ${s.avisoAutomatica || s.erro}` }
-        : { chave: `g:${s.fim}`, tipo: 'sucesso', texto: `Sincronização automática concluída · GA4 e GTM às ${hora(s.fim)}` });
-    }
-  } catch { /* idem */ }
-  const vistos = new Set(lerVistos());
-  return out.filter((e) => !vistos.has(e.chave));
-}
-
-export const BannerFino: React.FC = () => {
-  const [atual, setAtual] = useState<Evento | null>(null);
-  const fila = useRef<Evento[]>([]);
-  const DURACAO = 8000;
-
-  useEffect(() => {
-    let vivo = true;
-    const olhar = async () => {
-      const novos = await eventosNovos();
-      if (!vivo || !novos.length) return;
-      const ja = new Set([...fila.current.map((e) => e.chave), atual?.chave]);
-      fila.current.push(...novos.filter((e) => !ja.has(e.chave)));
-      setAtual((a) => a || fila.current.shift() || null);
-    };
-    olhar();
-    const t = setInterval(olhar, 60000);
-    return () => { vivo = false; clearInterval(t); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!atual) return;
-    marcarVisto(atual.chave);
-    // Aviso de problema não some sozinho: fica até a pessoa fechar
-    if (atual.tipo === 'atencao') return;
-    const t = setTimeout(() => setAtual(fila.current.shift() || null), DURACAO);
-    return () => clearTimeout(t);
-  }, [atual]);
-
-  const e = atual ? ESTILO[atual.tipo] : null;
-  return (
-    <AnimatePresence>
-      {atual && e && (
-        <motion.div key={atual.chave} initial={{ height: 0, opacity: 0 }} animate={{ height: 36, opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}
-          role="status" className="relative overflow-hidden shrink-0" style={{ background: e.fundo, color: e.texto, boxShadow: `inset 0 -1px 0 ${e.borda}` }}>
-          <div className="h-9 flex items-center gap-2.5 px-6 sm:px-10 text-[12.5px]">
-            <span style={{ color: e.cor }}>{React.createElement(e.icone, { className: 'w-4 h-4' })}</span>
-            <span className="flex-1 truncate font-medium">{atual.texto}</span>
-            <button type="button" onClick={() => setAtual(fila.current.shift() || null)} aria-label="Fechar aviso" className="w-6 h-6 rounded-full flex items-center justify-center hover:bg-black/5 cursor-pointer">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {atual.tipo === 'sucesso' && (
-            <motion.span className="absolute left-0 bottom-0 h-[2px]" style={{ background: e.cor }} initial={{ width: '100%' }} animate={{ width: '0%' }} transition={{ duration: DURACAO / 1000, ease: 'linear' }} />
-          )}
-        </motion.div>
-      )}
-    </AnimatePresence>
   );
 };

@@ -187,7 +187,17 @@ export class ConfluenceOrchestrator {
       const crawler = new TreeCrawler(this.transport, 4, CONFLUENCE_BASE_URL);
       const mapReader = new MapReader(this.transport, { metrics: this.metrics });
 
-      const discoveredPages = await crawler.discover(rootPageId, maxRows);
+      let ultimaContagem = 0;
+      const discoveredPages = await crawler.discover(rootPageId, maxRows, {
+        onEncontrada: (n) => {
+          // A cada 10 páginas (ou na primeira): o aviso não fica parado em "Mapeando árvore"
+          if (n === 1 || n - ultimaContagem >= 10) {
+            ultimaContagem = n;
+            setSyncSessionStatus({ encontradas: n });
+          }
+        }
+      });
+      setSyncSessionStatus({ encontradas: discoveredPages.length });
 
       if (this.isCancelled || (this.transport && this.transport.isCancelled)) {
         throw new Error('Operação cancelada pelo usuário.');

@@ -27,6 +27,9 @@ async function runCollection(rootPageId, maxRows, options = {}) {
   // Cada espaço lê e grava só o próprio inventário
   const workspace = options && options.workspace ? options.workspace : null;
   currentWorkspace = workspace ? publicWorkspace(workspace) : null;
+  // PR 86: o aviso do canto diz quem pediu (você ou a automática) e quanto tempo levou
+  const origem = options && options.origem === 'automatica' ? 'automatica' : 'manual';
+  setSyncSessionStatus({ origem, iniciadoEm: new Date().toISOString(), terminadoEm: null, encontradas: 0, resetProgress: true });
   orchestratorInstance = new ConfluenceOrchestrator(
     workspace ? { repository: new InventoryRepository(workspace.inventoryFile) } : {}
   );
@@ -43,7 +46,8 @@ async function runCollection(rootPageId, maxRows, options = {}) {
       phase: 'completed',
       step: 4,
       message: completionMessage,
-      error: null
+      error: null,
+      terminadoEm: new Date().toISOString()
     });
     return result;
   } catch (err) {
@@ -52,7 +56,8 @@ async function runCollection(rootPageId, maxRows, options = {}) {
       active: false,
       phase: 'error',
       message: msg,
-      error: msg
+      error: msg,
+      terminadoEm: new Date().toISOString()
     });
     throw err;
   }
