@@ -13,7 +13,8 @@ export interface Destino { id: DestinoId; titulo: string; visoes: Visao[] }
 export const DESTINOS: Destino[] = [
   {
     id: 'mapas', titulo: 'Mapas', visoes: [
-      { id: 'results', rotulo: 'Cards', subtitulo: 'Todos os mapas sincronizados do Confluence, com status e filtros.' },
+      { id: 'produtos_analise', rotulo: 'Produtos', subtitulo: 'Os mapas organizados como no Confluence: produto › subproduto › mapa.' },
+      { id: 'results', rotulo: 'Cards', subtitulo: 'Os mapas da busca, com status e filtros.' },
       { id: 'inventory_table', rotulo: 'Tabela', subtitulo: 'A base completa em linhas, com classificação, produto, responsável e data.' },
       { id: 'graph', rotulo: 'Árvore', subtitulo: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas de cada um.' },
       { id: 'journeys', rotulo: 'Jornadas', subtitulo: 'As telas de um mapa na ordem das etapas, com o print de cada uma.' },
@@ -22,22 +23,21 @@ export const DESTINOS: Destino[] = [
   {
     id: 'painel', titulo: 'Painel', visoes: [
       { id: 'insights', rotulo: 'Visão geral', subtitulo: 'Como está a mensuração do banco e onde agir primeiro.' },
-      { id: 'produtos_analise', rotulo: 'Produtos', subtitulo: 'Homologação e qualidade da documentação por produto.' },
       { id: 'saude', rotulo: 'Saúde dos mapas', subtitulo: 'O que falta ou está errado em cada mapa.' },
     ],
   },
   {
     id: 'parametros', titulo: 'Parâmetros', visoes: [
       { id: 'parametros_analise', rotulo: 'Nos mapas', subtitulo: 'As chaves e os valores que os mapas enviam.' },
-      { id: 'dimensoes', rotulo: 'No GA4', subtitulo: 'O que o mapa envia e o que o GA4 registra como dimensão.' },
       { id: 'padroes', rotulo: 'Padrões', subtitulo: 'Como cada parâmetro deve ser escrito.' },
     ],
   },
   {
-    id: 'ga4gtm', titulo: 'GA4 e GTM', visoes: [
-      { id: 'recebidos', rotulo: 'Eventos recebidos', subtitulo: 'O que chega no GA4, conferido tela a tela com os mapas.' },
+    id: 'ga4gtm', titulo: 'Governança', visoes: [
+      { id: 'recebidos', rotulo: 'No ar', subtitulo: 'O que os mapas documentam e o que chega no GA4, tela a tela.' },
       { id: 'conversoes', rotulo: 'Conversões', subtitulo: 'As conversões do GA4, com e sem mapa.' },
-      { id: 'tags', rotulo: 'Tags e acionadores', subtitulo: 'O que está publicado no Tag Manager.' },
+      { id: 'dimensoes', rotulo: 'Dimensões', subtitulo: 'O que o mapa envia e o que o GA4 registra como dimensão.' },
+      { id: 'tags', rotulo: 'Tag Manager', subtitulo: 'O que está publicado no Tag Manager.' },
       { id: 'historico', rotulo: 'Histórico', subtitulo: 'O que mudou no GA4 e no Tag Manager.' },
     ],
   },

@@ -53,7 +53,7 @@ const Sessao: React.FC<{ s: SessaoDeUso; aberta: boolean; onAlternar: () => void
         {s.eventos.map((e, i) => (
           <li key={i} className="flex gap-3 py-1.5">
             <span className="w-11 shrink-0 text-[12px] text-omni-muted tabular-nums">{hora(e.em)}</span>
-            <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${i === 0 ? 'bg-omni-bordo' : 'bg-[#C9CDD4]'}`} />
+            <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${e.tipo === 'entrou' ? 'bg-[#1F8A55]' : 'bg-[#C9CDD4]'}`} />
             <div className="min-w-0">
               <p className="text-[13px] font-semibold text-omni-ink">{tituloEvento(e)}</p>
               {detalheEvento(e) && <p className="text-[12px] text-omni-muted break-words">{detalheEvento(e)}</p>}

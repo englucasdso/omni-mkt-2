@@ -7,7 +7,7 @@
  */
 import { anel, cabecalho, documento, esc, fmt, negrito, type AcaoRelatorio, type Cabecalho } from './relatorio';
 import {
-  STATUS_RELATORIO, ga4De, homologacaoDe, mediaDiaria, parte,
+  STATUS_RELATORIO, eventosComStatus, ga4De, homologacaoDe, mediaDiaria, parte, validadosDe,
   type GrupoRelatorio, type PaginaRelatorio, type TotaisRelatorio,
 } from '../../domain/insights/relatorio';
 import type { LevantamentoCtas } from '../../domain/parametros/valores';
@@ -79,7 +79,8 @@ const CSS = `
 
 const plural = (n: number, um: string, varios: string) => `${fmt(n)} ${n === 1 ? um : varios}`;
 const barra = (p: number, cor = VERDE) => `<span class="bar"><i style="width:${p}%;background:${cor}"></i></span><span class="pc">${p}%</span>`;
-const valores = (g: GrupoRelatorio) => STATUS_RELATORIO.map((s) => g.status[s]);
+// PR 85: status contado em eventos (disparos), não em telas
+const valores = (g: GrupoRelatorio) => STATUS_RELATORIO.map((s) => g.eventosStatus[s]);
 function barraStatus(nums: number[], alt = 7): string {
   const t = nums.reduce((a, b) => a + b, 0) || 1;
   return `<div class="stb" style="height:${alt}px">${nums.map((n, i) => (n ? `<i style="width:${((100 * n) / t).toFixed(1)}%;background:${COR_STATUS[STATUS_RELATORIO[i]]}"></i>` : '')).join('')}</div>`;
@@ -104,14 +105,14 @@ function paginaPrincipal(d: DadosRelatorioCompleto): string[] {
   const nums = [
     um ? ['Mapas', fmt(t.mapas), doBanco(t.mapas, b.mapas)] : ['Produtos', fmt(t.grupos.length), plural(t.subprodutos, 'subproduto', 'subprodutos')],
     um ? ['Subprodutos', fmt(t.grupos.length), `de ${fmt(b.subprodutos)} no banco`] : ['Mapas', fmt(t.mapas), `${plural(d.mapasHomologados, 'mapa', 'mapas')} 100% homologado${d.mapasHomologados === 1 ? '' : 's'}`],
-    ['Telas', fmt(t.telas), um ? doBanco(t.telas, b.telas) : `${fmt(t.status.VALIDADO)} validadas`],
-    ['Eventos', fmt(t.eventos), um ? doBanco(t.eventos, b.eventos) : 'documentados nos mapas'],
+    ['Eventos', fmt(t.eventos), um ? doBanco(t.eventos, b.eventos) : 'disparos documentados nos mapas'],
+    ['Validados', fmt(t.eventosStatus.VALIDADO), `${validadosDe(t)}% dos eventos`],
     ['CTAs', fmt(t.ctas), um ? doBanco(t.ctas, b.ctas) : 'valores de element_name'],
     ['Conversões', fmt(d.conversoes.length), d.conversoes.length ? `key events em ${plural(new Set(d.conversoes.map((c) => c.propriedade)).size, 'propriedade', 'propriedades')}` : 'sem leitura do GA4'],
   ];
   const comBanco = (v: number | null, vb: number | null) => (um && vb !== null ? ` · banco ${vb}%` : '');
   const ind = [
-    { t: 'Homologação', v: t.telas ? homologacaoDe(t) : null, d: `${fmt(t.status.VALIDADO)} de ${fmt(t.telas)} telas${comBanco(homologacaoDe(t), homologacaoDe(b))}` },
+    { t: 'Validados', v: t.eventos ? validadosDe(t) : null, d: `${fmt(t.eventosStatus.VALIDADO)} de ${fmt(eventosComStatus(t))} eventos${comBanco(validadosDe(t), validadosDe(b))}` },
     { t: 'Mapas em GA4', v: t.mapasClassificados ? ga4De(t) : null, d: `${plural(t.mapasLegado, 'mapa ainda', 'mapas ainda')} em Universal Analytics (GA3)${comBanco(ga4De(t), ga4De(b))}` },
     { t: 'Tags documentadas', v: um ? null : d.tags?.documentadas ?? null, d: um ? 'por contêiner, no relatório do banco' : d.tags ? `${fmt(d.tags.custom - d.tags.semMapa.length)} de ${fmt(d.tags.custom)} tags Custom Event` : 'sem leitura do Tag Manager' },
     { t: 'Eventos documentados', v: um ? null : d.eventosDocumentados, d: um ? 'por propriedade, no relatório do banco' : d.propriedades ? `em ${plural(d.propriedades, 'propriedade', 'propriedades')} GA4` : 'sem leitura do GA4' },
@@ -121,7 +122,7 @@ function paginaPrincipal(d: DadosRelatorioCompleto): string[] {
 <td class="r"><b>${fmt(g.mapas)}</b><em>${parte(g.mapas, t.mapas)}%</em></td>
 <td class="r"><b>${fmt(g.eventos)}</b><em>${parte(g.eventos, t.eventos)}%</em></td>
 <td class="r"><b>${fmt(g.ctas)}</b><em>${parte(g.ctas, t.ctas)}%</em></td>
-<td><div class="dup">${barra(homologacaoDe(g))}</div><em class="sb">${fmt(g.status.VALIDADO)} de ${fmt(g.telas)} telas</em></td>
+<td><div class="dup">${barra(validadosDe(g))}</div><em class="sb">${fmt(g.eventosStatus.VALIDADO)} de ${fmt(eventosComStatus(g))} eventos</em></td>
 <td><div class="dup">${barra(ga4De(g), '#1A1D24')}</div><em class="sb">${fmt(g.mapasGa4)} de ${fmt(g.mapasClassificados)} mapas</em></td>
 <td class="stc">${statusComNumeros(valores(g))}</td></tr>`;
   // Produto e, logo abaixo, os seus subprodutos (todos ou alguns produtos); um produto só já vem por subproduto
@@ -133,12 +134,12 @@ function paginaPrincipal(d: DadosRelatorioCompleto): string[] {
     }
   }
   const quem = um ? 'subproduto' : 'produto';
-  const cabTabela = `<table class="tp"><thead><tr><th>${um ? 'Subproduto' : 'Produto e subproduto'}</th><th class="r">Mapas</th><th class="r">Eventos</th><th class="r">CTAs</th><th>Homologação</th><th>Em GA4</th><th>Status das telas</th></tr></thead><tbody>`;
+  const cabTabela = `<table class="tp"><thead><tr><th>${um ? 'Subproduto' : 'Produto e subproduto'}</th><th class="r">Mapas</th><th class="r">Eventos</th><th class="r">CTAs</th><th>Validados</th><th>Em GA4</th><th>Status dos eventos</th></tr></thead><tbody>`;
   const topo = `${cabecalho(d.cab)}${d.resumo ? `<p class="resumo">${negrito(d.resumo)}</p>` : ''}
 <div class="nums6">${nums.map(([a, v, s]) => `<div><p>${a}</p><b>${v}</b><span>${esc(s)}</span></div>`).join('')}</div>${k4}
 <h2>Por ${quem} <span class="h2n">número e % do total ${um ? 'do produto' : 'do recorte'}${um ? '' : ' · subprodutos logo abaixo de cada produto'}</span></h2>`;
   const partes = fatiar(linhas, 16, 24);
-  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Por ${quem} <span class="h2n">continuação</span></h2>`}${cabTabela}${p.join('')}</tbody></table>${i === partes.length - 1 ? legendaStatus() : ''}`);
+  return partes.map((p, i) => `${i === 0 ? topo : cabecalho(d.cab)}${cabTabela}${p.join('')}</tbody></table>${i === partes.length - 1 ? legendaStatus() : ''}`);
 }
 
 /** Divide uma lista em páginas: a primeira cabe menos (tem o topo), as outras cabem mais */
@@ -174,7 +175,7 @@ function paginaConversoes(d: DadosRelatorioCompleto): string[] {
 <div class="nums4"><div><p>Conversões</p><b>${fmt(c.length)}</b><span>em ${plural(props.length, 'propriedade', 'propriedades')}</span></div><div class="${caidas ? 'ruim' : ''}"><p>Caíram ou pararam</p><b>${fmt(caidas)}</b><span>caíram pela metade ou zeraram</span></div><div><p>Sem mapa</p><b>${fmt(sem)}</b><span>disparam sem documentação</span></div><div><p>Documentadas</p><b>${fmt(c.length - sem)} de ${fmt(c.length)}</b><span>com mapa no Confluence</span></div></div>`;
   const partes = fatiar(blocos, 8, 11);
   const nota = foraDaLista ? `<p class="nota">Mais ${plural(foraDaLista, 'conversão estável', 'conversões estáveis')} no Painel (Detalhes › Eventos de conversão).</p>` : '';
-  return partes.map((p, i) => `${i === 0 ? topo : `${cabecalho(d.cab)}<h2>Conversões <span class="h2n">continuação</span></h2>`}<div class="cvs">${p.join('')}</div>${i === partes.length - 1 ? nota : ''}`);
+  return partes.map((p, i) => `${i === 0 ? topo : cabecalho(d.cab)}<div class="cvs">${p.join('')}</div>${i === partes.length - 1 ? nota : ''}`);
 }
 
 function paginaCtas(d: DadosRelatorioCompleto): string {
@@ -232,19 +233,19 @@ ${!um && d.docsVencidos.length ? `<h2>Documentos do time <span class="h2n">${plu
 function paginaCalor(d: DadosRelatorioCompleto): string {
   const g = d.totais.grupos;
   const top = (lista: GrupoRelatorio[], f: (x: GrupoRelatorio) => string) => lista.slice(0, 3).map((x) => `<li><span>${esc(x.nome)}</span><b>${f(x)}</b></li>`).join('');
-  const comTelas = g.filter((x) => x.telas);
-  const dd = `<div class="dd"><div><h3>Mais homologados</h3><ol>${top([...comTelas].sort((a, b) => homologacaoDe(b) - homologacaoDe(a)), (x) => `${homologacaoDe(x)}%`)}</ol></div>
-<div><h3>Mais telas em correção</h3><ol class="ruim2">${top([...g].sort((a, b) => b.status['CORREÇÃO'] - a.status['CORREÇÃO']), (x) => fmt(x.status['CORREÇÃO']))}</ol></div>
+  const comTelas = g.filter((x) => x.eventos);
+  const dd = `<div class="dd"><div><h3>Mais validados</h3><ol>${top([...comTelas].sort((a, b) => validadosDe(b) - validadosDe(a)), (x) => `${validadosDe(x)}%`)}</ol></div>
+<div><h3>Mais eventos em correção</h3><ol class="ruim2">${top([...g].sort((a, b) => b.eventosStatus['CORREÇÃO'] - a.eventosStatus['CORREÇÃO']), (x) => fmt(x.eventosStatus['CORREÇÃO']))}</ol></div>
 <div><h3>Mais CTAs</h3><ol>${top([...g].sort((a, b) => b.ctas - a.ctas), (x) => fmt(x.ctas))}</ol></div></div>`;
   const cel = (p: number, cor: string) => `<td class="c"><span class="hcel"><em style="background:${cor};opacity:${(0.15 + (0.75 * p) / 100).toFixed(2)}"></em><b>${p}%</b></span></td>`;
   const linhas = g.map((x) => {
     const ga = ga4De(x);
-    return `<tr><td><b>${esc(x.nome)}</b></td><td class="c">${fmt(x.mapas)}</td><td class="c">${fmt(x.eventos)}</td><td class="c">${fmt(x.ctas)}</td><td class="c"><span class="hg">${homologacaoDe(x)}%</span></td>
-<td class="c"><span class="hm" style="background:rgba(26,29,36,${(0.25 + (0.75 * ga) / 100).toFixed(2)})">${ga}%</span></td>${STATUS_RELATORIO.map((s) => cel(parte(x.status[s], x.telas), COR_STATUS[s])).join('')}</tr>`;
+    return `<tr><td><b>${esc(x.nome)}</b></td><td class="c">${fmt(x.mapas)}</td><td class="c">${fmt(x.eventos)}</td><td class="c">${fmt(x.ctas)}</td>
+<td class="c"><span class="hm" style="background:rgba(26,29,36,${(0.25 + (0.75 * ga) / 100).toFixed(2)})">${ga}%</span></td>${STATUS_RELATORIO.map((s) => cel(parte(x.eventosStatus[s], eventosComStatus(x)), COR_STATUS[s])).join('')}</tr>`;
   }).join('');
   return `${cabecalho(d.cab)}<h2>Destaques</h2>${dd}<h2>Por produto <span class="h2n">cor mais forte = número maior</span></h2>
-<table class="hc"><thead><tr><th>Produto</th><th class="c">Mapas</th><th class="c">Eventos</th><th class="c">CTAs</th><th class="c">Homologação</th><th class="c">Em GA4</th>${STATUS_RELATORIO.map((s) => `<th class="c">${s === 'DESCONTINUAR' ? 'Descont.' : ROTULO_STATUS[s]}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>
-<p class="nota">Status: percentual das telas de cada produto. Validado + Correção + Novo + Excluir + Descontinuar = 100%.</p>`;
+<table class="hc"><thead><tr><th>Produto</th><th class="c">Mapas</th><th class="c">Eventos</th><th class="c">CTAs</th><th class="c">Em GA4</th>${STATUS_RELATORIO.map((s) => `<th class="c">${s === 'DESCONTINUAR' ? 'Descont.' : ROTULO_STATUS[s]}</th>`).join('')}</tr></thead><tbody>${linhas}</tbody></table>
+<p class="nota">Status: percentual dos eventos (disparos) de cada produto. Validado + Correção + Novo + Excluir + Descontinuar = 100%.</p>`;
 }
 
 export function relatorioCompleto(d: DadosRelatorioCompleto): string {

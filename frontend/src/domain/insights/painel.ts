@@ -215,6 +215,10 @@ export interface EntradaResumo {
   conversaoEmQueda?: { nome: string; texto: string } | null;
   tagsSemMapa?: number | null;
   produto?: string;
+  /** PR 85: % dos eventos (disparos) validados; quando vem, o resumo fala em eventos, não em telas */
+  validadosEventos?: number | null;
+  /** PR 85: eventos em correção por produto (nome → quantidade); quando vem, o ponto de atenção fala em eventos */
+  correcaoEventos?: Record<string, number> | null;
 }
 
 const fmtN = (n: number) => n.toLocaleString('pt-BR');
@@ -226,16 +230,20 @@ export function montarResumo(e: EntradaResumo): string {
   if (!m.totalMapas) return 'Ainda não há mapas sincronizados para resumir.';
   const frases: string[] = [];
   const onde = e.produto ? ` em ${e.produto}` : '';
-  let f1 = `**${m.homologacao}% das telas estão validadas**${onde}`;
+  let f1 = typeof e.validadosEventos === 'number' ? `**${e.validadosEventos}% dos eventos estão validados**${onde}` : `**${m.homologacao}% das telas estão validadas**${onde}`;
   if (e.variacaoHomologacao !== null && e.variacaoHomologacao !== 0) f1 += `, ${pontos(e.variacaoHomologacao)}`;
   frases.push(`${f1}.`);
   let f2 = `**${m.migracaoGa4}% dos mapas já estão em GA4**${m.legadoIds.length ? ` (${fmtN(m.legadoIds.length)} ainda em Universal Analytics)` : ''}`;
   if (e.variacaoMigracao !== null && e.variacaoMigracao !== 0) f2 += ` (${e.variacaoMigracao > 0 ? '+' : '−'}${Math.abs(e.variacaoMigracao)} em 30 dias)`;
   frases.push(`${f2}.`);
-  const pior = [...m.produtos].filter((p) => p.correcao > 0).sort((a, b) => b.correcao - a.correcao)[0];
+  const ce = e.correcaoEventos;
+  const unidade = ce ? ['evento', 'eventos'] : ['tela', 'telas'];
+  const pior = ce
+    ? Object.entries(ce).filter(([, n]) => n > 0).map(([nome, correcao]) => ({ nome, correcao })).sort((a, b) => b.correcao - a.correcao)[0]
+    : [...m.produtos].filter((p) => p.correcao > 0).sort((a, b) => b.correcao - a.correcao)[0];
   const atencao: string[] = [];
-  if (pior && !e.produto) atencao.push(`**${pior.nome}**, com ${fmtN(pior.correcao)} ${pior.correcao === 1 ? 'tela' : 'telas'} em correção`);
-  else if (pior && e.produto) atencao.push(`as ${fmtN(pior.correcao)} telas em correção`);
+  if (pior && !e.produto) atencao.push(`**${pior.nome}**, com ${fmtN(pior.correcao)} ${pior.correcao === 1 ? unidade[0] : unidade[1]} em correção`);
+  else if (pior && e.produto) atencao.push(`${pior.correcao === 1 ? 'o' : 'os'} ${fmtN(pior.correcao)} ${pior.correcao === 1 ? unidade[0] : unidade[1]} em correção`);
   if (e.conversaoEmQueda) atencao.push(`a conversão **${e.conversaoEmQueda.nome}**, que ${e.conversaoEmQueda.texto}`);
   if (atencao.length) frases.push(`O ponto de atenção ${atencao.length > 1 ? 'são' : 'é'} ${atencao.join(' e ')}.`);
   else if (e.tagsSemMapa) frases.push(`${fmtN(e.tagsSemMapa)} ${e.tagsSemMapa === 1 ? 'tag de Custom Event está' : 'tags de Custom Event estão'} no ar sem mapa.`);

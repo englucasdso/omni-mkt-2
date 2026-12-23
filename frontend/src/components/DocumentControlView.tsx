@@ -20,7 +20,7 @@ import { ROUTES } from '../app/routes';
 import { tituloDe, useOrdenacao } from './TabelaOrdenavel';
 
 /**
- * Governança › Documentos: o controle de toda a documentação.
+ * Conhecimento › Documentos: o controle de toda a documentação.
  * Cadastrar, importar do Confluence, marcar revisão. A leitura mora em Conhecimento › Trilhas.
  */
 
@@ -464,7 +464,7 @@ export const DocumentControlView: React.FC = () => {
 
   return (
     <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-8 pb-16">
-      <PageHeader title="Documentos" caminho={["Governança", "Documentação"]} subtitle={subtitle} actions={actions} />
+      <PageHeader title="Documentos" caminho={["Conhecimento"]} subtitle={subtitle} actions={actions} />
 
       {error && <p role="alert" className="mb-4 text-sm text-[#A3122E] bg-[#FDE7EA] rounded-lg px-4 py-3">{error}</p>}
 

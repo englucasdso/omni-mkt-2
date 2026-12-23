@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import { ArrowUpRight, ChevronRight, Star } from 'lucide-react';
 import type { PainelMapas } from '../../domain/insights/painel';
 import type { LevantamentoCtas } from '../../domain/parametros/valores';
-import { homologacaoDe, ga4De, mediaDiaria, parte, STATUS_RELATORIO, type GrupoRelatorio, type TotaisRelatorio } from '../../domain/insights/relatorio';
+import { eventosComStatus, ga4De, mediaDiaria, parte, STATUS_RELATORIO, type GrupoRelatorio, type TotaisRelatorio } from '../../domain/insights/relatorio';
 import { STATUS_CONFIGS } from '../../utils/statusUtils';
 import { Anel, LinhaPequena } from './graficos';
 import type { Acao, Indicador, ResumoDocs } from './blocos';
@@ -134,25 +134,28 @@ export const OndeAgirEnxuto: React.FC<{ acoes: Acao[] }> = ({ acoes }) => {
 
 /* ---------------- Status das telas: uma barra ---------------- */
 
-export const StatusEmBarra: React.FC<{ mapas: PainelMapas; abrir: (rotulo: string, ids: string[]) => void }> = ({ mapas, abrir }) => {
-  const total = Math.max(1, mapas.totalTelas);
+export const StatusEmBarra: React.FC<{ mapas: PainelMapas; totais: TotaisRelatorio; abrir: (rotulo: string, ids: string[]) => void }> = ({ mapas, totais, abrir }) => {
+  // PR 85: contado em eventos (disparos), não em telas
+  const porStatus = totais.eventosStatus;
+  const base = eventosComStatus(totais);
+  const total = Math.max(1, base);
   return (
     <section className={`${CARTAO} px-5 py-4 h-full`}>
-      <p className="text-[15px] font-semibold text-omni-ink">Status das telas</p>
+      <p className="text-[15px] font-semibold text-omni-ink">Status dos eventos</p>
       <div className="flex gap-[2px] rounded-md overflow-hidden mt-3.5 mb-2.5 h-2.5 bg-[#F1F3F6]">
-        {STATUS_RELATORIO.map((s) => mapas.status[s] > 0 && (
-          <span key={s} style={{ width: `${(mapas.status[s] * 100) / total}%`, background: STATUS_CONFIGS[s].hex }} title={`${STATUS_CONFIGS[s].label}: ${fmt(mapas.status[s])}`} />
+        {STATUS_RELATORIO.map((s) => porStatus[s] > 0 && (
+          <span key={s} style={{ width: `${(porStatus[s] * 100) / total}%`, background: STATUS_CONFIGS[s].hex }} title={`${STATUS_CONFIGS[s].label}: ${fmt(porStatus[s])}`} />
         ))}
       </div>
       <ul>
         {STATUS_RELATORIO.map((s) => (
           <li key={s}>
-            <button type="button" onClick={() => abrir(`Mapas com telas em ${STATUS_CONFIGS[s].label}`, mapas.mapasPorStatus[s])} disabled={!mapas.status[s]}
+            <button type="button" onClick={() => abrir(`Mapas com eventos em ${STATUS_CONFIGS[s].label}`, mapas.mapasPorStatus[s])} disabled={!porStatus[s]}
               className="w-full flex items-center gap-2 py-[3px] text-[12.5px] enabled:cursor-pointer enabled:hover:text-omni-bordo">
               <i className="w-2 h-2 rounded-[2px] shrink-0" style={{ background: STATUS_CONFIGS[s].hex }} />
               <span className="flex-1 text-left text-omni-ink">{STATUS_CONFIGS[s].label}</span>
-              <b className="tabular-nums text-omni-ink">{fmt(mapas.status[s])}</b>
-              <span className="w-10 text-right text-omni-muted tabular-nums">{parte(mapas.status[s], mapas.totalTelas)}%</span>
+              <b className="tabular-nums text-omni-ink">{fmt(porStatus[s])}</b>
+              <span className="w-10 text-right text-omni-muted tabular-nums">{parte(porStatus[s], base)}%</span>
             </button>
           </li>
         ))}
@@ -163,18 +166,23 @@ export const StatusEmBarra: React.FC<{ mapas: PainelMapas; abrir: (rotulo: strin
 
 /* ---------------- Por produto (e subproduto) ---------------- */
 
+const CORES_CALOR_LINHA: Record<string, string> = { VALIDADO: '34,176,125', 'CORREÇÃO': '229,72,77', NOVO: '224,161,0', EXCLUIR: '154,161,173', DESCONTINUAR: '59,130,246' };
+
+/** PR 85: linha híbrida — números do produto + o mapa de calor (% dos eventos em cada status) */
 const LinhaGrupo: React.FC<{ g: GrupoRelatorio; sub?: boolean; aberto?: boolean; onClick?: () => void }> = ({ g, sub, aberto, onClick }) => {
-  const correcao = g.status['CORREÇÃO'];
+  const base = eventosComStatus(g);
   return (
     <tr className={`${sub ? 'bg-[#FAFAFB] text-[13px]' : 'border-t border-[#F0F2F5] text-[13.5px]'} ${onClick ? 'cursor-pointer hover:bg-[#F7F8FA]' : ''}`} onClick={onClick}>
-      <td className={`py-2.5 ${sub ? 'pl-11 pr-3' : 'px-3 font-semibold'} text-omni-ink`}>
+      <td className={`py-2 ${sub ? 'pl-11 pr-3' : 'px-3 font-semibold'} text-omni-ink`}>
         {sub ? g.nome : <span className="inline-flex items-center gap-2">{g.subgrupos && g.subgrupos.length > 0 ? <Seta aberto={Boolean(aberto)} /> : <span className="w-4" />}{g.nome}</span>}
       </td>
-      <td className="px-3 text-right tabular-nums">{fmt(g.mapas)}</td>
-      <td className="px-3 text-right tabular-nums">{fmt(g.telas)}</td>
-      <td className="px-3 text-right tabular-nums font-semibold text-[#15803D]">{homologacaoDe(g)}%</td>
+      <td className="px-3 text-right tabular-nums">{fmt(g.eventos)}</td>
+      <td className="px-3 text-right tabular-nums">{fmt(g.mapasHomologados)} de {fmt(g.mapas)}</td>
       <td className="px-3 text-right tabular-nums">{g.mapasClassificados ? `${ga4De(g)}%` : '—'}</td>
-      <td className={`px-3 text-right tabular-nums ${correcao ? 'text-[#B91C1C]' : 'text-omni-muted'}`}>{fmt(correcao)}</td>
+      {STATUS_RELATORIO.map((s) => {
+        const p = parte(g.eventosStatus[s], base);
+        return <td key={s} className="p-1"><span className="block rounded-md py-1.5 text-center text-[12.5px] tabular-nums" style={{ background: `rgba(${CORES_CALOR_LINHA[s]},${(0.08 + (p / 100) * 0.8).toFixed(2)})` }}>{p}%</span></td>;
+      })}
     </tr>
   );
 };
@@ -182,21 +190,21 @@ const LinhaGrupo: React.FC<{ g: GrupoRelatorio; sub?: boolean; aberto?: boolean;
 export const TabelaProdutos: React.FC<{ totais: TotaisRelatorio; idsDoProduto: (nome: string) => string[]; abrir: (rotulo: string, ids: string[]) => void }> = ({ totais, idsDoProduto, abrir }) => {
   const [abertos, setAbertos] = useState<Set<string>>(() => new Set());
   const [todos, setTodos] = useState(false);
-  const grupos = [...totais.grupos].sort((a, b) => b.mapas - a.mapas);
+  const grupos = [...totais.grupos].sort((a, b) => b.eventos - a.eventos);
   const lista = todos ? grupos : grupos.slice(0, 5);
   if (!grupos.length) return <section className={`${CARTAO} px-5 py-4`}><Vazio>Nenhum mapa para mostrar.</Vazio></section>;
   const alternar = (nome: string) => setAbertos((s) => { const n = new Set(s); if (n.has(nome)) n.delete(nome); else n.add(nome); return n; });
   return (
     <section className={`${CARTAO} px-2 pt-1.5 pb-3 overflow-x-auto`}>
       <table className="w-full border-collapse text-omni-ink">
-        <thead><tr><Th>Produto</Th><Th direita>Mapas</Th><Th direita>Telas</Th><Th direita>Homologação</Th><Th direita>Em GA4</Th><Th direita>Em correção</Th></tr></thead>
+        <thead><tr><Th>Produto</Th><Th direita>Eventos</Th><Th direita>100% homologados</Th><Th direita>Em GA4</Th>{STATUS_RELATORIO.map((s) => <Th key={s} className="text-center">{STATUS_CONFIGS[s].label}</Th>)}</tr></thead>
         <tbody>
           {lista.map((g) => (
             <React.Fragment key={g.nome}>
               <LinhaGrupo g={g} aberto={abertos.has(g.nome)} onClick={() => (g.subgrupos?.length ? alternar(g.nome) : abrir(`Mapas de ${g.nome}`, idsDoProduto(g.nome)))} />
               {abertos.has(g.nome) && (g.subgrupos || []).map((s) => <LinhaGrupo key={s.nome} g={s} sub />)}
               {abertos.has(g.nome) && (
-                <tr className="bg-[#FAFAFB]"><td colSpan={6} className="pl-11 pb-2"><button type="button" onClick={() => abrir(`Mapas de ${g.nome}`, idsDoProduto(g.nome))} className={LINK}>Ver os mapas de {g.nome}<ArrowUpRight className="w-3.5 h-3.5" /></button></td></tr>
+                <tr className="bg-[#FAFAFB]"><td colSpan={9} className="pl-11 pb-2"><button type="button" onClick={() => abrir(`Mapas de ${g.nome}`, idsDoProduto(g.nome))} className={LINK}>Ver os mapas de {g.nome}<ArrowUpRight className="w-3.5 h-3.5" /></button></td></tr>
               )}
             </React.Fragment>
           ))}
@@ -205,42 +213,13 @@ export const TabelaProdutos: React.FC<{ totais: TotaisRelatorio; idsDoProduto: (
       {grupos.length > 5 && (
         <button type="button" onClick={() => setTodos((v) => !v)} className={`${LINK} px-3 mt-2`}>{todos ? 'Mostrar só os 5 maiores' : `Ver os ${grupos.length} produtos`}</button>
       )}
+      <p className="text-[11.5px] text-omni-muted px-3 mt-2">As colunas de status são o mapa de calor: % dos eventos do produto em cada status (mais forte = mais eventos).</p>
     </section>
   );
 };
 
 /* ---------------- Detalhes ---------------- */
 
-const CORES_CALOR: Record<string, string> = { VALIDADO: '34,176,125', 'CORREÇÃO': '229,72,77', NOVO: '224,161,0', EXCLUIR: '154,161,173', DESCONTINUAR: '59,130,246' };
-
-export const MapaDeCalor: React.FC<{ totais: TotaisRelatorio }> = ({ totais }) => {
-  const [todos, setTodos] = useState(false);
-  const grupos = [...totais.grupos].sort((a, b) => b.telas - a.telas);
-  const lista = todos ? grupos : grupos.slice(0, 6);
-  return (
-    <>
-      <p className="text-[12.5px] text-omni-muted mb-2">Quanto mais forte a cor, maior a parte das telas do produto naquele status.</p>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[13px] text-omni-ink">
-          <thead><tr><Th>Produto</Th><Th direita>Telas</Th>{STATUS_RELATORIO.map((s) => <Th key={s} className="text-center">{STATUS_CONFIGS[s].label}</Th>)}</tr></thead>
-          <tbody>
-            {lista.map((g) => (
-              <tr key={g.nome} className="border-t border-[#F0F2F5]">
-                <td className="px-3 py-2 font-semibold">{g.nome}</td>
-                <td className="px-3 text-right tabular-nums">{fmt(g.telas)}</td>
-                {STATUS_RELATORIO.map((s) => {
-                  const p = parte(g.status[s], g.telas);
-                  return <td key={s} className="p-1"><span className="block rounded-md py-1.5 text-center text-[12.5px] tabular-nums" style={{ background: `rgba(${CORES_CALOR[s]},${(0.08 + (p / 100) * 0.8).toFixed(2)})` }}>{p}%</span></td>;
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {grupos.length > 6 && <button type="button" onClick={() => setTodos((v) => !v)} className={`${LINK} px-3 mt-2`}>{todos ? 'Mostrar só os 6 maiores' : `Ver os ${grupos.length} produtos`}</button>}
-    </>
-  );
-};
 
 const Variacao7: React.FC<{ l: LinhaDaPropriedade }> = ({ l }) => {
   if (l.situacao.aba === 'queda') return <span className="text-[12.5px] font-semibold text-[#B45309]">{l.situacao.texto}</span>;

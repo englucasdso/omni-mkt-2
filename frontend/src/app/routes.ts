@@ -30,7 +30,7 @@ export const ROUTES: Record<AppView, string> = {
   initial: '/',
   results: '/cards',
   inventory_table: '/inventario',
-  produtos_analise: '/por-produto',
+  produtos_analise: '/mapas/produtos',
   parametros_analise: '/por-parametro',
   insights: '/insights',
   graph: '/conexoes',
@@ -68,6 +68,8 @@ export function legacyRedirect(pathname: string): string | null {
   if (p === '/insights/resumo-executivo' || p === '/insights-operacionais') return ROUTES.insights;
   if (p === '/hub-de-artefatos') return ROUTES.initial;
   if (p === '/guia-de-tagueamento') return ROUTES.guia;
+  // PR 85: Produtos saiu do Painel e foi para Mapas; Parâmetros › No GA4 virou Governança › Dimensões
+  if (p === '/por-produto') return ROUTES.produtos_analise;
   if (p.startsWith('/hub-de-artefatos/')) {
     const rest = p.slice('/hub-de-artefatos'.length);
     if (rest === '/insights/resumo-executivo' || rest === '/insights-operacionais') return ROUTES.insights;

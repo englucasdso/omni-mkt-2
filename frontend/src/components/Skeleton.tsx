@@ -169,14 +169,14 @@ export type ViewSkeletonKind = 'cards' | 'inventario' | 'insights' | 'produto' |
 const HEADERS: Record<ViewSkeletonKind, { title: string; subtitle: string; caminho?: string[] }> = {
   cards: { title: 'Cards', caminho: ['Mapas', 'Cards'], subtitle: 'Todos os artefatos sincronizados. Use Nova busca para encontrar por nome, parâmetro ou pergunta.' },
   inventario: { title: 'Tabela', caminho: ['Mapas', 'Tabela'], subtitle: 'A base completa em formato de tabela, com classificação, produto, responsável e data de atualização.' },
-  insights: { title: 'Insights', caminho: ['Análises', 'Insights'], subtitle: 'Como está a mensuração do banco: o que está documentado, o que está no ar e onde agir primeiro.' },
-  produto: { title: 'Produtos', caminho: ['Análises', 'Produtos'], subtitle: 'Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4.' },
-  parametro: { title: 'Parâmetros', caminho: ['Análises', 'Parâmetros'], subtitle: 'As chaves e os valores usados nos códigos de disparo dos mapas.' },
-  saude: { title: 'Saúde dos mapas', caminho: ['Governança', 'Documentação'], subtitle: '' },
+  insights: { title: 'Insights', caminho: ['Painel', 'Visão geral'], subtitle: 'Como está a mensuração do banco: o que está documentado, o que está no ar e onde agir primeiro.' },
+  produto: { title: 'Produtos', caminho: ['Mapas', 'Produtos'], subtitle: 'Maturidade da mensuração de cada produto e subproduto: telas, homologação e padrão GA4.' },
+  parametro: { title: 'Parâmetros', caminho: ['Parâmetros', 'Nos mapas'], subtitle: 'As chaves e os valores usados nos códigos de disparo dos mapas.' },
+  saude: { title: 'Saúde dos mapas', caminho: ['Painel'], subtitle: '' },
   conexoes: { title: 'Árvore', caminho: ['Mapas', 'Árvore'], subtitle: 'A árvore do Confluence como ela é: produtos, subprodutos e os mapas dentro de cada um. Clique no número de um nó para abrir os filhos.' },
   jornadas: { title: 'Jornadas', caminho: ['Mapas', 'Jornadas'], subtitle: 'A sequência de telas de um mapa, agrupada por etapa.' },
-  documentos: { title: 'Documentos', caminho: ['Governança', 'Documentação'], subtitle: 'Documentação da MarTech com dono, ciclo de revisão e conteúdo do Confluence.' },
-  padroes: { title: 'Padrões', caminho: ['Governança', 'Documentação'], subtitle: 'Regras de parâmetros tiradas dos documentos importados do Confluence.' },
+  documentos: { title: 'Documentos', caminho: ['Conhecimento'], subtitle: 'Documentação da MarTech com dono, ciclo de revisão e conteúdo do Confluence.' },
+  padroes: { title: 'Padrões', caminho: ['Parâmetros'], subtitle: 'Regras de parâmetros tiradas dos documentos importados do Confluence.' },
   trilhas: { title: 'Trilhas', caminho: ['Conhecimento', 'Trilhas'], subtitle: 'Caminhos de leitura pela documentação do time. Os documentos continuam no Confluence, com os autores de cada um; aqui você segue a ordem e marca o que já leu.' },
   acessos: { title: 'Acessos', caminho: ['Configurações', 'Administração'], subtitle: 'Quem pode usar o OMNI pela rede. Cada pessoa entra com um código enviado no e-mail.' },
   ga4: { title: 'GA4 e Tag Manager · conexão', subtitle: '' },
@@ -238,7 +238,7 @@ export const ViewSkeleton: React.FC<{ kind: ViewSkeletonKind; showHeader?: boole
         : <PageHeader title={h.title} caminho={h.caminho} subtitle={h.subtitle || undefined} />)}
       {showHeader && kind === 'saude' && (
         <div className="max-w-3xl pt-6">
-          <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Governança › Documentação</nav>
+          <nav aria-label="Caminho" className="text-xs text-omni-muted font-ui mb-1.5">Painel</nav>
           <h2 className="text-[26px] font-heading font-bold tracking-[-0.02em] text-omni-ink leading-tight">{h.title}</h2>
           <Skeleton className="h-3.5 w-[520px] max-w-full mt-3" />
         </div>

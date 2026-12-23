@@ -15,7 +15,7 @@ interface Props {
   /** Busca do cabeçalho (procura em todos os documentos) */
   query: string;
   onQueryChange: (q: string) => void;
-  /** Abre Governança › Documentos */
+  /** Abre Conhecimento › Documentos */
   onOpenDocuments: () => void;
   onDrillDown: (label: string, ids: string[], target: 'cards' | 'inventario') => void;
 }
@@ -285,7 +285,7 @@ export const TaggingGuideView: React.FC<Props> = ({ artifacts, query, onQueryCha
           </div>
           <h2 className="text-lg font-heading font-bold text-omni-ink">Nenhum documento para ler ainda</h2>
           <p className="text-sm text-omni-ink-secondary leading-relaxed">
-            As trilhas mostram os documentos com conteúdo importado do Confluence. A importação é feita em Governança › Documentos.
+            As trilhas mostram os documentos com conteúdo importado do Confluence. A importação é feita em Conhecimento › Documentos.
           </p>
           <button
             type="button"
